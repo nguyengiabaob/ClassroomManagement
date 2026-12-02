@@ -39,6 +39,17 @@ export type AttendanceStatus =
 
 export type AvatarTone = "teal" | "amber" | "terracotta";
 
+export interface EmployeeAttendanceRecord {
+  id: number;
+  date: string;
+  shift: string;
+  checkIn: string;
+  checkOut: string;
+  workUnits: number;
+  status: AttendanceStatus;
+  note: string;
+}
+
 export interface ProjectEmployee {
   id: number;
   code: string;
@@ -51,6 +62,7 @@ export interface ProjectEmployee {
   status: AttendanceStatus;
   avatarTone: AvatarTone;
   note?: string;
+  attendanceHistory?: EmployeeAttendanceRecord[];
 }
 
 const ATTENDANCE_FILTERS: Array<"Tất cả" | AttendanceStatus> = [
@@ -177,19 +189,125 @@ function createInitialEmployees(project: ProjectItem): ProjectEmployee[] {
   ];
 }
 
+function formatDateViShort(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-");
+  if (!y || !m || !d) return isoDate;
+  return `${d}/${m}/${y}`;
+}
+
+function getWorkUnitsForStatus(status: AttendanceStatus, index = 0): number {
+  if (status === "Vắng mặt" || status === "Nghỉ phép") return 0;
+  if (status === "Đi muộn") return 0.85;
+  return index % 3 === 1 ? 1.25 : 1.0;
+}
+
+function buildDefaultAttendanceHistory(
+  emp: ProjectEmployee,
+  project: ProjectItem,
+): EmployeeAttendanceRecord[] {
+  const isLeaveOrAbsent =
+    emp.status === "Vắng mặt" || emp.status === "Nghỉ phép";
+  const baseShift =
+    emp.team === "Tổ Cơ điện M&E"
+      ? "Ca ngày · Trục kỹ thuật M&E"
+      : emp.team === "Ban An toàn HSE"
+        ? "Ca ngày · Tuần tra HSE"
+        : "Ca ngày · Khu vực thi công chính";
+
+  return [
+    {
+      id: 1,
+      date: "2026-11-08",
+      shift: baseShift,
+      checkIn: emp.checkIn,
+      checkOut: emp.checkOut,
+      workUnits: getWorkUnitsForStatus(emp.status, 0),
+      status: emp.status,
+      note:
+        emp.note ||
+        `Trực điều phối hiện trường dự án ${project.projectCode}`,
+    },
+    {
+      id: 2,
+      date: "2026-11-07",
+      shift: `${baseShift} (Tăng ca)`,
+      checkIn: "06:55",
+      checkOut: "19:30",
+      workUnits: 1.25,
+      status: "Đúng giờ",
+      note: "Nghiệm thu khối lượng giai đoạn & bàn giao ca tối",
+    },
+    {
+      id: 3,
+      date: "2026-11-06",
+      shift: baseShift,
+      checkIn: "07:00",
+      checkOut: "17:30",
+      workUnits: 1.0,
+      status: "Đúng giờ",
+      note: "Giám sát thi công theo bản vẽ shopdrawing đã duyệt",
+    },
+    {
+      id: 4,
+      date: "2026-11-05",
+      shift: baseShift,
+      checkIn: emp.id % 2 === 0 ? "07:25" : "06:58",
+      checkOut: "17:30",
+      workUnits: emp.id % 2 === 0 ? 0.85 : 1.0,
+      status: emp.id % 2 === 0 ? "Đi muộn" : "Đúng giờ",
+      note:
+        emp.id % 2 === 0
+          ? "Họp giao ban vật tư tại kho tổng trước khi vào cổng"
+          : "Kiểm tra tim cốt & an toàn khu vực thi công",
+    },
+    {
+      id: 5,
+      date: "2026-11-04",
+      shift: baseShift,
+      checkIn: isLeaveOrAbsent ? "--:--" : "07:02",
+      checkOut: isLeaveOrAbsent ? "--:--" : "17:35",
+      workUnits: isLeaveOrAbsent ? 0 : 1.0,
+      status: isLeaveOrAbsent ? "Nghỉ phép" : "Đúng giờ",
+      note: isLeaveOrAbsent
+        ? "Nghỉ phép có đơn báo trước Ban chỉ huy"
+        : "Phối hợp kiểm định chất lượng vật tư đầu vào",
+    },
+    {
+      id: 6,
+      date: "2026-11-03",
+      shift: baseShift,
+      checkIn: "06:50",
+      checkOut: "17:30",
+      workUnits: 1.0,
+      status: "Đúng giờ",
+      note: "Bàn giao mặt bằng tuần mới & đối chiếu định mức",
+    },
+  ];
+}
+
 export function loadProjectEmployees(project: ProjectItem): ProjectEmployee[] {
   try {
     const raw = localStorage.getItem(getEmployeesStorageKey(project.id));
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(raw) as ProjectEmployee[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed.map((emp) => ({
+          ...emp,
+          attendanceHistory:
+            Array.isArray(emp.attendanceHistory) &&
+            emp.attendanceHistory.length > 0
+              ? emp.attendanceHistory
+              : buildDefaultAttendanceHistory(emp, project),
+        }));
       }
     }
   } catch {
     // Fallback to seeded employees
   }
-  const seeded = createInitialEmployees(project);
+  const seeded = createInitialEmployees(project).map((emp) => ({
+    ...emp,
+    attendanceHistory: buildDefaultAttendanceHistory(emp, project),
+  }));
   saveProjectEmployees(project.id, seeded);
   return seeded;
 }
@@ -253,6 +371,18 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
   const [checkOut, setCheckOut] = useState("17:30");
   const [status, setStatus] = useState<AttendanceStatus>("Đúng giờ");
   const [note, setNote] = useState("");
+  const [editingHistory, setEditingHistory] = useState<
+    EmployeeAttendanceRecord[]
+  >([]);
+  const [newLogDate, setNewLogDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [newLogShift, setNewLogShift] = useState(
+    "Ca ngày · Khu vực thi công chính",
+  );
+  const [newLogStatus, setNewLogStatus] =
+    useState<AttendanceStatus>("Đúng giờ");
+  const [newLogNote, setNewLogNote] = useState("");
 
   // Delete confirmation state
   const [deletingEmployee, setDeletingEmployee] =
@@ -315,16 +445,29 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
           ? "17:30"
           : emp.checkOut;
 
-    const updated = employees.map((item) =>
-      item.id === emp.id
-        ? {
-            ...item,
-            status: nextStatus,
-            checkIn: nextCheckIn,
-            checkOut: nextCheckOut,
-          }
-        : item,
-    );
+    const updated = employees.map((item) => {
+      if (item.id !== emp.id) return item;
+      const baseHistory =
+        item.attendanceHistory ?? buildDefaultAttendanceHistory(item, project);
+      const nextHistory = baseHistory.map((log, idx) =>
+        idx === 0 || log.date === attendanceDate
+          ? {
+              ...log,
+              status: nextStatus,
+              checkIn: nextCheckIn,
+              checkOut: nextCheckOut,
+              workUnits: getWorkUnitsForStatus(nextStatus, 0),
+            }
+          : log,
+      );
+      return {
+        ...item,
+        status: nextStatus,
+        checkIn: nextCheckIn,
+        checkOut: nextCheckOut,
+        attendanceHistory: nextHistory,
+      };
+    });
     updateEmployees(updated);
     toast.success(`Đã cập nhật chấm công "${emp.name}": ${nextStatus}`);
   };
@@ -361,10 +504,15 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
     setCheckOut("17:30");
     setStatus("Đúng giờ");
     setNote("");
+    setEditingHistory([]);
     setIsModalOpen(true);
   };
 
   const openEditModal = (emp: ProjectEmployee) => {
+    const history =
+      emp.attendanceHistory && emp.attendanceHistory.length > 0
+        ? emp.attendanceHistory
+        : buildDefaultAttendanceHistory(emp, project);
     setEditingEmployee(emp);
     setCode(emp.code);
     setCodeError("");
@@ -376,8 +524,109 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
     setCheckOut(emp.checkOut === "--:--" ? "17:30" : emp.checkOut);
     setStatus(emp.status);
     setNote(emp.note ?? "");
+    setEditingHistory(history);
+    setNewLogDate(attendanceDate);
+    setNewLogShift(`Ca ngày · ${emp.team}`);
+    setNewLogStatus("Đúng giờ");
+    setNewLogNote("");
     setIsModalOpen(true);
   };
+
+  const handleHistoryRowStatusChange = (
+    recordId: number,
+    nextStatus: AttendanceStatus,
+  ) => {
+    setEditingHistory((prev) =>
+      prev.map((rec, idx) => {
+        if (rec.id !== recordId) return rec;
+        const isOff = nextStatus === "Vắng mặt" || nextStatus === "Nghỉ phép";
+        const nextIn = isOff
+          ? "--:--"
+          : rec.checkIn === "--:--"
+            ? nextStatus === "Đi muộn"
+              ? "07:30"
+              : "07:00"
+            : rec.checkIn;
+        const nextOut = isOff
+          ? "--:--"
+          : rec.checkOut === "--:--"
+            ? "17:30"
+            : rec.checkOut;
+        if (idx === 0) {
+          setStatus(nextStatus);
+          if (!isOff) {
+            setCheckIn(nextIn);
+            setCheckOut(nextOut);
+          }
+        }
+        return {
+          ...rec,
+          status: nextStatus,
+          checkIn: nextIn,
+          checkOut: nextOut,
+          workUnits: getWorkUnitsForStatus(nextStatus, idx),
+        };
+      }),
+    );
+  };
+
+  const handleAddHistoryRecord = () => {
+    if (!newLogDate) return;
+    const isOff = newLogStatus === "Vắng mặt" || newLogStatus === "Nghỉ phép";
+    const nextId =
+      editingHistory.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+    const newRec: EmployeeAttendanceRecord = {
+      id: nextId,
+      date: newLogDate,
+      shift: newLogShift.trim() || `Ca ngày · ${team}`,
+      checkIn: isOff
+        ? "--:--"
+        : newLogStatus === "Đi muộn"
+          ? "07:28"
+          : checkIn || "07:00",
+      checkOut: isOff ? "--:--" : checkOut || "17:30",
+      workUnits: getWorkUnitsForStatus(newLogStatus, 0),
+      status: newLogStatus,
+      note:
+        newLogNote.trim() ||
+        note.trim() ||
+        `Chấm công tại dự án ${project.projectCode}`,
+    };
+
+    const withoutSameDate = editingHistory.filter(
+      (item) => item.date !== newLogDate,
+    );
+    const nextList = [newRec, ...withoutSameDate].sort((a, b) =>
+      b.date.localeCompare(a.date),
+    );
+    setEditingHistory(nextList);
+    setNewLogNote("");
+    toast.success(
+      `Đã ghi nhận bản ghi chấm công ngày ${formatDateViShort(newLogDate)}`,
+    );
+  };
+
+  const handleDeleteHistoryRecord = (recordId: number) => {
+    setEditingHistory((prev) => prev.filter((item) => item.id !== recordId));
+  };
+
+  const historySummary = useMemo(() => {
+    const totalDays = editingHistory.length;
+    const onTimeDays = editingHistory.filter(
+      (r) => r.status === "Đúng giờ",
+    ).length;
+    const lateDays = editingHistory.filter(
+      (r) => r.status === "Đi muộn",
+    ).length;
+    const offDays = editingHistory.filter(
+      (r) => r.status === "Vắng mặt" || r.status === "Nghỉ phép",
+    ).length;
+    const totalUnits = editingHistory.reduce(
+      (sum, r) => sum + (Number(r.workUnits) || 0),
+      0,
+    );
+    return { totalDays, onTimeDays, lateDays, offDays, totalUnits };
+  }, [editingHistory]);
 
   const handleSaveEmployee = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -408,6 +657,22 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
           : "teal";
 
     if (editingEmployee) {
+      const syncedHistory: EmployeeAttendanceRecord[] =
+        editingHistory.length > 0
+          ? editingHistory.map((rec, idx) =>
+              idx === 0
+                ? {
+                    ...rec,
+                    status,
+                    checkIn: isOff ? "--:--" : checkIn || "07:00",
+                    checkOut: isOff ? "--:--" : checkOut || "17:30",
+                    workUnits: getWorkUnitsForStatus(status, 0),
+                    note: note.trim() || rec.note,
+                  }
+                : rec,
+            )
+          : buildDefaultAttendanceHistory(editingEmployee, project);
+
       const updated = employees.map((item) =>
         item.id === editingEmployee.id
           ? {
@@ -422,11 +687,12 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
               status,
               avatarTone,
               note: note.trim(),
+              attendanceHistory: syncedHistory,
             }
           : item,
       );
       updateEmployees(updated);
-      toast.success(`Đã cập nhật nhân sự "${trimmedName}"`);
+      toast.success(`Đã cập nhật thông tin & bảng chấm công "${trimmedName}"`);
     } else {
       const nextId =
         employees.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1;
@@ -443,6 +709,7 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
         avatarTone,
         note: note.trim(),
       };
+      newEmp.attendanceHistory = buildDefaultAttendanceHistory(newEmp, project);
       updateEmployees([newEmp, ...employees]);
       toast.success(
         `Đã thêm "${trimmedName}" vào danh sách nhân lực dự kiến`,
@@ -628,7 +895,14 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                           {getEmployeeInitials(emp.name)}
                         </span>
                         <div className="emp-manager__person-copy">
-                          <strong>{emp.name}</strong>
+                          <button
+                            type="button"
+                            className="emp-manager__name-trigger"
+                            onClick={() => openEditModal(emp)}
+                            title="Xem cập nhật thông tin & bảng chấm công dự án"
+                          >
+                            <strong>{emp.name}</strong>
+                          </button>
                           <span>
                             <b>{emp.code}</b> · <Phone size={11} /> {emp.phone}
                           </span>
@@ -719,7 +993,11 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
           }
         }}
       >
-        <DialogContent className="task-modal max-h-[calc(100vh-2rem)] max-w-[660px] overflow-y-auto p-0">
+        <DialogContent
+          className={`task-modal max-h-[calc(100vh-2rem)] ${
+            editingEmployee ? "max-w-[880px]" : "max-w-[660px]"
+          } overflow-y-auto p-0`}
+        >
           <DialogHeader className="task-modal__header">
             <div className="task-modal__icon-badge">
               <HardHat size={23} />
@@ -734,8 +1012,9 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                   : "Thêm Kỹ sư / Tổ đội phụ trách"}
               </DialogTitle>
               <DialogDescription className="task-modal__subtitle">
-                Nhân sự được thêm tại đây sẽ đồng bộ trực tiếp vào danh sách lựa
-                chọn Kỹ sư / Tổ đội phụ trách ở tab Công việc.
+                {editingEmployee
+                  ? `Hồ sơ điều phối và bảng nhật ký chấm công chi tiết của ${editingEmployee.name} tại dự án ${project.name}.`
+                  : "Nhân sự được thêm tại đây sẽ đồng bộ trực tiếp vào danh sách lựa chọn Kỹ sư / Tổ đội phụ trách ở tab Công việc."}
               </DialogDescription>
             </div>
           </DialogHeader>
@@ -921,6 +1200,175 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                 placeholder="Khu vực trực ca, nhiệm vụ trọng tâm trong ngày..."
               />
             </div>
+
+            {editingEmployee && (
+              <div className="emp-history-section">
+                <div className="emp-history-head">
+                  <div>
+                    <h4 className="emp-history-title">
+                      <CalendarDays size={16} />
+                      Bảng danh sách chấm công tại dự án · {project.name}
+                    </h4>
+                    <p className="emp-history-subtitle">
+                      Lịch sử điểm danh ca trực của{" "}
+                      <strong>{name || editingEmployee.name}</strong> (
+                      {code || editingEmployee.code}) tại công trường{" "}
+                      {project.projectCode}
+                    </p>
+                  </div>
+
+                  <div className="emp-history-summary">
+                    <span className="emp-history-pill is-total">
+                      Tổng: <strong>{historySummary.totalDays}</strong> buổi (
+                      <strong>{historySummary.totalUnits.toFixed(2)}</strong>{" "}
+                      công)
+                    </span>
+                    <span className="emp-history-pill is-ontime">
+                      Đúng giờ: <strong>{historySummary.onTimeDays}</strong>
+                    </span>
+                    <span className="emp-history-pill is-late">
+                      Đi muộn: <strong>{historySummary.lateDays}</strong>
+                    </span>
+                    <span className="emp-history-pill is-off">
+                      Vắng/Phép: <strong>{historySummary.offDays}</strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Quick Add Attendance Record Row */}
+                <div className="emp-history-quickadd">
+                  <input
+                    type="date"
+                    className="emp-history-input"
+                    value={newLogDate}
+                    onChange={(e) => setNewLogDate(e.target.value)}
+                    aria-label="Ngày chấm công bổ sung"
+                  />
+                  <input
+                    type="text"
+                    className="emp-history-input"
+                    value={newLogShift}
+                    onChange={(e) => setNewLogShift(e.target.value)}
+                    placeholder="Ca trực & phân khu..."
+                    aria-label="Ca trực và phân khu"
+                  />
+                  <select
+                    className="emp-history-select"
+                    value={newLogStatus}
+                    onChange={(e) =>
+                      setNewLogStatus(e.target.value as AttendanceStatus)
+                    }
+                    aria-label="Trạng thái ngày chấm công"
+                  >
+                    {ATTENDANCE_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    className="emp-history-input"
+                    value={newLogNote}
+                    onChange={(e) => setNewLogNote(e.target.value)}
+                    placeholder="Ghi chú công việc trong ca..."
+                    aria-label="Ghi chú ngày công"
+                  />
+                  <button
+                    type="button"
+                    className="emp-history-add-btn"
+                    onClick={handleAddHistoryRecord}
+                  >
+                    <Plus size={14} />
+                    Ghi chấm công
+                  </button>
+                </div>
+
+                {/* Employee Project Attendance Table */}
+                <div className="emp-history-table-wrap">
+                  <table className="emp-history-table">
+                    <thead>
+                      <tr>
+                        <th>Ngày chấm công</th>
+                        <th>Ca trực & Phân khu</th>
+                        <th>Giờ Vào → Ra</th>
+                        <th className="is-num">Số công</th>
+                        <th>Trạng thái</th>
+                        <th>Ghi chú công việc tại dự án</th>
+                        <th className="is-num">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {editingHistory.map((rec, idx) => (
+                        <tr key={rec.id}>
+                          <td>
+                            <div className="emp-history-date-cell">
+                              <strong>{formatDateViShort(rec.date)}</strong>
+                              {idx === 0 && (
+                                <span className="emp-history-latest-tag">
+                                  Ca gần nhất
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <span className="emp-history-shift">
+                              {rec.shift}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="emp-history-time">
+                              <Clock size={12} />
+                              {rec.checkIn} → {rec.checkOut}
+                            </span>
+                          </td>
+                          <td className="is-num">
+                            <strong className="emp-history-units">
+                              {Number(rec.workUnits).toFixed(2)} công
+                            </strong>
+                          </td>
+                          <td>
+                            <select
+                              className={`emp-history-status-select ${getStatusChipClass(
+                                rec.status,
+                              )}`}
+                              value={rec.status}
+                              onChange={(e) =>
+                                handleHistoryRowStatusChange(
+                                  rec.id,
+                                  e.target.value as AttendanceStatus,
+                                )
+                              }
+                              aria-label={`Trạng thái chấm công ngày ${rec.date}`}
+                            >
+                              {ATTENDANCE_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            <span className="emp-history-note">{rec.note}</span>
+                          </td>
+                          <td className="is-num">
+                            <button
+                              type="button"
+                              className="emp-history-del-btn"
+                              onClick={() => handleDeleteHistoryRecord(rec.id)}
+                              aria-label={`Xóa bản ghi ngày ${rec.date}`}
+                              title="Xóa bản ghi ngày công"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <DialogFooter className="task-modal__footer">
               <Button

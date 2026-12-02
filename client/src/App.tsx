@@ -24,7 +24,11 @@ function App() {
     const checkUserLogin = async () => {
       try {
         const userSession = localStorage.getItem("user_session");
-        console.log("window.location.pathname", window.location.pathname);
+        console.log(
+          "window.location.pathname",
+          window.location.pathname,
+          userSession,
+        );
 
         if (!userSession && window.location.pathname == "/setup-password") {
           return;
