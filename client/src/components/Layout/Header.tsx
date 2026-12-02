@@ -4,7 +4,6 @@ import type { ChangeEvent } from "react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { cn } from "@/lib/utils"
 import { useLanguage } from "@/features/Language/LanguageContext"
 
 export interface UserProp {
@@ -27,10 +26,7 @@ export interface HeaderProps {
   onOpenMobileMenu?: () => void
 }
 
-const navigationItems = ["Dự án", "Quản lý Công trường", "Thiết bị"]
-
 export const Header = ({
-  title = "Quản lý Công trường",
   user,
   notificationCount = 0,
   searchValue,
@@ -38,7 +34,6 @@ export const Header = ({
   onNotificationClick,
   onSettingsClick,
   onProfileClick,
-  onNavigationChange,
   onOpenMobileMenu,
 }: HeaderProps) => {
   const { t } = useLanguage()
@@ -73,28 +68,8 @@ export const Header = ({
           ConstructFriendly
         </span>
       </div>
-      <nav aria-label={t("Điều hướng chính")} className="hidden h-full shrink-0 items-center gap-7 lg:flex xl:gap-10">
-        {navigationItems.map((item) => {
-          const active = item === title
 
-          return (
-            <button
-              key={item}
-              type="button"
-              aria-current={active ? "page" : undefined}
-              onClick={() => onNavigationChange?.(item)}
-              className={cn(
-                "relative flex h-full items-center border-0 bg-transparent px-1 text-[15px] font-medium text-slate-600 outline-none transition-colors hover:text-[#006d64] focus-visible:ring-2 focus-visible:ring-[#007f73]/30",
-                active && "font-bold text-[#006d64] after:absolute after:inset-x-0 after:bottom-3 after:h-0.5 after:bg-[#007f73]",
-              )}
-            >
-              {t(item)}
-            </button>
-          )
-        })}
-      </nav>
-
-      <div className="mx-auto min-w-0 flex-1 px-3 sm:px-6 lg:max-w-md xl:max-w-lg">
+      <div className="mr-auto min-w-0 flex-1 pr-3 sm:pr-6 lg:max-w-md xl:max-w-lg">
         <label className="relative block">
           <span className="sr-only">{t("Tìm kiếm nhật ký")}</span>
           <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 z-10 size-[19px] -translate-y-1/2 text-slate-500" />

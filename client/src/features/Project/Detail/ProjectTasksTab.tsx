@@ -393,9 +393,15 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
       setProgress(100);
     } else if (nextStatus === "Cần làm") {
       setProgress(0);
-    } else if (nextStatus === "Đang thực hiện" && (progress === 0 || progress === 100)) {
+    } else if (
+      nextStatus === "Đang thực hiện" &&
+      (progress === 0 || progress === 100)
+    ) {
       setProgress(45);
-    } else if (nextStatus === "Chờ nghiệm thu" && (progress < 75 || progress === 100)) {
+    } else if (
+      nextStatus === "Chờ nghiệm thu" &&
+      (progress < 75 || progress === 100)
+    ) {
       setProgress(85);
     }
   };
@@ -465,8 +471,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
         tasks.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1;
       const newTask: ProjectTask = {
         id: nextId,
-        code:
-          normalizedCode || `CV-T${String(nextId).padStart(2, "0")}`,
+        code: normalizedCode || `CV-T${String(nextId).padStart(2, "0")}`,
         title: trimmedTitle,
         description: description.trim(),
         category,
@@ -552,9 +557,9 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
 
       {/* Filter & Action Toolbar */}
       <div className="project-tasks-toolbar">
-        <div className="project-tasks-search-group">
+        <div className="project-tasks-toolbar-top">
           <label className="project-tasks-search">
-            <Search size={17} />
+            <Search size={16} />
             <input
               type="search"
               value={searchQuery}
@@ -564,6 +569,41 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
             />
           </label>
 
+          <div className="project-tasks-toolbar-actions">
+            <div
+              className="project-tasks-view-toggle"
+              role="group"
+              aria-label="Kiểu hiển thị công việc"
+            >
+              <button
+                type="button"
+                className={taskView === "list" ? "is-active" : ""}
+                aria-pressed={taskView === "list"}
+                onClick={() => setTaskView("list")}
+              >
+                <List size={15} /> Danh sách
+              </button>
+              <button
+                type="button"
+                className={taskView === "table" ? "is-active" : ""}
+                aria-pressed={taskView === "table"}
+                onClick={() => setTaskView("table")}
+              >
+                <Table2 size={15} /> Bảng cây
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="project-tasks-add-btn"
+              onClick={openCreateModal}
+            >
+              <Plus size={17} /> Thêm công việc
+            </button>
+          </div>
+        </div>
+
+        <div className="project-tasks-toolbar-bottom">
           <div
             className="project-tasks-filter-pills"
             role="group"
@@ -589,16 +629,25 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
               );
             })}
           </div>
-        </div>
 
-        <div className="project-tasks-toolbar-actions">
-          <div className="project-tasks-view-toggle" role="group" aria-label="Kiểu hiển thị công việc">
-            <button type="button" className={taskView === "list" ? "is-active" : ""} aria-pressed={taskView === "list"} onClick={() => setTaskView("list")}><List size={16} /> Danh sách</button>
-            <button type="button" className={taskView === "table" ? "is-active" : ""} aria-pressed={taskView === "table"} onClick={() => setTaskView("table")}><Table2 size={16} /> Bảng cây</button>
+          <div className="project-tasks-toolbar-meta">
+            <span>
+              Hiển thị <strong>{filteredTasks.length}</strong> / {tasks.length}{" "}
+              hạng mục
+            </span>
+            {(searchQuery.trim() !== "" || statusFilter !== "Tất cả") && (
+              <button
+                type="button"
+                className="project-tasks-clear-btn"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStatusFilter("Tất cả");
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            )}
           </div>
-          <button type="button" className="project-tasks-add-btn" onClick={openCreateModal}>
-            <Plus size={18} /> Thêm công việc
-          </button>
         </div>
       </div>
 
@@ -620,8 +669,8 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
             Tạo công việc đầu tiên
           </Button>
         </div>
-      ) : (
-        taskView === "list" ? <div className="project-tasks-list">
+      ) : taskView === "list" ? (
+        <div className="project-tasks-list">
           {filteredTasks.map((task) => {
             const isCompleted = task.status === "Hoàn thành";
             return (
@@ -707,15 +756,6 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                 </div>
 
                 <div className="project-task-actions">
-                  <Link
-                    to={`/tasks/${task.code}`}
-                    state={{ task, project }}
-                    className="project-task-icon-btn"
-                    aria-label={`Xem chi tiết ${task.title}`}
-                    title="Xem chi tiết công việc"
-                  >
-                    <Eye size={16} />
-                  </Link>
                   <button
                     type="button"
                     className="project-task-icon-btn"
@@ -738,25 +778,102 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
               </article>
             );
           })}
-        </div> : <div className="project-tasks-table-wrap">
+        </div>
+      ) : (
+        <div className="project-tasks-table-wrap">
           <table className="project-tasks-table">
-            <thead><tr><th scope="col">Công việc</th><th scope="col">Phụ trách</th><th scope="col">Hạn</th><th scope="col">Tiến độ</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr-only">Thao tác</span></th></tr></thead>
+            <thead>
+              <tr>
+                <th scope="col">Công việc</th>
+                <th scope="col">Phụ trách</th>
+                <th scope="col">Hạn</th>
+                <th scope="col">Tiến độ</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col">
+                  <span className="sr-only">Thao tác</span>
+                </th>
+              </tr>
+            </thead>
             <tbody>
               {treeRows.map(({ task, depth }) => (
-                <tr key={task.id} className={task.parentTaskId ? "is-subtask" : ""}>
-                  <td><div className="project-task-tree-cell" style={{ paddingLeft: `${depth * 24}px` }}>
-                    {depth > 0 && <span className="project-task-tree-branch" aria-hidden="true">↳</span>}
-                    <span className="project-task-tree-copy"><Link to={`/tasks/${task.code}`} state={{ task, project }}>{task.title}</Link><small>{task.code} · {task.parentTaskId ? "Công việc con" : "Công việc chính"}</small></span>
-                  </div></td>
+                <tr
+                  key={task.id}
+                  className={task.parentTaskId ? "is-subtask" : ""}
+                >
+                  <td>
+                    <div
+                      className="project-task-tree-cell"
+                      style={{ paddingLeft: `${depth * 24}px` }}
+                    >
+                      {depth > 0 && (
+                        <span
+                          className="project-task-tree-branch"
+                          aria-hidden="true"
+                        >
+                          ↳
+                        </span>
+                      )}
+                      <span className="project-task-tree-copy">
+                        <Link
+                          to={`/tasks/${task.code}`}
+                          state={{ task, project }}
+                        >
+                          {task.title}
+                        </Link>
+                        <small>
+                          {task.code} ·{" "}
+                          {task.parentTaskId
+                            ? "Công việc con"
+                            : "Công việc chính"}
+                        </small>
+                      </span>
+                    </div>
+                  </td>
                   <td>{task.assignee}</td>
                   <td>{formatDueDate(task.dueDate)}</td>
-                  <td><span className="project-task-table-progress"><span><i style={{ width: `${task.progress}%` }} /></span>{task.progress}%</span></td>
-                  <td><span className={`project-task-status ${getStatusClass(task.status)}`}>{task.status}</span></td>
-                  <td><div className="project-task-table-actions">
-                    <Link to={`/tasks/${task.code}`} state={{ task, project }} className="project-task-icon-btn" aria-label={`Xem chi tiết ${task.title}`}><Eye size={15} /></Link>
-                    <button type="button" className="project-task-icon-btn" onClick={() => openEditModal(task)} aria-label={`Chỉnh sửa ${task.title}`}><Pencil size={15} /></button>
-                    <button type="button" className="project-task-icon-btn is-danger" onClick={() => setDeletingTask(task)} aria-label={`Xóa ${task.title}`}><Trash2 size={15} /></button>
-                  </div></td>
+                  <td>
+                    <span className="project-task-table-progress">
+                      <span>
+                        <i style={{ width: `${task.progress}%` }} />
+                      </span>
+                      {task.progress}%
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      className={`project-task-status ${getStatusClass(task.status)}`}
+                    >
+                      {task.status}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="project-task-table-actions">
+                      <Link
+                        to={`/tasks/${task.code}`}
+                        state={{ task, project }}
+                        className="project-task-icon-btn"
+                        aria-label={`Xem chi tiết ${task.title}`}
+                      >
+                        <Eye size={15} />
+                      </Link>
+                      <button
+                        type="button"
+                        className="project-task-icon-btn"
+                        onClick={() => openEditModal(task)}
+                        aria-label={`Chỉnh sửa ${task.title}`}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="project-task-icon-btn is-danger"
+                        onClick={() => setDeletingTask(task)}
+                        aria-label={`Xóa ${task.title}`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

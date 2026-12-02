@@ -8,6 +8,7 @@ import ChatPage from "../features/chat/ChatPage";
 import Projects from "@/features/Project/Projects";
 import ProjectDetail from "@/features/Project/Detail/ProjectDetail";
 import FilesPage from "@/features/FilesPage/FilesPage";
+import MaterialsPage from "@/features/Materials/MaterialsPage";
 import ManagedFields from "@/features/ManagedFields/ManagedFields";
 import UserManagement from "@/features/UserManagement/UserManagement";
 import NotFound from "@/components/Layout/NotFound";
@@ -39,6 +40,7 @@ const RoutesMainApp = () => {
           {/* <Route path="student" element={<StudentDashBoardPage />} /> */}
         </Route>
         <Route path="/files" element={<FilesPage />}></Route>
+        <Route path="/materials" element={<MaterialsPage />} />
         <Route path="/projects" element={<Projects />}></Route>
         <Route path="/projects/:projectId" element={<ProjectDetail />}></Route>
         <Route path="/tasks" element={<DetailTask />}></Route>

@@ -6,8 +6,6 @@ import {
   Database,
   Download,
   ExternalLink,
-  File,
-  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -49,11 +47,14 @@ import {
   getFile,
   getFileDownloadUrl,
   getFiles,
+  isImageFile,
+  normalizeFileItem,
+  normalizeFolderPath,
   updateFile,
   updateFolder,
   uploadFiles,
 } from "./fileService";
-import type { fileItem, fileKind } from "./fileService";
+import type { FileData, fileItem, fileKind } from "./fileService";
 
 interface ApiError {
   response?: {
@@ -110,18 +111,291 @@ const saveStoredFolders = (folders: string[]) => {
   }
 };
 
-const FileIcon = ({ kind, size = 24 }: { kind: fileKind; size?: number }) => {
-  if (kind === "folder") {
-    return <Folder size={size} className="text-[#a56605]" strokeWidth={1.8} />;
-  }
+interface FileVisualStyle {
+  label: string;
+  accent: string;
+  foldBg: string;
+  stroke: string;
+  tileBg: string;
+  tileBorder: string;
+}
 
-  if (kind === "pdf") {
+const FILE_VISUALS: Record<Exclude<fileKind, "folder">, FileVisualStyle> = {
+  pdf: {
+    label: "PDF",
+    accent: "#dc2626",
+    foldBg: "#fee2e2",
+    stroke: "#fecaca",
+    tileBg: "#fff5f5",
+    tileBorder: "#fed7d7",
+  },
+  drawing: {
+    label: "CAD",
+    accent: "#00766b",
+    foldBg: "#d8efec",
+    stroke: "#b5ded8",
+    tileBg: "#eef7f6",
+    tileBorder: "#cce6e2",
+  },
+  image: {
+    label: "IMG",
+    accent: "#0284c7",
+    foldBg: "#e0f2fe",
+    stroke: "#bae6fd",
+    tileBg: "#f0f9ff",
+    tileBorder: "#cce8fa",
+  },
+  doc: {
+    label: "DOC",
+    accent: "#1d4ed8",
+    foldBg: "#dbeafe",
+    stroke: "#bfdbfe",
+    tileBg: "#eff6ff",
+    tileBorder: "#d2e3fc",
+  },
+  sheet: {
+    label: "XLS",
+    accent: "#15803d",
+    foldBg: "#dcfce7",
+    stroke: "#bbf7d0",
+    tileBg: "#f0fdf4",
+    tileBorder: "#c8f1d7",
+  },
+  slide: {
+    label: "PPT",
+    accent: "#c2410c",
+    foldBg: "#ffedd5",
+    stroke: "#fed7aa",
+    tileBg: "#fff7ed",
+    tileBorder: "#fde0c2",
+  },
+  archive: {
+    label: "ZIP",
+    accent: "#925206",
+    foldBg: "#fef3c7",
+    stroke: "#fde68a",
+    tileBg: "#fffbeb",
+    tileBorder: "#fae39c",
+  },
+  video: {
+    label: "VID",
+    accent: "#0f766e",
+    foldBg: "#ccfbf1",
+    stroke: "#99f6e4",
+    tileBg: "#f0fdfa",
+    tileBorder: "#c4f1e9",
+  },
+  code: {
+    label: "DATA",
+    accent: "#475569",
+    foldBg: "#e2e8f0",
+    stroke: "#cbd5e1",
+    tileBg: "#f8fafc",
+    tileBorder: "#e2e8f0",
+  },
+  other: {
+    label: "FILE",
+    accent: "#54606b",
+    foldBg: "#e5eaee",
+    stroke: "#d5dce2",
+    tileBg: "#f4f6f8",
+    tileBorder: "#e3e8ec",
+  },
+};
+
+const getShortExtLabel = (name?: string | null, fallback?: string): string => {
+  if (!name) return fallback || "FILE";
+  const idx = name.lastIndexOf(".");
+  if (idx === -1) return fallback || "FILE";
+  const ext = name.slice(idx + 1).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return ext && ext.length <= 4 ? ext : fallback || "FILE";
+};
+
+const FileIcon = ({
+  kind,
+  fileName,
+  size = 34,
+}: {
+  kind: fileKind;
+  fileName?: string | null;
+  size?: number;
+}) => {
+  if (kind === "folder") {
     return (
-      <FileText size={size} className="text-[#d51c1c]" strokeWidth={1.8} />
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 40 40"
+        fill="none"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path
+          d="M5 10.5C5 8.843 6.343 7.5 8 7.5H15.2C16.05 7.5 16.86 7.86 17.43 8.49L19.2 10.5H32C33.657 10.5 35 11.843 35 13.5V29.5C35 31.157 33.657 32.5 32 32.5H8C6.343 32.5 5 31.157 5 29.5V10.5Z"
+          fill="#FDE68A"
+          stroke="#D97706"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M5 14.5C5 13.395 5.895 12.5 7 12.5H33C34.105 12.5 35 13.395 35 14.5V29.5C35 31.157 33.657 32.5 32 32.5H8C6.343 32.5 5 31.157 5 29.5V14.5Z"
+          fill="#FEF3C7"
+          stroke="#D97706"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M12 22.5H28"
+          stroke="#F59E0B"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeOpacity="0.65"
+        />
+      </svg>
     );
   }
 
-  return <File size={size} className="text-[#00766b]" strokeWidth={1.8} />;
+  const style = FILE_VISUALS[kind] ?? FILE_VISUALS.other;
+  const badgeText =
+    kind === "drawing" || kind === "doc" || kind === "sheet" || kind === "archive" || kind === "code" || kind === "other"
+      ? getShortExtLabel(fileName, style.label)
+      : style.label;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      {/* Document Sheet Body */}
+      <path
+        d="M9 5.5C9 4.395 9.895 3.5 11 3.5H23.8L32 11.7V34.5C32 35.605 31.105 36.5 30 36.5H11C9.895 36.5 9 35.605 9 34.5V5.5Z"
+        fill="#FFFFFF"
+        stroke={style.stroke}
+        strokeWidth="1.5"
+      />
+      {/* Folded Top-Right Corner */}
+      <path
+        d="M23.5 3.5V10.5C23.5 11.328 24.172 12 25 12H32L23.5 3.5Z"
+        fill={style.foldBg}
+        stroke={style.stroke}
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      {/* Decorative Document Detail */}
+      {kind === "drawing" ? (
+        <path
+          d="M14 14.5H21M14 18.2H26.5M14 14.5V20"
+          stroke={style.accent}
+          strokeOpacity="0.4"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      ) : kind === "sheet" ? (
+        <path
+          d="M14 14H26.5M14 18H26.5M18.5 12V20.5"
+          stroke={style.accent}
+          strokeOpacity="0.4"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      ) : (
+        <path
+          d="M14 13.5H20.5M14 17.5H26"
+          stroke="#94A3B8"
+          strokeOpacity="0.55"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      )}
+      {/* Bottom File Extension Pill */}
+      <rect
+        x="6.5"
+        y="22.5"
+        width="27"
+        height="11.5"
+        rx="3.5"
+        fill={style.accent}
+      />
+      <text
+        x="20"
+        y="30.6"
+        textAnchor="middle"
+        fill="#FFFFFF"
+        fontSize="7.4"
+        fontWeight="700"
+        fontFamily="ui-sans-serif, system-ui, sans-serif"
+        letterSpacing="0.03em"
+      >
+        {badgeText}
+      </text>
+    </svg>
+  );
+};
+
+const FileMedia = ({
+  item,
+  variant,
+}: {
+  item: fileItem;
+  variant: "list" | "grid";
+}) => {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imgUrl = isImageFile(item) ? getFileDownloadUrl(item.url) : "";
+  const showImage = Boolean(imgUrl && failedUrl !== imgUrl);
+
+  if (variant === "list") {
+    if (showImage) {
+      return (
+        <span className="size-10 shrink-0 overflow-hidden rounded-lg border border-[#d6e0de] bg-[#f8fbfb]">
+          <img
+            src={imgUrl}
+            alt={item.name}
+            loading="lazy"
+            onError={() => setFailedUrl(imgUrl)}
+            className="h-full w-full object-cover"
+          />
+        </span>
+      );
+    }
+    return (
+      <span className="grid size-10 shrink-0 place-items-center">
+        <FileIcon kind={item.kind} fileName={item.originalName || item.name} size={36} />
+      </span>
+    );
+  }
+
+  if (showImage) {
+    return (
+      <div className="mb-3 aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#d6e0de] bg-[#f8fbfb]">
+        <img
+          src={imgUrl}
+          alt={item.name}
+          loading="lazy"
+          onError={() => setFailedUrl(imgUrl)}
+          className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.02]"
+        />
+      </div>
+    );
+  }
+
+  const gridStyle =
+    item.kind === "folder"
+      ? { backgroundColor: "#fffbeb", borderColor: "#fde68a" }
+      : {
+          backgroundColor: FILE_VISUALS[item.kind].tileBg,
+          borderColor: FILE_VISUALS[item.kind].tileBorder,
+        };
+
+  return (
+    <div
+      className="grid size-13 shrink-0 place-items-center rounded-xl border transition group-hover:brightness-[0.98]"
+      style={gridStyle}
+    >
+      <FileIcon kind={item.kind} fileName={item.originalName || item.name} size={36} />
+    </div>
+  );
 };
 
 const OwnerBadge = ({ item }: { item: fileItem }) => {
@@ -167,16 +441,48 @@ const FilesPage = () => {
   const [deleting, setDeleting] = useState<boolean>(false);
 
   // Load files from backend API and combine with folders
-  const loadFiles = async (search?: string) => {
+  const loadFiles = async (search?: string, ensureFiles: fileItem[] = []) => {
     setLoading(true);
     try {
       const queryTerm = search !== undefined ? search : searchQuery;
+      const cleanQuery = queryTerm.trim() || undefined;
       const res = await getFiles({
-        search: queryTerm.trim() || undefined,
-        pageSize: 50,
+        search: cleanQuery,
+        page: 1,
+        pageSize: 100,
       });
 
-      const serverFiles = extractFileList(res.data);
+      let serverFiles = extractFileList(res.data);
+
+      // Nếu máy chủ có nhiều hơn 100 tệp, tải thêm các trang còn lại để không sót tệp trong thư mục
+      const totalPages =
+        res.data && typeof res.data === "object" && "totalPages" in res.data
+          ? Number(res.data.totalPages || 1)
+          : 1;
+      if (totalPages > 1) {
+        const extraPages = await Promise.all(
+          Array.from({ length: Math.min(totalPages, 10) - 1 }, (_, i) =>
+            getFiles({
+              search: cleanQuery,
+              page: i + 2,
+              pageSize: 100,
+            }),
+          ),
+        );
+        for (const pageRes of extraPages) {
+          serverFiles = [...serverFiles, ...extractFileList(pageRes.data)];
+        }
+      }
+
+      // Hợp nhất các tệp vừa tải lên nếu chưa kịp có mặt trong kết quả getFiles
+      if (ensureFiles.length > 0) {
+        const existingIds = new Set(serverFiles.map((f) => f.id));
+        const missing = ensureFiles.filter((f) => !existingIds.has(f.id));
+        if (missing.length > 0) {
+          serverFiles = [...missing, ...serverFiles];
+        }
+      }
+
       const storedFolderPaths = getStoredFolders();
 
       // Convert all stored folder paths to fileItem objects
@@ -227,7 +533,7 @@ const FilesPage = () => {
           path: folderPath,
         }),
       );
-      setFiles(folderItems);
+      setFiles([...folderItems, ...ensureFiles]);
     } finally {
       setLoading(false);
     }
@@ -258,19 +564,48 @@ const FilesPage = () => {
     event.target.value = "";
     if (!selectedFiles.length) return;
 
+    const targetFolder = normalizeFolderPath(currentFolder);
     setUploading(true);
     const toastId = toast.loading(
-      `Đang tải lên ${selectedFiles.length} tệp vào ${currentFolder ? `"${getFolderName(currentFolder)}"` : "thư mục gốc"}...`,
+      `Đang tải lên ${selectedFiles.length} tệp vào ${targetFolder ? `"${getFolderName(targetFolder)}"` : "thư mục gốc"}...`,
     );
     try {
-      await uploadFiles(selectedFiles, {
+      const responses = await uploadFiles(selectedFiles, {
         projectId: 1,
-        folder: currentFolder || undefined,
+        folder: targetFolder || undefined,
       });
+
+      // Chuẩn hóa các bản ghi vừa tạo từ phản hồi của server, bảo đảm gán đúng targetFolder
+      const createdItems: fileItem[] = responses
+        .map((res): fileItem | null => {
+          const payload = (
+            res.data &&
+            typeof res.data === "object" &&
+            "data" in res.data &&
+            res.data.data
+              ? res.data.data
+              : res.data
+          ) as FileData | undefined;
+          if (!payload || typeof payload !== "object") return null;
+          const normalized = normalizeFileItem(payload);
+          return {
+            ...normalized,
+            folder: normalized.folder || targetFolder,
+          };
+        })
+        .filter((x): x is fileItem => x !== null);
+
       toast.success(`Đã tải lên ${selectedFiles.length} tệp thành công!`, {
         id: toastId,
       });
-      await loadFiles();
+
+      // Nếu đang có từ khóa tìm kiếm khác với tên file vừa tải, xóa lọc để thấy ngay file vừa tải lên
+      if (searchQuery.trim()) {
+        setSearchQuery("");
+        await loadFiles("", createdItems);
+      } else {
+        await loadFiles(undefined, createdItems);
+      }
     } catch (err: unknown) {
       console.error("Upload error:", err);
       const errorMessage = (
@@ -388,6 +723,24 @@ const FilesPage = () => {
           return f;
         });
         saveStoredFolders(updated);
+
+        // 2b. Cập nhật đường dẫn /uploads/... cho các tệp nằm trong thư mục vừa đổi tên
+        const affectedFiles = files.filter((f) => {
+          if (f.kind === "folder" || !f.url) return false;
+          const folder = normalizeFolderPath(f.folder);
+          return folder === oldPath || folder.startsWith(`${oldPath}/`);
+        });
+        await Promise.all(
+          affectedFiles.map((f) => {
+            const nextUrl = f.url!.replace(
+              `/uploads/${oldPath}/`,
+              `/uploads/${newPath}/`,
+            );
+            return nextUrl !== f.url
+              ? updateFile(f.id, { url: nextUrl }).catch(() => undefined)
+              : Promise.resolve();
+          }),
+        );
 
         // 3. Nếu đang đứng trong folder vừa đổi tên, cập nhật currentFolder
         if (currentFolder === oldPath) {
@@ -512,6 +865,8 @@ const FilesPage = () => {
 
   // Tính toán các mục hiển thị dựa theo folder hiện tại
   const displayedFiles = useMemo(() => {
+    const activeFolder = normalizeFolderPath(currentFolder);
+
     // Nếu đang tìm kiếm, hiển thị tất cả các mục khớp từ khóa ở mọi cấp
     if (searchQuery.trim()) {
       return files;
@@ -520,28 +875,29 @@ const FilesPage = () => {
     return files
       .filter((item) => {
         if (item.kind === "folder") {
-          // Folder con: chỉ hiển thị folder có parentPath trùng với currentFolder
+          // Folder con: chỉ hiển thị folder có parentPath trùng với activeFolder
           const folderParent = getParentPath(item.path || item.name);
-          return folderParent === currentFolder;
+          return folderParent === activeFolder;
         }
 
         // Tệp tin:
-        // Nếu ở root: hiển thị tệp không có folder hoặc folder là "" / "/"
-        // Nếu ở trong folder: hiển thị tệp có folder === currentFolder
-        if (!currentFolder) {
-          return !item.folder || item.folder === "" || item.folder === "/";
+        // Nếu ở root: hiển thị tệp không có folder ("" / "/")
+        // Nếu ở trong folder: hiển thị tệp có folder === activeFolder
+        const itemFolder = normalizeFolderPath(item.folder);
+        if (!activeFolder) {
+          return !itemFolder;
         }
-        return item.folder === currentFolder;
+        return itemFolder === activeFolder;
       })
       .map((item) => {
         // Tính toán số lượng mục bên trong folder để hiển thị trực quan
         if (item.kind === "folder") {
-          const folderPath = item.path || item.name;
+          const folderPath = normalizeFolderPath(item.path || item.name);
           const subCount = files.filter((f) => {
             if (f.kind === "folder") {
               return getParentPath(f.path || f.name) === folderPath;
             }
-            return f.folder === folderPath;
+            return normalizeFolderPath(f.folder) === folderPath;
           }).length;
 
           return {
@@ -820,12 +1176,12 @@ const FilesPage = () => {
                   key={item.id}
                   className="group grid min-h-[66px] grid-cols-[minmax(280px,2fr)_minmax(140px,1fr)_minmax(130px,0.9fr)_minmax(100px,0.7fr)_minmax(110px,0.8fr)] items-center border-t border-[#e2ecea] px-5 text-[14px] first:border-t-0 hover:bg-[#f8fbfb]"
                 >
-                  {/* Name & Icon */}
+                  {/* Name & Preview/Icon */}
                   <div
                     className="flex min-w-0 cursor-pointer items-center gap-3 pr-2"
                     onClick={() => handleDownloadOrView(item)}
                   >
-                    <FileIcon kind={item.kind} size={22} />
+                    <FileMedia item={item} variant="list" />
                     <div className="min-w-0 flex-1 truncate">
                       <span className="truncate font-semibold text-[#26242a] group-hover:text-[#00766b]">
                         {item.name}
@@ -891,79 +1247,108 @@ const FilesPage = () => {
         ) : (
           /* Grid View */
           <div className="grid gap-4 border-t border-[#e2ecea] p-5 sm:grid-cols-2 xl:grid-cols-3">
-            {displayedFiles.map((item) => (
-              <article
-                key={item.id}
-                className="group relative flex flex-col justify-between rounded-2xl border border-[#d6e0de] bg-white p-4 transition hover:border-[#9fbab6] hover:shadow-[0_8px_22px_rgba(31,57,53,0.08)]"
-              >
-                <div>
-                  <div className="mb-4 flex items-start justify-between gap-3">
-                    <div
-                      className="grid size-12 cursor-pointer place-items-center rounded-xl bg-[#eef5f4] transition group-hover:bg-[#e0eeec]"
-                      onClick={() => handleDownloadOrView(item)}
-                    >
-                      <FileIcon kind={item.kind} size={26} />
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        title={item.kind === "folder" ? "Mở" : "Tải về"}
-                        onClick={() => handleDownloadOrView(item)}
-                        className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#00766b]"
-                      >
-                        {item.kind === "folder" ? (
-                          <ExternalLink size={14} />
-                        ) : (
-                          <Download size={14} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        title="Đổi tên"
-                        onClick={() => handleOpenRename(item)}
-                        className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#00766b]"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        title="Xóa"
-                        onClick={() => handleOpenDelete(item)}
-                        className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <h3
-                    className="cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#00766b]"
+            {displayedFiles.map((item) => {
+              const hasImagePreview =
+                isImageFile(item) && Boolean(getFileDownloadUrl(item.url));
+              const actionButtons = (
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    title={item.kind === "folder" ? "Mở" : "Tải về"}
                     onClick={() => handleDownloadOrView(item)}
+                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#00766b]"
                   >
-                    {item.name}
-                  </h3>
-
-                  {searchQuery && item.folder && (
-                    <p className="mt-1 truncate text-[11px] text-slate-400">
-                      📁 {item.folder}
-                    </p>
-                  )}
+                    {item.kind === "folder" ? (
+                      <ExternalLink size={14} />
+                    ) : (
+                      <Download size={14} />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    title="Đổi tên"
+                    onClick={() => handleOpenRename(item)}
+                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#00766b]"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    title="Xóa"
+                    onClick={() => handleOpenDelete(item)}
+                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </div>
+              );
 
-                <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                  <OwnerBadge item={item} />
-                  <div className="text-right">
-                    <span className="block text-[11px] font-medium text-slate-600">
-                      {item.size}
-                    </span>
-                    <span className="block text-[10px] text-slate-400">
-                      {item.modified}
-                    </span>
+              return (
+                <article
+                  key={item.id}
+                  className="group relative flex flex-col justify-between rounded-2xl border border-[#d6e0de] bg-white p-4 transition hover:border-[#9fbab6] hover:shadow-[0_8px_22px_rgba(31,57,53,0.08)]"
+                >
+                  <div>
+                    {hasImagePreview ? (
+                      <>
+                        <div
+                          className="cursor-pointer"
+                          onClick={() => handleDownloadOrView(item)}
+                        >
+                          <FileMedia item={item} variant="grid" />
+                        </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h3
+                            className="min-w-0 flex-1 cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#00766b]"
+                            onClick={() => handleDownloadOrView(item)}
+                          >
+                            {item.name}
+                          </h3>
+                          {actionButtons}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="mb-4 flex items-start justify-between gap-3">
+                          <div
+                            className="cursor-pointer"
+                            onClick={() => handleDownloadOrView(item)}
+                          >
+                            <FileMedia item={item} variant="grid" />
+                          </div>
+                          {actionButtons}
+                        </div>
+
+                        <h3
+                          className="cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#00766b]"
+                          onClick={() => handleDownloadOrView(item)}
+                        >
+                          {item.name}
+                        </h3>
+                      </>
+                    )}
+
+                    {searchQuery && item.folder && (
+                      <p className="mt-1 truncate text-[11px] text-slate-400">
+                        📁 {item.folder}
+                      </p>
+                    )}
                   </div>
-                </div>
-              </article>
-            ))}
+
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <OwnerBadge item={item} />
+                    <div className="text-right">
+                      <span className="block text-[11px] font-medium text-slate-600">
+                        {item.size}
+                      </span>
+                      <span className="block text-[10px] text-slate-400">
+                        {item.modified}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

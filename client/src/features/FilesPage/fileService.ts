@@ -105,7 +105,18 @@ export interface FolderData {
 
 // ==================== UI VIEW MODELS ====================
 
-export type fileKind = "drawing" | "pdf" | "folder";
+export type fileKind =
+  | "folder"
+  | "pdf"
+  | "drawing"
+  | "image"
+  | "doc"
+  | "sheet"
+  | "slide"
+  | "archive"
+  | "video"
+  | "code"
+  | "other";
 
 export interface fileItem {
   id: number;
@@ -135,27 +146,133 @@ export const formatFileSize = (bytes?: number | null): string => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+const IMAGE_EXTENSIONS = new Set([
+  "jpg",
+  "jpeg",
+  "png",
+  "gif",
+  "webp",
+  "bmp",
+  "svg",
+  "avif",
+  "ico",
+  "heic",
+  "heif",
+  "tif",
+  "tiff",
+]);
+
+const getFileExtension = (name?: string | null): string => {
+  if (!name) return "";
+  const clean = name.split("?")[0].split("#")[0];
+  const dotIdx = clean.lastIndexOf(".");
+  return dotIdx !== -1 ? clean.slice(dotIdx + 1).toLowerCase() : "";
+};
+
+export const isImageFile = (
+  item?: Pick<fileItem, "kind" | "name" | "originalName" | "mimeType" | "url"> | null,
+): boolean => {
+  if (!item || item.kind === "folder") return false;
+  if (item.kind === "image") return true;
+  if (item.mimeType?.toLowerCase().startsWith("image/")) return true;
+  return (
+    IMAGE_EXTENSIONS.has(getFileExtension(item.name)) ||
+    IMAGE_EXTENSIONS.has(getFileExtension(item.originalName)) ||
+    IMAGE_EXTENSIONS.has(getFileExtension(item.url))
+  );
+};
+
+const DRAWING_EXTENSIONS = new Set(["dwg", "dxf", "cad", "rvt", "ifc", "skp"]);
+const SHEET_EXTENSIONS = new Set(["xlsx", "xls", "csv", "ods"]);
+const DOC_EXTENSIONS = new Set(["docx", "doc", "odt", "rtf", "txt"]);
+const SLIDE_EXTENSIONS = new Set(["pptx", "ppt", "odp"]);
+const ARCHIVE_EXTENSIONS = new Set(["zip", "rar", "7z", "tar", "gz"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "avi", "mkv", "webm"]);
+const CODE_EXTENSIONS = new Set(["json", "xml", "yaml", "yml", "md"]);
+
 export const getFileKind = (name?: string | null, mimeType?: string | null): fileKind => {
-  const ext = name?.split(".").pop()?.toLowerCase() || "";
+  const ext = getFileExtension(name);
   const mime = mimeType?.toLowerCase() || "";
+  if (mime.startsWith("image/") || IMAGE_EXTENSIONS.has(ext)) return "image";
   if (mime.includes("pdf") || ext === "pdf") return "pdf";
-  if (
-    ext === "dwg" ||
-    ext === "dxf" ||
-    ext === "cad" ||
-    mime.includes("cad") ||
-    mime.includes("dwg")
-  ) {
+  if (DRAWING_EXTENSIONS.has(ext) || mime.includes("cad") || mime.includes("dwg"))
     return "drawing";
-  }
-  return "drawing";
+  if (
+    SHEET_EXTENSIONS.has(ext) ||
+    mime.includes("spreadsheet") ||
+    mime.includes("excel") ||
+    mime.includes("csv")
+  )
+    return "sheet";
+  if (
+    DOC_EXTENSIONS.has(ext) ||
+    mime.includes("word") ||
+    mime.includes("msword") ||
+    mime.startsWith("text/plain")
+  )
+    return "doc";
+  if (
+    SLIDE_EXTENSIONS.has(ext) ||
+    mime.includes("presentation") ||
+    mime.includes("powerpoint")
+  )
+    return "slide";
+  if (
+    ARCHIVE_EXTENSIONS.has(ext) ||
+    mime.includes("zip") ||
+    mime.includes("rar") ||
+    mime.includes("compressed")
+  )
+    return "archive";
+  if (mime.startsWith("video/") || VIDEO_EXTENSIONS.has(ext)) return "video";
+  if (
+    CODE_EXTENSIONS.has(ext) ||
+    mime.includes("json") ||
+    mime.includes("xml")
+  )
+    return "code";
+  return "other";
 };
 
 export const getFileDownloadUrl = (url?: string | null): string => {
   if (!url) return "";
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  const baseUrl = "https://techserver.longdainam.com";
+  const configuredBase = AxiosClient.init().defaults.baseURL;
+  const baseUrl = (configuredBase || "https://techserver.longdainam.com").replace(/\/+$/, "");
   return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
+};
+
+export const normalizeFolderPath = (path?: string | null): string => {
+  if (!path) return "";
+  return path.replace(/\\/g, "/").split("/").filter(Boolean).join("/");
+};
+
+export const extractFolderFromUrl = (url?: string | null): string => {
+  if (!url) return "";
+  let pathPart = url.trim().replace(/\\/g, "/");
+  if (pathPart.startsWith("http://") || pathPart.startsWith("https://")) {
+    try {
+      pathPart = new URL(pathPart).pathname;
+    } catch {
+      // Keep raw string if URL parsing fails
+    }
+  }
+  try {
+    pathPart = decodeURIComponent(pathPart);
+  } catch {
+    // Keep raw string if percent-encoding is malformed
+  }
+
+  const uploadsIdx = pathPart.toLowerCase().indexOf("/uploads/");
+  if (uploadsIdx === -1) return "";
+
+  const rel = pathPart
+    .slice(uploadsIdx + "/uploads/".length)
+    .replace(/^\/+|\/+$/g, "");
+  const parts = rel.split("/").filter(Boolean);
+  // Final segment is the stored file name; preceding segments are the folder path.
+  if (parts.length <= 1) return "";
+  return parts.slice(0, -1).join("/");
 };
 
 export const normalizeFileItem = (
@@ -215,7 +332,11 @@ export const normalizeFileItem = (
 
   const kind: fileKind = isFolder
     ? "folder"
-    : item.kind || getFileKind(name, item.mimeType);
+    : item.kind || getFileKind(item.originalName || name || item.url, item.mimeType);
+
+  const folder =
+    normalizeFolderPath(item.folder) ||
+    (kind === "folder" ? "" : extractFolderFromUrl(item.url));
 
   return {
     id: item.id ?? Math.floor(Math.random() * 100000),
@@ -230,21 +351,35 @@ export const normalizeFileItem = (
     description: item.description,
     projectId: item.projectId,
     taskId: item.taskId,
-    folder: item.folder,
+    folder,
     mimeType: item.mimeType,
     originalName: item.originalName,
   };
 };
 
 export const extractFileList = (
-  resData?: FileListData | FileData[] | fileItem[] | null,
+  resData?:
+    | FileListData
+    | FileData[]
+    | fileItem[]
+    | { data?: FileListData | FileData[] }
+    | null,
 ): fileItem[] => {
   if (!resData) return [];
   if (Array.isArray(resData)) {
     return resData.map(normalizeFileItem);
   }
-  if (resData && Array.isArray(resData.data)) {
+  if ("data" in resData && Array.isArray(resData.data)) {
     return resData.data.map(normalizeFileItem);
+  }
+  if (
+    "data" in resData &&
+    resData.data &&
+    typeof resData.data === "object" &&
+    "data" in resData.data &&
+    Array.isArray(resData.data.data)
+  ) {
+    return resData.data.data.map(normalizeFileItem);
   }
   return [];
 };

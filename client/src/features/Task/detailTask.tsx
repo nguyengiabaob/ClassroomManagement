@@ -8,29 +8,21 @@ import {
 } from "react";
 import {
   ArrowLeft,
-  CalendarDays,
-  Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ClipboardCheck,
-  Clock,
+  ChevronUp,
   Download,
   FileText,
-  HardHat,
   ImagePlus,
-  Layers,
-  MapPin,
-  Package,
   Pencil,
   Plus,
   RotateCcw,
+  Save,
   Send,
-  ShieldCheck,
   Trash2,
-  TrendingUp,
-  UsersRound,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -41,9 +33,17 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type {
   ProjectTask,
   TaskCategory,
@@ -118,6 +118,8 @@ export interface DetailTaskProps {
   onBack?: () => void;
   onTaskUpdated?: (updated: ProjectTask) => void;
 }
+
+type DetailTabId = "work" | "resources" | "photos" | "logs";
 
 const DEFAULT_TASKS: Array<
   ProjectTask & { projectId: number; projectName: string; projectCode: string }
@@ -214,6 +216,23 @@ const ASSIGNEE_OPTIONS = [
   "KS. Vũ Hoàng Long",
 ];
 
+const AVATAR_TONES = [
+  { bg: "#e5f3f1", fg: "#0e544d" },
+  { bg: "#e8f0fb", fg: "#1b4478" },
+  { bg: "#fdf3e1", fg: "#7a4a06" },
+  { bg: "#eef2e6", fg: "#33541c" },
+  { bg: "#fcebe9", fg: "#7f2326" },
+  { bg: "#eef0f3", fg: "#38414a" },
+];
+
+function getAvatarTone(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) % 997;
+  }
+  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+}
+
 interface TaskCrewMember {
   id: number;
   code: string;
@@ -227,64 +246,43 @@ const TASK_CREW_ROSTER: TaskCrewMember[] = [
     id: 1,
     code: "CF-NV04",
     fullName: "Đặng Quốc Khánh",
-    role: "Tổ trưởng thi công cốt thép",
+    role: "Tổ trưởng cốt thép",
     shift: "Ca ngày",
   },
   {
     id: 2,
     code: "CF-NV06",
     fullName: "KS. Vũ Hoàng Long",
-    role: "Kỹ sư Trắc đạc & QA/QC",
+    role: "Trắc đạc & QA/QC",
     shift: "Ca ngày",
   },
   {
     id: 3,
     code: "CF-NV02",
     fullName: "KS. Lê Minh Hiếu",
-    role: "Kỹ sư Phối hợp M&E",
+    role: "Phối hợp M&E",
     shift: "Ca ngày",
   },
   {
     id: 4,
     code: "CF-NV03",
     fullName: "KS. Trần Đình Tú",
-    role: "Giám sát An toàn HSE",
+    role: "Giám sát HSE",
     shift: "Ca ngày",
   },
   {
     id: 5,
     code: "CF-NV05",
     fullName: "KTS. Phạm Thu Hà",
-    role: "Kỹ sư Hồ sơ Shopdrawing",
+    role: "Hồ sơ Shopdrawing",
     shift: "Ca ngày",
   },
   {
     id: 6,
     code: "CF-CN08",
     fullName: "Nguyễn Hữu Phước",
-    role: "Thợ bậc 5/7 · Hàn & Lắp dựng",
+    role: "Hàn & Lắp dựng",
     shift: "Ca ngày",
-  },
-  {
-    id: 7,
-    code: "CF-CN09",
-    fullName: "Trương Văn Hòa",
-    role: "Thợ bậc 5/7 · Cốp pha & Giàn giáo",
-    shift: "Ca ngày",
-  },
-  {
-    id: 8,
-    code: "CF-CN11",
-    fullName: "Bùi Thanh Tùng",
-    role: "Vận hành thiết bị & Máy đo",
-    shift: "Ca tăng cường",
-  },
-  {
-    id: 9,
-    code: "CF-CN12",
-    fullName: "Lý Minh Tâm",
-    role: "Tổ đội bê tông & Bảo dưỡng",
-    shift: "Ca tăng cường",
   },
 ];
 
@@ -298,55 +296,52 @@ function buildDefaultExtra(task: ProjectTask): TaskExtraState {
 
   return {
     locationZone: isME
-      ? "Trục kỹ thuật M&E · Tầng 6–12 (Cao trình +21.40m)"
+      ? "Trục M&E · Tầng 6–12 (+21.40m)"
       : isHSE
-        ? "Mặt đứng trục A–F · Hành lang giàn giáo ngoài"
-        : "Phân khu Block A · Trục 1–8 / A–D (Cao trình -3.20m)",
+        ? "Mặt đứng trục A–F · Giàn giáo ngoài"
+        : "Block A · Trục 1–8 / A–D (-3.20m)",
     standardCode: isME
-      ? "TCVN 4519:1988 & QCVN 06:2022/BXD"
+      ? "TCVN 4519:1988"
       : isHSE
-        ? "QCVN 18:2021/BXD · An toàn trong thi công"
-        : "TCVN 4453:1995 & TCVN 9340:2012",
-    supervisorUnit: "Đoàn Tư vấn Giám sát IBST & Ban QA/QC Nội bộ",
+        ? "QCVN 18:2021/BXD"
+        : "TCVN 4453:1995",
+    supervisorUnit: "TVGS IBST & QA/QC Nội bộ",
     equipmentUsed: isME
-      ? "Bơm thử áp thủy lực 16 Bar & Máy dò cốt thép Bosch"
-      : "Máy toàn đạc Leica TS07 & Súng bật nảy bê tông",
+      ? "Bơm thử áp 16 Bar"
+      : "Máy toàn đạc Leica TS07",
     crewSize: isME ? 12 : isHSE ? 8 : 16,
-    shiftHours: "Ca ngày 07:00 – 17:30 (Tăng ca 18:00 – 20:30)",
+    shiftHours: "07:00 – 17:30",
     heroImage:
       "https://images.unsplash.com/photo-1541888946425-d09bb18086f6?auto=format&fit=crop&w=1200&q=85",
     checklist: [
       {
         id: 1,
-        title: "Đối chiếu tim cốt, kích thước hình học theo bản vẽ Shopdrawing",
-        standardRef: "Sai số cho phép ±5mm · Đã đo bằng máy toàn đạc điện tử",
-        inspector: "KS. Vũ Hoàng Long (Trắc đạc)",
+        title: "Đối chiếu tim cốt, kích thước hình học theo Shopdrawing",
+        standardRef: "Sai số ±5mm",
+        inspector: "KS. Vũ Hoàng Long",
         completed: true,
         completedAt: "24/10 · 08:30",
       },
       {
         id: 2,
-        title:
-          "Kiểm tra chủng loại, đường kính và khoảng cách cốt thép / vật tư lắp đặt",
-        standardRef: "Đúng chứng chỉ CO/CQ lô hàng nhập kho đợt 3",
+        title: "Kiểm tra đường kính và khoảng cách cốt thép / vật tư",
+        standardRef: "Chứng chỉ CO/CQ đợt 3",
         inspector: task.assignee,
         completed: true,
         completedAt: "24/10 · 11:15",
       },
       {
         id: 3,
-        title:
-          "Lắp đặt con kê bê tông bảo vệ & Vệ sinh mặt bằng trước nghiệm thu",
-        standardRef: "Chiều dày lớp bảo vệ 50mm · Không đọng nước đáy móng",
-        inspector: "Tổ trưởng Đặng Quốc Khánh",
+        title: "Lắp con kê bảo vệ 50mm & vệ sinh mặt bằng",
+        standardRef: "Không đọng nước đáy móng",
+        inspector: "Đặng Quốc Khánh",
         completed: task.progress >= 50,
         completedAt: task.progress >= 50 ? "25/10 · 15:40" : undefined,
       },
       {
         id: 4,
-        title:
-          "Ký biên bản nghiệm thu nội bộ giữa Ban chỉ huy và Tư vấn giám sát",
-        standardRef: "Biên bản mã số BBNT-04/HZ · Đính kèm ảnh hiện trường",
+        title: "Ký biên bản nghiệm thu nội bộ với Tư vấn giám sát",
+        standardRef: "BBNT-04/HZ",
         inspector: "KS. Nguyễn Văn Nam",
         completed: task.progress >= 100 || task.status === "Hoàn thành",
         completedAt:
@@ -377,7 +372,7 @@ function buildDefaultExtra(task: ProjectTask): TaskExtraState {
       {
         id: 3,
         code: "TB-MAY-TOANDAC",
-        name: "Máy toàn đạc điện tử Leica TS07 & Bộ kiểm định",
+        name: "Máy toàn đạc điện tử Leica TS07",
         unit: "Bộ",
         plannedQty: 2,
         issuedQty: 2,
@@ -388,39 +383,39 @@ function buildDefaultExtra(task: ProjectTask): TaskExtraState {
       {
         id: 1,
         author: task.assignee,
-        role: "Kỹ sư chủ trì hạng mục",
+        role: "Kỹ sư chủ trì",
         timestamp: "Hôm nay, 09:20",
         content:
-          "Tổ đội đã hoàn tất gia công lắp dựng cốt thép lớp dưới và lớp trên. Đã bổ sung thêm thép gia cường tại vị trí cổ cột trục B4 theo yêu cầu của Tư vấn giám sát.",
+          "Hoàn tất lắp dựng cốt thép lớp dưới và lớp trên. Đã bổ sung thép gia cường cổ cột trục B4 theo yêu cầu TVGS.",
       },
       {
         id: 2,
         author: "KS. Vũ Hoàng Long",
-        role: "Kỹ sư QA/QC & Trắc đạc",
+        role: "QA/QC & Trắc đạc",
         timestamp: "Hôm qua, 16:45",
         content:
-          "Đã bắn mực cao độ và kiểm tra độ thẳng đứng của cốp pha biên. Sai số đo đạc thực tế +2mm (nằm trong giới hạn cho phép của TCVN 4453:1995).",
+          "Đã bắn mực cao độ và kiểm tra cốp pha biên. Sai số thực tế +2mm đạt chuẩn TCVN 4453:1995.",
       },
     ],
     attachments: [
       {
         id: 1,
         fileName: `Shopdrawing-${task.code}-Rev03.pdf`,
-        version: "Rev.03 (Đã duyệt)",
+        version: "Rev.03",
         size: "4.8 MB",
         updatedAt: "22/10/2026",
       },
       {
         id: 2,
-        fileName: `Bien-ban-nghiem-thu-noi-bo-${task.code}.docx`,
-        version: "Biểu mẫu QA/QC",
+        fileName: `Bien-ban-nghiem-thu-${task.code}.docx`,
+        version: "QA/QC",
         size: "640 KB",
         updatedAt: "25/10/2026",
       },
       {
         id: 3,
-        fileName: "Chung-chi-co-ly-vat-tu-CO-CQ-Dot3.pdf",
-        version: "Hồ sơ vật liệu",
+        fileName: "Chung-chi-CO-CQ-Dot3.pdf",
+        version: "Vật liệu",
         size: "2.1 MB",
         updatedAt: "20/10/2026",
       },
@@ -428,21 +423,21 @@ function buildDefaultExtra(task: ProjectTask): TaskExtraState {
     photos: [
       {
         id: 1,
-        title: "Lắp dựng lồng thép đài móng trục A1–A4",
-        caption: "24/10 · Đạt khoảng cách đai @150",
+        title: "Lồng thép đài móng trục A1–A4",
+        caption: "24/10 · Đạt @150",
         imageUrl:
           "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=600&q=80",
       },
       {
         id: 2,
-        title: "Kiểm tra máy toàn đạc & tim trục B4",
-        caption: "25/10 · Sai số ±2mm đạt chuẩn",
+        title: "Kiểm tra máy toàn đạc trục B4",
+        caption: "25/10 · Sai số ±2mm",
         imageUrl:
           "https://images.unsplash.com/photo-1581094794329-c8112a89af12?auto=format&fit=crop&w=600&q=80",
       },
       {
         id: 3,
-        title: "Nghiệm thu cốp pha & hành lang an toàn",
+        title: "Nghiệm thu cốp pha & an toàn",
         caption: "26/10 · Sẵn sàng đổ bê tông",
         imageUrl:
           "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=600&q=80",
@@ -461,7 +456,7 @@ function loadExtraState(task: ProjectTask): TaskExtraState {
       }
     }
   } catch {
-    // Fallback to default seeded details
+    // Fallback to seeded state
   }
   const seeded = buildDefaultExtra(task);
   saveExtraState(task.code, seeded);
@@ -523,7 +518,7 @@ function formatDateVi(dateStr: string): string {
   return `${d}/${m}/${y}`;
 }
 
-function getStatusBadgeClass(status: TaskStatus): string {
+function getStatusPillClass(status: TaskStatus): string {
   switch (status) {
     case "Hoàn thành":
       return "is-done";
@@ -536,7 +531,7 @@ function getStatusBadgeClass(status: TaskStatus): string {
   }
 }
 
-function getPriorityBadgeClass(priority: TaskPriority): string {
+function getPriorityPillClass(priority: TaskPriority): string {
   switch (priority) {
     case "Cao":
       return "is-high";
@@ -545,6 +540,159 @@ function getPriorityBadgeClass(priority: TaskPriority): string {
     default:
       return "is-low";
   }
+}
+
+function getSheetStatusClass(status: TaskStatus): string {
+  switch (status) {
+    case "Hoàn thành":
+      return "is-status-done";
+    case "Đang thực hiện":
+      return "is-status-progress";
+    case "Chờ nghiệm thu":
+      return "is-status-review";
+    default:
+      return "is-status-todo";
+  }
+}
+
+function getDotColor(toneClass?: string): string {
+  switch (toneClass) {
+    case "is-done":
+      return "var(--td-done-dot)";
+    case "is-progress":
+      return "var(--td-prog-dot)";
+    case "is-review":
+    case "is-medium":
+      return "var(--td-warn-dot)";
+    case "is-high":
+      return "var(--td-danger-dot)";
+    default:
+      return "var(--td-todo-dot)";
+  }
+}
+
+function StyledSelect<T extends string>({
+  id,
+  value,
+  options,
+  onChange,
+  triggerToneClass = "",
+  getOptionTone,
+  ariaLabel,
+}: {
+  id?: string;
+  value: T;
+  options: readonly T[];
+  onChange: (next: T) => void;
+  triggerToneClass?: string;
+  getOptionTone?: (opt: T) => string;
+  ariaLabel?: string;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next as T);
+      }}
+    >
+      <SelectTrigger
+        id={id}
+        aria-label={ariaLabel}
+        className={`td-dd-trigger ${triggerToneClass}`}
+      >
+        <SelectValue>
+          <span className="flex items-center gap-2 truncate">
+            {getOptionTone && (
+              <span
+                className="td-dot"
+                style={{ background: getDotColor(getOptionTone(value)) }}
+              />
+            )}
+            <span className="truncate">{value}</span>
+          </span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent
+        align="start"
+        alignItemWithTrigger={false}
+        sideOffset={6}
+        className="td-dd-menu"
+      >
+        {options.map((opt) => (
+          <SelectItem key={opt} value={opt} className="td-dd-item">
+            <span className="flex items-center gap-2">
+              {getOptionTone && (
+                <span
+                  className="td-dot"
+                  style={{ background: getDotColor(getOptionTone(opt)) }}
+                />
+              )}
+              <span>{opt}</span>
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function AssigneeSelect({
+  id,
+  value,
+  options,
+  onChange,
+}: {
+  id?: string;
+  value: string;
+  options: string[];
+  onChange: (next: string) => void;
+}) {
+  const tone = getAvatarTone(value);
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next);
+      }}
+    >
+      <SelectTrigger id={id} className="td-dd-trigger">
+        <SelectValue>
+          <span className="flex items-center gap-2 truncate">
+            <span
+              className="td-dd-avatar"
+              style={{ background: tone.bg, color: tone.fg }}
+            >
+              {getInitials(value)}
+            </span>
+            <span className="truncate">{value}</span>
+          </span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent
+        align="start"
+        alignItemWithTrigger={false}
+        sideOffset={6}
+        className="td-dd-menu"
+      >
+        {options.map((person) => {
+          const pTone = getAvatarTone(person);
+          return (
+            <SelectItem key={person} value={person} className="td-dd-item">
+              <span className="flex items-center gap-2">
+                <span
+                  className="td-dd-avatar"
+                  style={{ background: pTone.bg, color: pTone.fg }}
+                >
+                  {getInitials(person)}
+                </span>
+                <span>{person}</span>
+              </span>
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
+  );
 }
 
 export function DetailTask({
@@ -637,6 +785,13 @@ export function DetailTask({
     initialResolved.projectCode,
   );
 
+  const [activeTab, setActiveTab] = useState<DetailTabId>("work");
+  const [subtaskFilter, setSubtaskFilter] = useState<"all" | "open" | "done">(
+    "all",
+  );
+  const [hideDoneSteps, setHideDoneSteps] = useState(false);
+  const [showCrewList, setShowCrewList] = useState(false);
+
   const [extra, setExtra] = useState<TaskExtraState>(() =>
     loadExtraState(initialResolved.task),
   );
@@ -647,11 +802,18 @@ export function DetailTask({
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Edit Modal state
-  const [isEditOpen, setIsEditOpen] = useState(false);
+  // Subtask Modal state
   const [isSubtaskOpen, setIsSubtaskOpen] = useState(false);
   const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [subtaskPriority, setSubtaskPriority] =
+    useState<TaskPriority>("Trung bình");
+  const [subtaskAssignee, setSubtaskAssignee] = useState("");
+  const [subtaskDueDate, setSubtaskDueDate] = useState("");
+  const [subtaskDesc, setSubtaskDesc] = useState("");
   const [subtasks, setSubtasks] = useState<ProjectTask[]>([]);
+
+  // Edit Modal state
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editCategory, setEditCategory] = useState<TaskCategory>("Kết cấu");
@@ -682,36 +844,108 @@ export function DetailTask({
     }
   }, [activeProjectId, currentTask.id]);
 
+  const openAddSubtaskModal = () => {
+    setSubtaskTitle("");
+    setSubtaskPriority("Trung bình");
+    setSubtaskAssignee(currentTask.assignee);
+    setSubtaskDueDate(currentTask.dueDate);
+    setSubtaskDesc("");
+    setIsSubtaskOpen(true);
+  };
+
   const handleCreateSubtask = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const title = subtaskTitle.trim();
-    if (!title) return;
+    if (!title) {
+      toast.error("Vui lòng nhập tên công việc con");
+      return;
+    }
 
     try {
       const key = `cm_project_tasks_v1_${activeProjectId}`;
       const raw = localStorage.getItem(key);
       const tasks = raw ? (JSON.parse(raw) as ProjectTask[]) : [currentTask];
       if (!Array.isArray(tasks)) throw new Error("Invalid task list");
-      const siblings = tasks.filter((task) => task.parentTaskId === currentTask.id);
-      const nextId = tasks.reduce((max, task) => Math.max(max, task.id), 0) + 1;
+      const siblings = tasks.filter(
+        (task) => task.parentTaskId === currentTask.id,
+      );
+      const nextId =
+        tasks.reduce((max, task) => Math.max(max, task.id), 0) + 1;
       const subtask: ProjectTask = {
         ...currentTask,
         id: nextId,
         parentTaskId: currentTask.id,
         code: `${currentTask.code}.${siblings.length + 1}`,
         title,
-        description: "",
+        description: subtaskDesc.trim(),
         status: "Cần làm",
-        priority: "Trung bình",
+        priority: subtaskPriority,
+        assignee: subtaskAssignee.trim() || currentTask.assignee,
+        dueDate: subtaskDueDate || currentTask.dueDate,
         progress: 0,
       };
       localStorage.setItem(key, JSON.stringify([...tasks, subtask]));
       setSubtasks((current) => [...current, subtask]);
       setSubtaskTitle("");
+      setSubtaskDesc("");
       setIsSubtaskOpen(false);
-      toast.success("Đã thêm công việc con");
+      toast.success(`Đã lưu công việc con ${subtask.code}`);
     } catch {
       toast.error("Không thể lưu công việc con, vui lòng thử lại");
+    }
+  };
+
+  const handleToggleSubtaskDone = (subtask: ProjectTask) => {
+    const isDone = subtask.status === "Hoàn thành";
+    const updatedSubtask: ProjectTask = {
+      ...subtask,
+      status: isDone ? "Cần làm" : "Hoàn thành",
+      progress: isDone ? 0 : 100,
+    };
+
+    try {
+      const key = `cm_project_tasks_v1_${activeProjectId}`;
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const list = JSON.parse(raw) as ProjectTask[];
+        if (Array.isArray(list)) {
+          localStorage.setItem(
+            key,
+            JSON.stringify(
+              list.map((item) =>
+                item.id === updatedSubtask.id ? updatedSubtask : item,
+              ),
+            ),
+          );
+        }
+      }
+      setSubtasks((prev) =>
+        prev.map((item) =>
+          item.id === updatedSubtask.id ? updatedSubtask : item,
+        ),
+      );
+    } catch {
+      toast.error("Không thể cập nhật trạng thái công việc con");
+    }
+  };
+
+  const handleDeleteSubtask = (subtaskId: number, code: string) => {
+    try {
+      const key = `cm_project_tasks_v1_${activeProjectId}`;
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const list = JSON.parse(raw) as ProjectTask[];
+        if (Array.isArray(list)) {
+          localStorage.setItem(
+            key,
+            JSON.stringify(list.filter((item) => item.id !== subtaskId)),
+          );
+        }
+      }
+      setSubtasks((prev) => prev.filter((item) => item.id !== subtaskId));
+      toast.success(`Đã xóa công việc con ${code}`);
+    } catch {
+      toast.error("Không thể xóa công việc con");
     }
   };
 
@@ -753,8 +987,9 @@ export function DetailTask({
       "Checklist completed + open steps must equal total steps",
     );
 
-    const totalMaterials = extra.materials.length;
-    const readyMaterials = extra.materials.filter((m) => m.ready).length;
+    const doneSubtasks = subtasks.filter(
+      (s) => s.status === "Hoàn thành",
+    ).length;
 
     const today = new Date("2026-10-27T00:00:00");
     const due = currentTask.dueDate
@@ -764,15 +999,8 @@ export function DetailTask({
       (due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
     );
 
-    return {
-      totalSteps,
-      doneSteps,
-      openSteps,
-      totalMaterials,
-      readyMaterials,
-      diffDays,
-    };
-  }, [extra.checklist, extra.materials, currentTask.dueDate]);
+    return { totalSteps, doneSteps, doneSubtasks, diffDays };
+  }, [extra.checklist, subtasks, currentTask.dueDate]);
 
   const handleSelectTaskFromSwitcher = (code: string) => {
     const found = allTasks.find((t) => t.code === code);
@@ -782,6 +1010,8 @@ export function DetailTask({
     setActiveProjectName(found.projectName);
     setActiveProjectCode(found.projectCode);
     setExtra(loadExtraState(found));
+    setSubtaskFilter("all");
+    setHideDoneSteps(false);
   };
 
   const handleProgressStepClick = (nextProgress: number) => {
@@ -794,36 +1024,30 @@ export function DetailTask({
             ? "Chờ nghiệm thu"
             : "Đang thực hiện";
 
-    const updated: ProjectTask = {
+    persistTaskChange({
       ...currentTask,
       progress: nextProgress,
       status: nextStatus,
-    };
-    persistTaskChange(updated);
-    toast.success(
-      `Đã cập nhật tiến độ "${currentTask.code}": ${nextProgress}% (${nextStatus})`,
-    );
+    });
+    toast.success(`Đã cập nhật tiến độ: ${nextProgress}%`);
   };
 
   const handleToggleCompleteMain = () => {
     const isDone = currentTask.status === "Hoàn thành";
-    const nextStatus: TaskStatus = isDone ? "Đang thực hiện" : "Hoàn thành";
-    const nextProgress = isDone ? 75 : 100;
-    const updated: ProjectTask = {
+    persistTaskChange({
       ...currentTask,
-      status: nextStatus,
-      progress: nextProgress,
-    };
-    persistTaskChange(updated);
+      status: isDone ? "Đang thực hiện" : "Hoàn thành",
+      progress: isDone ? 75 : 100,
+    });
     toast.success(
       isDone
-        ? `Đã mở lại hạng mục "${currentTask.code}"`
-        : `Đã nghiệm thu hoàn thành "${currentTask.code}"`,
+        ? `Đã mở lại hạng mục ${currentTask.code}`
+        : `Đã nghiệm thu hoàn thành ${currentTask.code}`,
     );
   };
 
   const handleToggleChecklistStep = (stepId: number) => {
-    const nowStamp = "27/10 · 00:45";
+    const nowStamp = "27/10 · 09:45";
     const nextChecklist = extra.checklist.map((step) =>
       step.id === stepId
         ? {
@@ -864,40 +1088,45 @@ export function DetailTask({
 
     const nextId =
       extra.checklist.reduce((max, s) => Math.max(max, s.id), 0) + 1;
-    const nextChecklist: ChecklistStep[] = [
-      ...extra.checklist,
-      {
-        id: nextId,
-        title: trimmed,
-        standardRef: "Bổ sung tại hiện trường · Theo dõi nghiệm thu",
-        inspector: currentTask.assignee,
-        completed: false,
-      },
-    ];
-
-    persistExtraChange({ ...extra, checklist: nextChecklist });
+    persistExtraChange({
+      ...extra,
+      checklist: [
+        ...extra.checklist,
+        {
+          id: nextId,
+          title: trimmed,
+          standardRef: "Bổ sung tại hiện trường",
+          inspector: currentTask.assignee,
+          completed: false,
+        },
+      ],
+    });
     setNewStepTitle("");
-    toast.success("Đã thêm bước kiểm tra vào checklist nghiệm thu");
+    toast.success("Đã thêm bước kiểm tra");
   };
 
   const handleDeleteChecklistStep = (stepId: number) => {
-    const nextChecklist = extra.checklist.filter((s) => s.id !== stepId);
-    persistExtraChange({ ...extra, checklist: nextChecklist });
+    persistExtraChange({
+      ...extra,
+      checklist: extra.checklist.filter((s) => s.id !== stepId),
+    });
     toast.success("Đã xóa mục kiểm tra");
   };
 
   const handleToggleMaterialReady = (matId: number) => {
-    const nextMaterials = extra.materials.map((m) =>
-      m.id === matId
-        ? {
-            ...m,
-            ready: !m.ready,
-            issuedQty: !m.ready ? m.plannedQty : Math.round(m.plannedQty * 0.65),
-          }
-        : m,
-    );
-    persistExtraChange({ ...extra, materials: nextMaterials });
-    toast.success("Đã cập nhật trạng thái cấp phát vật tư");
+    persistExtraChange({
+      ...extra,
+      materials: extra.materials.map((m) =>
+        m.id === matId
+          ? {
+              ...m,
+              ready: !m.ready,
+              issuedQty: !m.ready ? m.plannedQty : Math.round(m.plannedQty * 0.65),
+            }
+          : m,
+      ),
+    });
+    toast.success("Đã cập nhật trạng thái vật tư");
   };
 
   const handleAddFieldLog = (event: FormEvent<HTMLFormElement>) => {
@@ -906,20 +1135,21 @@ export function DetailTask({
     if (!trimmed) return;
 
     const nextId = extra.logs.reduce((max, l) => Math.max(max, l.id), 0) + 1;
-    const newEntry: TaskFieldLog = {
-      id: nextId,
-      author: currentTask.assignee,
-      role: "Kỹ sư chủ trì hạng mục",
-      timestamp: "Vừa xong",
-      content: trimmed,
-    };
-
     persistExtraChange({
       ...extra,
-      logs: [newEntry, ...extra.logs],
+      logs: [
+        {
+          id: nextId,
+          author: currentTask.assignee,
+          role: "Kỹ sư chủ trì",
+          timestamp: "Vừa xong",
+          content: trimmed,
+        },
+        ...extra.logs,
+      ],
     });
     setNewComment("");
-    toast.success("Đã ghi nhật ký hiện trường");
+    toast.success("Đã ghi nhật ký");
   };
 
   const openEditTaskModal = () => {
@@ -940,7 +1170,7 @@ export function DetailTask({
       return;
     }
 
-    const updated: ProjectTask = {
+    persistTaskChange({
       ...currentTask,
       title: editTitle.trim(),
       description: editDesc.trim(),
@@ -948,14 +1178,13 @@ export function DetailTask({
       priority: editPriority,
       assignee: editAssignee.trim() || currentTask.assignee,
       dueDate: editDueDate || currentTask.dueDate,
-    };
-    persistTaskChange(updated);
+    });
     persistExtraChange({
       ...extra,
       locationZone: editLocationZone.trim() || extra.locationZone,
     });
     setIsEditOpen(false);
-    toast.success("Đã lưu thông tin hạng mục công việc");
+    toast.success("Đã lưu thay đổi");
   };
 
   const compressImageFile = (file: File): Promise<string> =>
@@ -998,83 +1227,50 @@ export function DetailTask({
     event.target.value = "";
 
     if (files.length === 0) {
-      toast.error("Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP)");
+      toast.error("Vui lòng chọn tệp hình ảnh hợp lệ");
       return;
     }
 
     try {
       const dataUrls = await Promise.all(files.map(compressImageFile));
       const now = new Date();
-      const dateStr = now.toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-      });
-      const timeStr = now.toLocaleTimeString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-      const stamp = `${dateStr} · ${timeStr}`;
+      const stamp = `${now.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })} · ${now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`;
 
       let nextId =
         extra.photos.reduce((max, p) => Math.max(max, p.id), 0) + 1;
 
       const uploadedItems: TaskPhotoEvidence[] = files.map((file, idx) => {
-        const cleanTitle =
-          file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ") ||
-          `Ảnh hiện trường #${nextId}`;
         const item: TaskPhotoEvidence = {
           id: nextId,
-          title: cleanTitle,
-          caption: `${stamp} · Tải lên từ hiện trường`,
+          title:
+            file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ") ||
+            `Ảnh hiện trường #${nextId}`,
+          caption: stamp,
           imageUrl: dataUrls[idx],
         };
         nextId += 1;
         return item;
       });
 
-      const nextPhotos = [...uploadedItems, ...extra.photos];
       persistExtraChange({
         ...extra,
-        photos: nextPhotos,
+        photos: [...uploadedItems, ...extra.photos],
       });
-      toast.success(
-        `Đã tải lên ${uploadedItems.length} ảnh nghiệm thu hiện trường`,
-      );
+      toast.success(`Đã tải lên ${uploadedItems.length} ảnh`);
     } catch {
-      toast.error("Không thể xử lý ảnh tải lên, vui lòng thử lại");
+      toast.error("Không thể tải ảnh lên");
     }
   };
 
   const handleDeletePhoto = (photoId: number) => {
     const nextPhotos = extra.photos.filter((p) => p.id !== photoId);
-    persistExtraChange({
-      ...extra,
-      photos: nextPhotos,
-    });
+    persistExtraChange({ ...extra, photos: nextPhotos });
     if (previewIndex !== null) {
-      if (nextPhotos.length === 0) {
-        setPreviewIndex(null);
-      } else if (previewIndex >= nextPhotos.length) {
+      if (nextPhotos.length === 0) setPreviewIndex(null);
+      else if (previewIndex >= nextPhotos.length)
         setPreviewIndex(nextPhotos.length - 1);
-      }
     }
-    toast.success("Đã xóa ảnh khỏi hồ sơ nghiệm thu");
-  };
-
-  const handlePrevPhoto = () => {
-    if (extra.photos.length === 0) return;
-    setPreviewIndex((prev) =>
-      prev === null
-        ? 0
-        : (prev - 1 + extra.photos.length) % extra.photos.length,
-    );
-  };
-
-  const handleNextPhoto = () => {
-    if (extra.photos.length === 0) return;
-    setPreviewIndex((prev) =>
-      prev === null ? 0 : (prev + 1) % extra.photos.length,
-    );
+    toast.success("Đã xóa ảnh");
   };
 
   useEffect(() => {
@@ -1104,233 +1300,940 @@ export function DetailTask({
   }, [previewIndex, extra.photos.length]);
 
   const activePreviewPhoto =
-    previewIndex !== null ? extra.photos[previewIndex] ?? null : null;
+    previewIndex !== null ? (extra.photos[previewIndex] ?? null) : null;
 
-  const { visibleCrew, restCrew } = useMemo(() => {
-    const filtered = TASK_CREW_ROSTER.filter(
-      (member) =>
-        member.fullName.toLowerCase() !== currentTask.assignee.toLowerCase(),
-    );
-    return {
-      visibleCrew: filtered.slice(0, 2),
-      restCrew: filtered.slice(2),
-    };
-  }, [currentTask.assignee]);
+  const crewMembers = useMemo(
+    () =>
+      TASK_CREW_ROSTER.filter(
+        (m) => m.fullName.toLowerCase() !== currentTask.assignee.toLowerCase(),
+      ),
+    [currentTask.assignee],
+  );
+
+  const isDoneMain = currentTask.status === "Hoàn thành";
+  const isOverdue = !isDoneMain && metrics.diffDays < 0;
+  const isDueSoon = !isDoneMain && metrics.diffDays >= 0 && metrics.diffDays <= 2;
+  const statusClass = getStatusPillClass(currentTask.status);
+  const priorityClass = getPriorityPillClass(currentTask.priority);
+  const progressTone =
+    currentTask.progress >= 100
+      ? "is-done"
+      : currentTask.progress >= 50
+        ? "is-mid"
+        : currentTask.progress > 0
+          ? "is-low"
+          : "is-zero";
 
   return (
     <section
-      className="td-page"
+      className={`td-sheet ${getSheetStatusClass(currentTask.status)}`}
       aria-label={`Chi tiết công việc ${currentTask.code}`}
     >
-      <div className="td-container">
-        {/* Top Breadcrumb & Instant Task Switcher */}
-        <div className="td-nav-bar">
-          <div className="td-breadcrumbs">
-            <button
-              type="button"
-              className="td-back-btn"
-              onClick={() => {
-                if (onBack) {
-                  onBack();
-                } else {
-                  navigate(-1);
-                }
-              }}
-            >
-              <ArrowLeft size={15} />
-              Quay lại
-            </button>
-            <span>/</span>
-            <Link
-              to={`/projects/${activeProjectId}`}
-              className="td-crumb-link"
-            >
-              {activeProjectName}
-            </Link>
-            <span>/</span>
-            <span className="td-crumb-code">{currentTask.code}</span>
-          </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleUploadPhotos}
+        className="hidden"
+        aria-label="Tải ảnh hiện trường"
+      />
 
-          <div className="td-switcher-wrap">
-            <span className="td-switcher-label">Chuyển nhanh hạng mục:</span>
-            <select
-              className="td-switcher-select"
-              value={currentTask.code}
-              onChange={(event) =>
-                handleSelectTaskFromSwitcher(event.target.value)
-              }
-              aria-label="Chuyển nhanh hạng mục công việc"
+      {/* 1. Slim Single-Line Top Bar */}
+      <header className="td-topbar">
+        <div className="td-crumbs">
+          <button
+            type="button"
+            className="td-back-btn"
+            onClick={() => (onBack ? onBack() : navigate(-1))}
+          >
+            <ArrowLeft size={14} />
+            Quay lại
+          </button>
+          <span className="td-crumb-sep">/</span>
+          <Link to={`/projects/${activeProjectId}`} className="td-crumb-link">
+            {activeProjectName}
+          </Link>
+          <span className="td-crumb-sep">/</span>
+          <span className="td-code-chip td-mono">{currentTask.code}</span>
+        </div>
+
+        <div className="td-top-actions">
+          <Select
+            value={currentTask.code}
+            onValueChange={(code) => {
+              if (code) handleSelectTaskFromSwitcher(code);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Chuyển nhanh hạng mục"
+              className="td-dd-switcher"
+            >
+              <SelectValue>
+                <span className="flex items-center gap-2 truncate">
+                  <span
+                    className="td-dot"
+                    style={{ background: getDotColor(statusClass) }}
+                  />
+                  <span className="td-mono font-semibold text-[#00574f]">
+                    {currentTask.code}
+                  </span>
+                  <span className="truncate text-[#434f59]">
+                    {currentTask.title}
+                  </span>
+                </span>
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="end"
+              alignItemWithTrigger={false}
+              sideOffset={6}
+              className="td-dd-menu min-w-[320px] max-w-[420px]"
             >
               {allTasks.map((t) => (
-                <option key={t.code} value={t.code}>
-                  {t.code} · {t.title}
-                </option>
+                <SelectItem key={t.code} value={t.code} className="td-dd-item">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="td-dot"
+                      style={{
+                        background: getDotColor(getStatusPillClass(t.status)),
+                      }}
+                    />
+                    <span className="td-mono shrink-0 text-[11.5px] font-semibold text-[#00574f]">
+                      {t.code}
+                    </span>
+                    <span className="truncate">{t.title}</span>
+                  </span>
+                </SelectItem>
               ))}
-            </select>
+            </SelectContent>
+          </Select>
+
+          <button
+            type="button"
+            className="td-btn td-btn-secondary"
+            onClick={openEditTaskModal}
+          >
+            <Pencil size={13} />
+            Chỉnh sửa
+          </button>
+
+          <button
+            type="button"
+            className={`td-btn ${isDoneMain ? "td-btn-reopen" : "td-btn-primary"}`}
+            onClick={handleToggleCompleteMain}
+          >
+            <CheckCircle2 size={14} />
+            {isDoneMain ? "Mở lại" : "Hoàn thành"}
+          </button>
+        </div>
+      </header>
+
+      {/* 2. Calm Split Workspace: Document Left + Properties Sidebar Right */}
+      <div className="td-workspace">
+        <div className="td-main">
+          <h1 className="td-h1">{currentTask.title}</h1>
+
+          <div className="td-status-strip">
+            <span className={`td-pill ${statusClass}`}>
+              <span className="td-dot" />
+              {currentTask.status}
+            </span>
+            <span className={`td-pill ${priorityClass}`}>
+              <span className="td-dot" />
+              Ưu tiên {currentTask.priority}
+            </span>
+            <span className="td-pill is-cat">{currentTask.category}</span>
+          </div>
+
+          <p className="td-desc">
+            {currentTask.description || "Chưa có mô tả chi tiết cho hạng mục này."}
+          </p>
+
+          {/* Underline Tabs */}
+          <nav className="td-tabs" aria-label="Nội dung chi tiết">
+            <button
+              type="button"
+              className={`td-tab ${activeTab === "work" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("work")}
+            >
+              Công việc
+              <span className="td-tab-badge td-num">
+                {subtasks.length + extra.checklist.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`td-tab ${activeTab === "resources" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("resources")}
+            >
+              Vật tư & Hồ sơ
+              <span className="td-tab-badge td-num">
+                {extra.materials.length + extra.attachments.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`td-tab ${activeTab === "photos" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("photos")}
+            >
+              Ảnh hiện trường
+              <span className="td-tab-badge td-num">{extra.photos.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`td-tab ${activeTab === "logs" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("logs")}
+            >
+              Nhật ký
+              <span className="td-tab-badge td-num">{extra.logs.length}</span>
+            </button>
+          </nav>
+
+          {/* Tab Panel Content */}
+          <div className="td-tab-panel">
+            {activeTab === "work" && (() => {
+              const subtaskPct =
+                subtasks.length > 0
+                  ? Math.round((metrics.doneSubtasks / subtasks.length) * 100)
+                  : 0;
+              const checklistPct =
+                metrics.totalSteps > 0
+                  ? Math.round((metrics.doneSteps / metrics.totalSteps) * 100)
+                  : 0;
+              const filteredSubtasks = subtasks.filter((s) => {
+                if (subtaskFilter === "done") return s.status === "Hoàn thành";
+                if (subtaskFilter === "open") return s.status !== "Hoàn thành";
+                return true;
+              });
+              const indexedChecklist = extra.checklist.map((step, i) => ({
+                step,
+                order: i + 1,
+              }));
+              const visibleChecklist = hideDoneSteps
+                ? indexedChecklist.filter(({ step }) => !step.completed)
+                : indexedChecklist;
+
+              return (
+                <>
+                  {/* 1. Framed Subtasks Panel */}
+                  <section
+                    className="td-work-panel"
+                    aria-labelledby="td-subtasks-heading"
+                  >
+                    <header className="td-work-head">
+                      <div className="td-work-title-group">
+                        <h2 id="td-subtasks-heading" className="td-work-title">
+                          Công việc con
+                        </h2>
+                        <span
+                          className={`td-count-tag td-num ${
+                            subtasks.length > 0 &&
+                            metrics.doneSubtasks === subtasks.length
+                              ? "is-complete"
+                              : ""
+                          }`}
+                        >
+                          {metrics.doneSubtasks}/{subtasks.length}
+                        </span>
+                      </div>
+
+                      <div className="td-work-head-actions">
+                        {subtasks.length > 0 && (
+                          <div
+                            className="td-filter-mini"
+                            role="group"
+                            aria-label="Lọc công việc con"
+                          >
+                            {(
+                              [
+                                ["all", "Tất cả"],
+                                ["open", "Đang mở"],
+                                ["done", "Xong"],
+                              ] as const
+                            ).map(([id, label]) => (
+                              <button
+                                key={id}
+                                type="button"
+                                className={subtaskFilter === id ? "is-active" : ""}
+                                onClick={() => setSubtaskFilter(id)}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          className="td-btn td-btn-soft"
+                          onClick={openAddSubtaskModal}
+                        >
+                          <Plus size={14} />
+                          Thêm công việc con
+                        </button>
+                      </div>
+
+                      {subtasks.length > 0 && subtaskPct > 0 && (
+                        <span
+                          className={`td-work-seam ${
+                            subtaskPct === 100 ? "is-complete" : ""
+                          }`}
+                          style={{ width: `${subtaskPct}%` }}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </header>
+
+                    {subtasks.length === 0 ? (
+                      <div className="td-work-empty">
+                        <div className="td-work-empty-inner">
+                          <span>
+                            Chưa có đầu việc nhỏ thuộc hạng mục{" "}
+                            <strong className="td-mono">{currentTask.code}</strong>.
+                          </span>
+                          <button
+                            type="button"
+                            className="td-btn td-btn-soft"
+                            onClick={openAddSubtaskModal}
+                          >
+                            <Plus size={13} />
+                            Tạo việc đầu tiên
+                          </button>
+                        </div>
+                      </div>
+                    ) : filteredSubtasks.length === 0 ? (
+                      <div className="td-work-empty">
+                        <div className="td-work-empty-inner">
+                          <span>Không có công việc con nào trong mục lọc này.</span>
+                          <button
+                            type="button"
+                            className="td-btn td-btn-ghost"
+                            onClick={() => setSubtaskFilter("all")}
+                          >
+                            Xem tất cả
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="td-work-rows">
+                        {filteredSubtasks.map((subtask) => {
+                          const done = subtask.status === "Hoàn thành";
+                          const aTone = getAvatarTone(subtask.assignee);
+                          const pClass = getPriorityPillClass(subtask.priority);
+                          const isLate =
+                            !done &&
+                            subtask.dueDate &&
+                            new Date(`${subtask.dueDate}T00:00:00`) <
+                              new Date("2026-10-27T00:00:00");
+
+                          return (
+                            <div
+                              key={subtask.id}
+                              className={`td-work-row ${done ? "is-completed" : ""}`}
+                            >
+                              <div className="td-row-left">
+                                <button
+                                  type="button"
+                                  className={`td-check ${done ? "is-done" : ""}`}
+                                  onClick={() => handleToggleSubtaskDone(subtask)}
+                                  aria-label={
+                                    done
+                                      ? `Mở lại ${subtask.title}`
+                                      : `Hoàn thành ${subtask.title}`
+                                  }
+                                >
+                                  {done && <Check size={12} strokeWidth={3} />}
+                                </button>
+
+                                <div className="td-row-text">
+                                  <Link
+                                    to={`/tasks/${subtask.code}`}
+                                    state={{
+                                      task: subtask,
+                                      project: {
+                                        id: activeProjectId,
+                                        name: activeProjectName,
+                                        projectCode: activeProjectCode,
+                                      },
+                                    }}
+                                    className={`td-row-title is-link ${
+                                      done ? "is-done" : ""
+                                    }`}
+                                  >
+                                    {subtask.title}
+                                  </Link>
+                                  <div className="td-row-sub">
+                                    <span className="td-mono td-row-code">
+                                      {subtask.code}
+                                    </span>
+                                    <span>·</span>
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <span
+                                        className="td-dot"
+                                        style={{ background: getDotColor(pClass) }}
+                                      />
+                                      <span>{subtask.priority}</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="td-meta-right">
+                                <span
+                                  className="hidden items-center gap-1.5 text-[12px] text-[#5d6974] sm:inline-flex"
+                                  title={subtask.assignee}
+                                >
+                                  <span
+                                    className="td-dd-avatar"
+                                    style={{
+                                      background: aTone.bg,
+                                      color: aTone.fg,
+                                    }}
+                                  >
+                                    {getInitials(subtask.assignee)}
+                                  </span>
+                                  <span className="max-w-[130px] truncate">
+                                    {subtask.assignee}
+                                  </span>
+                                </span>
+
+                                {subtask.dueDate && (
+                                  <span
+                                    className={`td-subtask-due td-num ${
+                                      isLate ? "is-late" : ""
+                                    }`}
+                                  >
+                                    {formatDateVi(subtask.dueDate)}
+                                  </span>
+                                )}
+
+                                <span
+                                  className={`td-pill ${getStatusPillClass(
+                                    subtask.status,
+                                  )}`}
+                                >
+                                  <span className="td-dot" />
+                                  {subtask.status}
+                                </span>
+
+                                <button
+                                  type="button"
+                                  className="td-icon-btn is-danger"
+                                  onClick={() =>
+                                    handleDeleteSubtask(subtask.id, subtask.code)
+                                  }
+                                  aria-label={`Xóa ${subtask.title}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* 2. Framed QA/QC Checklist Ledger Panel */}
+                  <section
+                    className="td-work-panel"
+                    aria-labelledby="td-checklist-heading"
+                  >
+                    <header className="td-work-head">
+                      <div className="td-work-title-group">
+                        <h2 id="td-checklist-heading" className="td-work-title">
+                          Checklist nghiệm thu kỹ thuật
+                        </h2>
+                        <span
+                          className={`td-count-tag td-num ${
+                            metrics.totalSteps > 0 &&
+                            metrics.doneSteps === metrics.totalSteps
+                              ? "is-complete"
+                              : ""
+                          }`}
+                        >
+                          {metrics.doneSteps}/{metrics.totalSteps} đạt
+                        </span>
+                      </div>
+
+                      <div className="td-work-head-actions">
+                        {metrics.doneSteps > 0 && (
+                          <button
+                            type="button"
+                            className="td-btn td-btn-ghost"
+                            onClick={() => setHideDoneSteps((prev) => !prev)}
+                          >
+                            {hideDoneSteps
+                              ? `Hiện tất cả (${metrics.totalSteps})`
+                              : `Ẩn bước đã đạt (${metrics.doneSteps})`}
+                          </button>
+                        )}
+                      </div>
+
+                      {metrics.totalSteps > 0 && checklistPct > 0 && (
+                        <span
+                          className={`td-work-seam ${
+                            checklistPct === 100 ? "is-complete" : ""
+                          }`}
+                          style={{ width: `${checklistPct}%` }}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </header>
+
+                    {extra.checklist.length === 0 ? (
+                      <div className="td-work-empty">
+                        <div className="td-work-empty-inner">
+                          <span>Chưa có bước kiểm tra nghiệm thu nào.</span>
+                        </div>
+                      </div>
+                    ) : visibleChecklist.length === 0 ? (
+                      <div className="td-work-empty">
+                        <div className="td-work-empty-inner">
+                          <span>
+                            Tất cả {metrics.totalSteps} bước nghiệm thu đã đạt yêu cầu.
+                          </span>
+                          <button
+                            type="button"
+                            className="td-btn td-btn-ghost"
+                            onClick={() => setHideDoneSteps(false)}
+                          >
+                            Hiện lại tất cả
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="td-work-rows">
+                        {visibleChecklist.map(({ step, order }) => (
+                          <div
+                            key={step.id}
+                            className={`td-work-row ${
+                              step.completed ? "is-completed" : ""
+                            }`}
+                          >
+                            <div className="td-row-left">
+                              <button
+                                type="button"
+                                className={`td-step-num td-num ${
+                                  step.completed ? "is-done" : ""
+                                }`}
+                                onClick={() => handleToggleChecklistStep(step.id)}
+                                aria-label={
+                                  step.completed
+                                    ? `Bỏ đánh dấu ${step.title}`
+                                    : `Đánh dấu đạt ${step.title}`
+                                }
+                              >
+                                {step.completed ? (
+                                  <Check size={12} strokeWidth={3} />
+                                ) : (
+                                  order
+                                )}
+                              </button>
+                              <div className="td-row-text">
+                                <span
+                                  className={`td-row-title ${
+                                    step.completed ? "is-done" : ""
+                                  }`}
+                                >
+                                  {step.title}
+                                </span>
+                                <div className="td-row-sub">
+                                  <span>{step.inspector}</span>
+                                  {step.standardRef && (
+                                    <>
+                                      <span>·</span>
+                                      <span>{step.standardRef}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="td-meta-right">
+                              {step.completed ? (
+                                <span className="td-step-stamp td-num">
+                                  Đạt · {step.completedAt || "Hôm nay"}
+                                </span>
+                              ) : (
+                                <span className="td-step-pending">Chờ kiểm</span>
+                              )}
+
+                              <button
+                                type="button"
+                                className="td-icon-btn is-danger"
+                                onClick={() => handleDeleteChecklistStep(step.id)}
+                                aria-label={`Xóa ${step.title}`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={handleAddChecklistStep}
+                      className="td-work-footer"
+                    >
+                      <input
+                        type="text"
+                        className="td-input"
+                        value={newStepTitle}
+                        onChange={(e) => setNewStepTitle(e.target.value)}
+                        placeholder="Thêm bước kiểm tra nghiệm thu mới (VD: Kiểm tra độ sụt bê tông)..."
+                        aria-label="Thêm bước kiểm tra mới"
+                      />
+                      <button
+                        type="submit"
+                        className="td-btn td-btn-secondary td-btn-md"
+                        disabled={!newStepTitle.trim()}
+                      >
+                        <Plus size={14} />
+                        Thêm bước
+                      </button>
+                    </form>
+                  </section>
+                </>
+              );
+            })()}
+
+            {activeTab === "resources" && (
+              <>
+                <div>
+                  <div className="td-group-head">
+                    <h2 className="td-group-title">
+                      Vật tư & Thiết bị
+                      <span
+                        className={`td-count-tag td-num ${
+                          extra.materials.length > 0 &&
+                          extra.materials.every((m) => m.ready)
+                            ? "is-complete"
+                            : ""
+                        }`}
+                      >
+                        {extra.materials.filter((m) => m.ready).length}/
+                        {extra.materials.length} sẵn sàng
+                      </span>
+                    </h2>
+                  </div>
+
+                  <div className="td-table-wrap">
+                    <table className="td-table">
+                      <thead>
+                        <tr>
+                          <th>Hạng mục</th>
+                          <th className="is-num">Thực xuất</th>
+                          <th className="is-num">Định mức</th>
+                          <th className="is-num">Tỷ lệ</th>
+                          <th className="is-num">Trạng thái</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {extra.materials.map((mat) => {
+                          const ratio =
+                            mat.plannedQty > 0
+                              ? Math.min(
+                                  100,
+                                  Math.round(
+                                    (mat.issuedQty / mat.plannedQty) * 100,
+                                  ),
+                                )
+                              : 0;
+                          return (
+                            <tr key={mat.id}>
+                              <td>
+                                <span className="td-row-title">{mat.name}</span>
+                                <span className="td-row-sub td-mono">
+                                  {mat.code}
+                                </span>
+                              </td>
+                              <td className="is-num td-num">
+                                {new Intl.NumberFormat("vi-VN").format(
+                                  mat.issuedQty,
+                                )}{" "}
+                                <span style={{ color: "var(--td-muted)" }}>
+                                  {mat.unit}
+                                </span>
+                              </td>
+                              <td className="is-num td-num">
+                                {new Intl.NumberFormat("vi-VN").format(
+                                  mat.plannedQty,
+                                )}{" "}
+                                <span style={{ color: "var(--td-muted)" }}>
+                                  {mat.unit}
+                                </span>
+                              </td>
+                              <td className="is-num td-num">
+                                <span className="td-bar-inline">
+                                  <span className="td-bar-track">
+                                    <span
+                                      className={`td-bar-fill ${
+                                        mat.ready ? "" : "is-partial"
+                                      }`}
+                                      style={{ width: `${ratio}%` }}
+                                    />
+                                  </span>
+                                  <span>{ratio}%</span>
+                                </span>
+                              </td>
+                              <td className="is-num">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleMaterialReady(mat.id)}
+                                  className={`td-pill cursor-pointer ${
+                                    mat.ready ? "is-done" : "is-review"
+                                  }`}
+                                >
+                                  <span className="td-dot" />
+                                  {mat.ready ? "Đủ" : "Chờ bổ sung"}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="td-group-head">
+                    <h2 className="td-group-title">
+                      Bản vẽ & Hồ sơ
+                      <span className="td-count-tag td-num">
+                        {extra.attachments.length}
+                      </span>
+                    </h2>
+                  </div>
+
+                  <div className="td-rows">
+                    {extra.attachments.map((doc) => (
+                      <div key={doc.id} className="td-row">
+                        <div className="td-row-left">
+                          <FileText
+                            size={16}
+                            style={{
+                              color: "var(--td-muted)",
+                              marginTop: 2,
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div className="td-row-text">
+                            <span className="td-row-title">{doc.fileName}</span>
+                            <span className="td-row-sub td-num">
+                              {doc.version} · {doc.size} · {doc.updatedAt}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="td-btn td-btn-secondary"
+                          onClick={() =>
+                            toast.success(`Đang tải xuống "${doc.fileName}"`)
+                          }
+                        >
+                          <Download size={13} />
+                          Tải
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {activeTab === "photos" && (
+              <div>
+                <div className="td-group-head">
+                  <h2 className="td-group-title">
+                    Ảnh hiện trường
+                    <span className="td-count-tag td-num">
+                      {extra.photos.length}
+                    </span>
+                  </h2>
+                  <button
+                    type="button"
+                    className="td-btn td-btn-soft"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus size={14} />
+                    Tải ảnh lên
+                  </button>
+                </div>
+
+                <div className="td-photo-grid">
+                  {extra.photos.map((photo, index) => (
+                    <div
+                      key={photo.id}
+                      className="td-photo-card"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setPreviewIndex(index)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setPreviewIndex(index);
+                        }
+                      }}
+                    >
+                      <div className="td-photo-thumb">
+                        <img src={photo.imageUrl} alt={photo.title} />
+                        <div className="td-photo-overlay">
+                          <span className="td-photo-badge">
+                            <ZoomIn size={11} />
+                            Xem
+                          </span>
+                          <button
+                            type="button"
+                            className="td-photo-del"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeletePhoto(photo.id);
+                            }}
+                            aria-label={`Xóa ảnh ${photo.title}`}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="td-photo-cap">
+                        <strong>{photo.title}</strong>
+                        <span>{photo.caption}</span>
+                      </div>
+                    </div>
+                  ))}
+
+                  <button
+                    type="button"
+                    className="td-photo-drop"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus size={18} />
+                    <span>Thêm ảnh</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "logs" && (
+              <div>
+                <form
+                  onSubmit={handleAddFieldLog}
+                  className="td-inline-add"
+                  style={{ marginTop: 0, marginBottom: 14 }}
+                >
+                  <input
+                    type="text"
+                    className="td-input"
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    placeholder="Ghi nhận kết quả kiểm tra hoặc ý kiến giám sát..."
+                    aria-label="Nội dung nhật ký"
+                  />
+                  <button
+                    type="submit"
+                    className="td-btn td-btn-primary td-btn-md"
+                    disabled={!newComment.trim()}
+                  >
+                    <Send size={13} />
+                    Gửi
+                  </button>
+                </form>
+
+                <div>
+                  {extra.logs.map((log) => {
+                    const tone = getAvatarTone(log.author);
+                    return (
+                      <div key={log.id} className="td-log-row">
+                        <span
+                          className="td-avatar"
+                          style={{ background: tone.bg, color: tone.fg }}
+                        >
+                          {getInitials(log.author)}
+                        </span>
+                        <div className="td-log-content">
+                          <div className="td-log-head">
+                            <span className="td-log-author-wrap">
+                              <strong>{log.author}</strong>
+                              <span className="td-log-role">{log.role}</span>
+                            </span>
+                            <span className="td-log-time">{log.timestamp}</span>
+                          </div>
+                          <p>{log.content}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Title Header Row */}
-        <header className="td-title-row">
-          <div className="td-title-copy">
-            <div className="td-badges">
-              <span className="td-badge is-code">{currentTask.code}</span>
-              <span
-                className={`td-badge ${getStatusBadgeClass(currentTask.status)}`}
-              >
-                {currentTask.status}
-              </span>
-              <span
-                className={`td-badge ${getPriorityBadgeClass(
-                  currentTask.priority,
-                )}`}
-              >
-                Ưu tiên: {currentTask.priority}
-              </span>
-              <span className="td-badge is-low">{currentTask.category}</span>
+        {/* 3. Slim Right Properties Sidebar (Color-guided controls) */}
+        <aside className="td-sidebar" aria-label="Thuộc tính công việc">
+          <div className="td-prop-group">
+            <div className="td-prop">
+              <label htmlFor="td-prop-status" className="td-prop-label">
+                Trạng thái
+              </label>
+              <StyledSelect
+                id="td-prop-status"
+                value={currentTask.status}
+                options={STATUS_OPTIONS}
+                triggerToneClass={statusClass}
+                getOptionTone={getStatusPillClass}
+                onChange={(nextStatus) => {
+                  const nextProg =
+                    nextStatus === "Hoàn thành"
+                      ? 100
+                      : nextStatus === "Cần làm"
+                        ? 0
+                        : currentTask.progress === 0 ||
+                            currentTask.progress === 100
+                          ? 60
+                          : currentTask.progress;
+                  persistTaskChange({
+                    ...currentTask,
+                    status: nextStatus,
+                    progress: nextProg,
+                  });
+                  toast.success(`Đã chuyển sang "${nextStatus}"`);
+                }}
+              />
             </div>
 
-            <h1 className="td-title">{currentTask.title}</h1>
-
-            <div className="td-meta-row">
-              <span className="td-meta-item">
-                <MapPin size={15} />
-                {extra.locationZone}
-              </span>
-              <span className="td-meta-item">
-                <CalendarDays size={15} />
-                Hạn bàn giao: <strong>{formatDateVi(currentTask.dueDate)}</strong>
-              </span>
-              <span className="td-meta-item">
-                <ShieldCheck size={15} />
-                {extra.standardCode}
-              </span>
-            </div>
-          </div>
-
-          <div className="td-title-actions">
-            <button
-              type="button"
-              className="td-btn td-btn-outline"
-              onClick={() => setIsSubtaskOpen(true)}
-            >
-              <Plus size={16} />
-              Thêm công việc con
-            </button>
-            <button
-              type="button"
-              className="td-btn td-btn-outline"
-              onClick={openEditTaskModal}
-            >
-              <Pencil size={16} />
-              Chỉnh sửa
-            </button>
-
-            <button
-              type="button"
-              className={`td-btn ${
-                currentTask.status === "Hoàn thành"
-                  ? "td-btn-dark"
-                  : "td-btn-primary"
-              }`}
-              onClick={handleToggleCompleteMain}
-            >
-              <CheckCircle2 size={17} />
-              {currentTask.status === "Hoàn thành"
-                ? "Mở lại hạng mục"
-                : "Nghiệm thu hoàn thành"}
-            </button>
-          </div>
-        </header>
-
-        {/* Top Summary Grid: Conic Progress Card + Deep Forest-Teal Crew Command Card */}
-        <div className="td-top-summary">
-          {/* Card 1: Conic Progress Ring + 3 Mini Stats + Quick Stepper */}
-          <div className="td-progress-card">
-            <div>
-              <div className="td-card-head">
-                <h2>
-                  <span className="td-icon-chip">
-                    <TrendingUp size={18} />
-                  </span>
-                  Tiến độ & Khối lượng nghiệm thu
-                </h2>
-                <span className="td-section-pill">
-                  {metrics.doneSteps}/{metrics.totalSteps} bước đạt
+            <div className="td-prop">
+              <div className="td-prop-label">
+                <span>Tiến độ</span>
+                <span className={`td-progress-badge td-num ${progressTone}`}>
+                  {currentTask.progress}%
                 </span>
               </div>
-
-              <div className="td-progress-body">
-                <div
-                  className="td-ring"
-                  aria-label={`Tiến độ hoàn thành ${currentTask.progress}%`}
-                >
-                  <svg viewBox="0 0 104 104" aria-hidden="true">
-                    <circle
-                      cx="52"
-                      cy="52"
-                      r="44"
-                      fill="none"
-                      stroke="#ece8f3"
-                      strokeWidth="9"
-                    />
-                    <circle
-                      cx="52"
-                      cy="52"
-                      r="44"
-                      fill="none"
-                      stroke="#00786e"
-                      strokeWidth="9"
-                      strokeLinecap="round"
-                      strokeDasharray={2 * Math.PI * 44}
-                      strokeDashoffset={
-                        2 * Math.PI * 44 * (1 - currentTask.progress / 100)
-                      }
-                    />
-                  </svg>
-                  <div className="td-ring-inner">
-                    <strong>{currentTask.progress}%</strong>
-                    <span>Khối lượng</span>
-                  </div>
-                </div>
-
-                <div className="td-progress-metrics">
-                  <div className="td-mini-stat">
-                    <span>Bước kiểm tra</span>
-                    <strong>
-                      {metrics.doneSteps} / {metrics.totalSteps}
-                    </strong>
-                  </div>
-
-                  <div className="td-mini-stat">
-                    <span>Vật tư sẵn sàng</span>
-                    <strong>
-                      {metrics.readyMaterials} / {metrics.totalMaterials}
-                    </strong>
-                  </div>
-
-                  <div className="td-mini-stat">
-                    <span>Tiến độ thời gian</span>
-                    <strong>
-                      {currentTask.status === "Hoàn thành"
-                        ? "Đúng hạn"
-                        : metrics.diffDays >= 0
-                          ? `Còn ${metrics.diffDays} ngày`
-                          : `Trễ ${Math.abs(metrics.diffDays)} ngày`}
-                    </strong>
-                  </div>
-                </div>
+              <div className="td-progress-track">
+                <span
+                  className={`td-progress-fill ${
+                    currentTask.progress >= 100
+                      ? "is-done"
+                      : currentTask.progress > 0 && currentTask.progress < 50
+                        ? "is-low"
+                        : ""
+                  }`}
+                  style={{ width: `${currentTask.progress}%` }}
+                />
               </div>
-            </div>
-
-            <div className="td-step-bar">
-              <span>Cập nhật nhanh tỷ lệ hoàn thành:</span>
-              <div className="td-step-pills">
+              <div className="td-steps-mini">
                 {PROGRESS_STEPS.map((step) => (
                   <button
                     key={step}
                     type="button"
-                    className={`td-step-pill ${
+                    className={`td-step-mini td-num ${
                       currentTask.progress === step ? "is-active" : ""
                     }`}
                     onClick={() => handleProgressStepClick(step)}
@@ -1340,680 +2243,310 @@ export function DetailTask({
                 ))}
               </div>
             </div>
-          </div>
 
-          {/* Card 2: Deep Forest-Teal Crew & Accountability Card */}
-          <div className="td-crew-card">
-            <div>
-              <div className="td-crew-head">
-                <h2>
-                  <UsersRound size={19} />
-                  Ban chỉ huy & Tổ đội phụ trách
-                </h2>
-                <span className="td-crew-tag">{activeProjectCode}</span>
-              </div>
-
-              <div className="td-crew-lead">
-                <div className="td-crew-avatar">
-                  {getInitials(currentTask.assignee)}
-                </div>
-                <div className="td-crew-info">
-                  <strong>{currentTask.assignee}</strong>
-                  <span>Kỹ sư chủ trì nghiệm thu & Giám sát trực tiếp</span>
-                </div>
-              </div>
+            <div className="td-prop">
+              <label htmlFor="td-prop-priority" className="td-prop-label">
+                Ưu tiên
+              </label>
+              <StyledSelect
+                id="td-prop-priority"
+                value={currentTask.priority}
+                options={PRIORITY_OPTIONS}
+                triggerToneClass={priorityClass}
+                getOptionTone={getPriorityPillClass}
+                onChange={(nextPriority) => {
+                  persistTaskChange({
+                    ...currentTask,
+                    priority: nextPriority,
+                  });
+                  toast.success(`Đã đổi ưu tiên sang "${nextPriority}"`);
+                }}
+              />
             </div>
 
-            <div className="td-crew-grid">
-              <div className="td-crew-stat is-roster">
-                <div className="td-crew-stat-head">
-                  <span>Quân số thi công trực tiếp</span>
-                  <span className="td-crew-total-pill">
-                    {visibleCrew.length + restCrew.length} nhân sự
-                  </span>
-                </div>
+            <div className="td-prop">
+              <label htmlFor="td-prop-assignee" className="td-prop-label">
+                Phụ trách
+              </label>
+              <AssigneeSelect
+                id="td-prop-assignee"
+                value={currentTask.assignee}
+                options={Array.from(
+                  new Set([currentTask.assignee, ...ASSIGNEE_OPTIONS]),
+                )}
+                onChange={(nextAssignee) => {
+                  persistTaskChange({
+                    ...currentTask,
+                    assignee: nextAssignee,
+                  });
+                  toast.success(`Đã phân công cho "${nextAssignee}"`);
+                }}
+              />
+            </div>
 
-                <div className="td-crew-inline-list">
-                  {visibleCrew.map((member) => (
-                    <div key={member.id} className="td-crew-person-pill">
-                      <span className="td-crew-mini-avatar">
-                        {getInitials(member.fullName)}
-                      </span>
-                      <span className="td-crew-person-name">
-                        {member.fullName}
-                      </span>
-                    </div>
-                  ))}
-
-                  {restCrew.length > 0 && (
-                    <div className="td-crew-more-wrap" tabIndex={0}>
-                      <span
-                        className="td-crew-more-badge"
-                        aria-label={`Xem thêm ${restCrew.length} nhân sự trong tổ đội`}
-                      >
-                        +{restCrew.length}
-                      </span>
-
-                      <div
-                        className="td-crew-popup"
-                        data-ui="crew-popup"
-                        role="tooltip"
-                      >
-                        <div className="td-crew-popup-head">
-                          <strong>Nhân sự tham gia hạng mục</strong>
-                          <span>+{restCrew.length} thành viên khác</span>
-                        </div>
-
-                        <div className="td-crew-popup-list">
-                          {restCrew.map((member) => (
-                            <div
-                              key={member.id}
-                              className="td-crew-popup-item"
-                            >
-                              <span className="td-crew-popup-avatar">
-                                {getInitials(member.fullName)}
-                              </span>
-                              <div className="td-crew-popup-info">
-                                <div className="td-crew-popup-row">
-                                  <strong>{member.fullName}</strong>
-                                  <code>{member.code}</code>
-                                </div>
-                                <span>
-                                  {member.role} · {member.shift}
-                                </span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="td-crew-stat">
-                <span>Ca trực hiện trường</span>
-                <strong>07:00 – 17:30</strong>
-              </div>
+            <div className="td-prop">
+              <label htmlFor="td-prop-due" className="td-prop-label">
+                Hạn bàn giao
+              </label>
+              <input
+                id="td-prop-due"
+                type="date"
+                className="td-date td-num"
+                value={currentTask.dueDate}
+                onChange={(e) => {
+                  persistTaskChange({ ...currentTask, dueDate: e.target.value });
+                  toast.success("Đã cập nhật hạn bàn giao");
+                }}
+              />
+              <span
+                className={`td-due-pill td-num ${
+                  isDoneMain
+                    ? "is-done"
+                    : isOverdue
+                      ? "is-overdue"
+                      : isDueSoon
+                        ? "is-soon"
+                        : "is-ok"
+                }`}
+              >
+                {isDoneMain
+                  ? "Đã nghiệm thu đúng hạn"
+                  : isOverdue
+                    ? `Trễ ${Math.abs(metrics.diffDays)} ngày`
+                    : `Còn ${metrics.diffDays} ngày`}
+              </span>
             </div>
           </div>
-        </div>
 
-        {/* Main 2-Column Content Layout */}
-        <div className="td-main-grid">
-          {/* Left Column Stack */}
-          <div className="td-stack">
-            <article className="td-card">
-              <div className="td-section-head">
-                <h3><Layers size={19} /> Công việc con</h3>
-                <span className="td-section-pill">{subtasks.length} mục</span>
-              </div>
-              <div className="td-subtask-list">
-                {subtasks.length ? subtasks.map((subtask) => (
-                  <Link key={subtask.id} to={`/tasks/${subtask.code}`} state={{ task: subtask, project: { id: activeProjectId, name: activeProjectName, projectCode: activeProjectCode } }} className="td-subtask-row">
-                    <span><strong>{subtask.title}</strong><small>{subtask.code}</small></span>
-                    <span className="td-subtask-status">{subtask.status}</span>
-                  </Link>
-                )) : <p className="td-subtask-empty">Chưa có công việc con.</p>}
-              </div>
-            </article>
-            {/* 1. Hero Visual Inspection Dossier Card */}
-            <article className="td-card">
-              <div className="td-hero-banner">
-                <img
-                  src={extra.heroImage}
-                  alt={currentTask.title}
-                  onError={(e) => {
-                    e.currentTarget.src =
-                      "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1000&q=80";
-                  }}
-                />
-                <div className="td-hero-overlay">
-                  <div className="td-hero-top">
-                    <span className="td-hero-chip">
-                      <span className="td-hero-dot" />
-                      Giám sát hiện trường · {currentTask.status}
-                    </span>
-                    <span className="td-hero-chip">{currentTask.category}</span>
-                  </div>
+          <div className="td-prop-divider" />
 
-                  <div className="td-hero-bottom">
-                    <h3>Hồ sơ kỹ thuật & Phạm vi nghiệm thu</h3>
-                    <p>{extra.locationZone}</p>
-                  </div>
-                </div>
-              </div>
+          {/* Concise Read-Only Technical Info */}
+          <div className="td-prop-group">
+            <div className="td-prop">
+              <span className="td-prop-label">Phân loại</span>
+              <span className="td-prop-val">{currentTask.category}</span>
+            </div>
 
-              <div className="td-dossier-body">
-                <p className="td-description">{currentTask.description}</p>
+            <div className="td-prop">
+              <span className="td-prop-label">Vị trí</span>
+              <span className="td-prop-val">{extra.locationZone}</span>
+            </div>
 
-                <div className="td-spec-grid">
-                  <div className="td-spec-box">
-                    <span>Tiêu chuẩn kỹ thuật áp dụng</span>
-                    <strong>{extra.standardCode}</strong>
-                  </div>
-                  <div className="td-spec-box">
-                    <span>Đơn vị Tư vấn giám sát</span>
-                    <strong>{extra.supervisorUnit}</strong>
-                  </div>
-                  <div className="td-spec-box">
-                    <span>Thiết bị đo kiểm tại chỗ</span>
-                    <strong>{extra.equipmentUsed}</strong>
-                  </div>
-                  <div className="td-spec-box">
-                    <span>Thời gian ca thi công</span>
-                    <strong>{extra.shiftHours}</strong>
-                  </div>
-                </div>
-              </div>
-            </article>
+            <div className="td-prop">
+              <span className="td-prop-label">Tiêu chuẩn</span>
+              <span className="td-prop-val">{extra.standardCode}</span>
+            </div>
 
-            {/* 2. Interactive Technical Inspection Checklist */}
-            <article className="td-card">
-              <div className="td-section-head">
-                <h3>
-                  <ClipboardCheck size={19} />
-                  Quy trình & Checklist nghiệm thu kỹ thuật
-                </h3>
-                <span className="td-section-pill">
-                  Hoàn tất {metrics.doneSteps}/{metrics.totalSteps} mục
-                </span>
-              </div>
-
-              <div className="td-checklist-wrap">
-                {extra.checklist.map((step, index) => (
-                  <div
-                    key={step.id}
-                    className={`td-step-card ${
-                      step.completed ? "is-completed" : ""
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      className={`td-check-btn ${
-                        step.completed ? "is-done" : ""
-                      }`}
-                      onClick={() => handleToggleChecklistStep(step.id)}
-                      aria-label={
-                        step.completed
-                          ? `Bỏ đánh dấu ${step.title}`
-                          : `Đánh dấu hoàn thành ${step.title}`
-                      }
-                    >
-                      {step.completed ? (
-                        <Check size={16} strokeWidth={3} />
-                      ) : (
-                        <span>{index + 1}</span>
-                      )}
-                    </button>
-
-                    <div className="td-step-main">
-                      <strong>{step.title}</strong>
-                      <p>{step.standardRef}</p>
-                      <div className="td-step-meta">
-                        <span>Người kiểm: {step.inspector}</span>
-                        {step.completedAt && (
-                          <span>· Nghiệm thu lúc {step.completedAt}</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`td-badge ${
-                          step.completed ? "is-done" : "is-todo"
-                        }`}
-                      >
-                        {step.completed ? "Đạt yêu cầu" : "Chờ kiểm"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteChecklistStep(step.id)}
-                        aria-label={`Xóa bước ${step.title}`}
-                        className="rounded-lg p-1.5 text-[#6e6b75] transition-colors hover:bg-[#fdece6] hover:text-[#b95f3d]"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <form onSubmit={handleAddChecklistStep} className="td-add-form">
-                <input
-                  type="text"
-                  className="td-input"
-                  value={newStepTitle}
-                  onChange={(event) => setNewStepTitle(event.target.value)}
-                  placeholder="Thêm bước kiểm tra nghiệm thu mới (VD: Kiểm tra độ sụt bê tông thương phẩm)..."
-                  aria-label="Thêm bước kiểm tra mới"
-                />
-                <button type="submit" className="td-btn td-btn-outline">
-                  <Plus size={16} />
-                  Thêm bước
-                </button>
-              </form>
-            </article>
-
-            {/* 3. Material & Equipment Allocation Progress */}
-            <article className="td-card">
-              <div className="td-section-head">
-                <h3>
-                  <Package size={19} />
-                  Định mức vật tư & Thiết bị tại vị trí thi công
-                </h3>
-                <span className="td-section-pill">
-                  {metrics.readyMaterials}/{metrics.totalMaterials} sẵn sàng
-                </span>
-              </div>
-
-              <div className="td-materials-list">
-                {extra.materials.map((mat) => {
-                  const ratio =
-                    mat.plannedQty > 0
-                      ? Math.min(
-                          100,
-                          Math.round((mat.issuedQty / mat.plannedQty) * 100),
-                        )
-                      : 0;
-                  return (
-                    <div key={mat.id} className="td-mat-item">
-                      <div className="td-mat-top">
-                        <div className="td-mat-title">
-                          <strong>{mat.name}</strong>
-                          <code>{mat.code}</code>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleMaterialReady(mat.id)}
-                          className={`td-badge cursor-pointer border-0 ${
-                            mat.ready ? "is-done" : "is-review"
-                          }`}
-                        >
-                          {mat.ready ? "Đã cấp phát đủ" : "Chờ xuất bổ sung"}
-                        </button>
-                      </div>
-
-                      <div className="td-mat-bar">
+            <div className="td-prop">
+              <span className="td-prop-label">Tổ đội ({crewMembers.length + 1})</span>
+              <button
+                type="button"
+                className="td-crew-toggle"
+                onClick={() => setShowCrewList((prev) => !prev)}
+              >
+                <span className="td-avatar-stack">
+                  {[currentTask.assignee, ...crewMembers.slice(0, 3).map((m) => m.fullName)].map(
+                    (name) => {
+                      const tone = getAvatarTone(name);
+                      return (
                         <span
-                          className={mat.ready ? "" : "is-partial"}
-                          style={{ width: `${ratio}%` }}
-                        />
-                      </div>
-
-                      <div className="td-mat-sub">
-                        <span>
-                          Thực xuất:{" "}
-                          <strong>
-                            {new Intl.NumberFormat("vi-VN").format(
-                              mat.issuedQty,
-                            )}{" "}
-                            {mat.unit}
-                          </strong>
-                        </span>
-                        <span>
-                          Định mức phê duyệt:{" "}
-                          {new Intl.NumberFormat("vi-VN").format(
-                            mat.plannedQty,
-                          )}{" "}
-                          {mat.unit} ({ratio}%)
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </article>
-
-            {/* 4. Site Photo Evidence Gallery */}
-            <article className="td-card">
-              <div className="td-section-head">
-                <h3>
-                  <Camera size={19} />
-                  Hình ảnh nghiệm thu thực tế tại hiện trường
-                </h3>
-                <div className="td-photo-head-actions">
-                  <span className="td-section-pill">
-                    {extra.photos.length} ảnh đối chứng
-                  </span>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={handleUploadPhotos}
-                    className="hidden"
-                    aria-label="Tải ảnh nghiệm thu hiện trường"
-                  />
-                  <button
-                    type="button"
-                    className="td-upload-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <ImagePlus size={15} />
-                    Tải ảnh lên
-                  </button>
-                </div>
-              </div>
-
-              <div className="td-photo-grid">
-                {extra.photos.map((photo, index) => (
-                  <div
-                    key={photo.id}
-                    className="td-photo-card"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setPreviewIndex(index)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setPreviewIndex(index);
-                      }
-                    }}
-                    aria-label={`Xem phóng to ảnh: ${photo.title}`}
-                  >
-                    <div className="td-photo-thumb">
-                      <img src={photo.imageUrl} alt={photo.title} />
-                      <div className="td-photo-overlay">
-                        <span className="td-photo-zoom-badge">
-                          <ZoomIn size={13} />
-                          Xem ảnh
-                        </span>
-                        <button
-                          type="button"
-                          className="td-photo-del-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeletePhoto(photo.id);
-                          }}
-                          aria-label={`Xóa ảnh ${photo.title}`}
-                          title="Xóa ảnh"
+                          key={name}
+                          className="td-avatar"
+                          style={{ background: tone.bg, color: tone.fg }}
+                          title={name}
                         >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="td-photo-caption">
-                      <strong>{photo.title}</strong>
-                      <span>{photo.caption}</span>
-                    </div>
-                  </div>
-                ))}
+                          {getInitials(name)}
+                        </span>
+                      );
+                    },
+                  )}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs text-[#68707a]">
+                  {showCrewList ? "Thu gọn" : "Xem danh sách"}
+                  {showCrewList ? (
+                    <ChevronUp size={13} />
+                  ) : (
+                    <ChevronDown size={13} />
+                  )}
+                </span>
+              </button>
 
-                <button
-                  type="button"
-                  className="td-photo-dropcard"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <span className="td-photo-drop-icon">
-                    <ImagePlus size={20} />
-                  </span>
-                  <strong>Thêm ảnh hiện trường</strong>
-                  <span>JPG, PNG, WEBP · Chọn nhiều ảnh</span>
-                </button>
-              </div>
-            </article>
+              {showCrewList && (
+                <div className="td-crew-drawer">
+                  {crewMembers.map((member) => {
+                    const tone = getAvatarTone(member.fullName);
+                    return (
+                      <div key={member.id} className="td-crew-item">
+                        <span
+                          className="td-avatar"
+                          style={{ background: tone.bg, color: tone.fg }}
+                        >
+                          {getInitials(member.fullName)}
+                        </span>
+                        <div>
+                          <strong>{member.fullName}</strong>
+                          <span>
+                            {member.role} · <code className="td-mono">{member.code}</code>
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Right Column Stack */}
-          <aside className="td-stack">
-            {/* Panel A: Quick Dispatch & Status Controls */}
-            <article className="td-card">
-              <div className="td-section-head">
-                <h3>
-                  <HardHat size={19} />
-                  Điều phối & Cập nhật nhanh
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    persistExtraChange(buildDefaultExtra(currentTask));
-                    toast.success("Đã khôi phục dữ liệu mẫu của hạng mục");
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#6e6b75] hover:bg-[#f2eff7] hover:text-[#1e1c22]"
-                >
-                  <RotateCcw size={12} />
-                  Khôi phục mẫu
-                </button>
-              </div>
+          <div className="td-prop-divider" />
 
-              <div className="td-control-list">
-                <div className="td-control-row">
-                  <span>Trạng thái nghiệm thu</span>
-                  <select
-                    className="td-select-inline"
-                    value={currentTask.status}
-                    onChange={(event) => {
-                      const nextStatus = event.target.value as TaskStatus;
-                      const nextProg =
-                        nextStatus === "Hoàn thành"
-                          ? 100
-                          : nextStatus === "Cần làm"
-                            ? 0
-                            : currentTask.progress === 0 ||
-                                currentTask.progress === 100
-                              ? 60
-                              : currentTask.progress;
-                      persistTaskChange({
-                        ...currentTask,
-                        status: nextStatus,
-                        progress: nextProg,
-                      });
-                      toast.success(`Đã chuyển trạng thái sang "${nextStatus}"`);
-                    }}
-                    aria-label="Trạng thái nghiệm thu"
-                  >
-                    {STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="td-control-row">
-                  <span>Mức độ ưu tiên</span>
-                  <select
-                    className="td-select-inline"
-                    value={currentTask.priority}
-                    onChange={(event) => {
-                      const nextPriority = event.target.value as TaskPriority;
-                      persistTaskChange({
-                        ...currentTask,
-                        priority: nextPriority,
-                      });
-                      toast.success(
-                        `Đã đổi mức ưu tiên sang "${nextPriority}"`,
-                      );
-                    }}
-                    aria-label="Mức độ ưu tiên"
-                  >
-                    {PRIORITY_OPTIONS.map((pr) => (
-                      <option key={pr} value={pr}>
-                        {pr}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="td-control-row">
-                  <span>Kỹ sư / Tổ đội chủ trì</span>
-                  <select
-                    className="td-select-inline"
-                    value={currentTask.assignee}
-                    onChange={(event) => {
-                      persistTaskChange({
-                        ...currentTask,
-                        assignee: event.target.value,
-                      });
-                      toast.success(
-                        `Đã phân công cho "${event.target.value}"`,
-                      );
-                    }}
-                    aria-label="Kỹ sư phụ trách"
-                  >
-                    {Array.from(
-                      new Set([currentTask.assignee, ...ASSIGNEE_OPTIONS]),
-                    ).map((person) => (
-                      <option key={person} value={person}>
-                        {person}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="td-control-row">
-                  <span>Hạn bàn giao</span>
-                  <input
-                    type="date"
-                    className="td-date-inline"
-                    value={currentTask.dueDate}
-                    onChange={(event) => {
-                      persistTaskChange({
-                        ...currentTask,
-                        dueDate: event.target.value,
-                      });
-                      toast.success("Đã cập nhật hạn bàn giao hạng mục");
-                    }}
-                    aria-label="Hạn bàn giao"
-                  />
-                </div>
-              </div>
-            </article>
-
-            {/* Panel B: Field Activity & Comment Feed */}
-            <article className="td-card">
-              <div className="td-section-head">
-                <h3>
-                  <Clock size={19} />
-                  Nhật ký hiện trường & Giám sát
-                </h3>
-                <span className="td-section-pill">
-                  {extra.logs.length} phản hồi
-                </span>
-              </div>
-
-              <div className="td-feed-list">
-                {extra.logs.map((log) => (
-                  <div key={log.id} className="td-feed-card">
-                    <div className="td-feed-avatar">
-                      {getInitials(log.author)}
-                    </div>
-                    <div className="td-feed-content">
-                      <div className="td-feed-top">
-                        <strong>{log.author}</strong>
-                        <span>{log.timestamp}</span>
-                      </div>
-                      <span className="td-feed-role">{log.role}</span>
-                      <p>{log.content}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <form onSubmit={handleAddFieldLog} className="td-add-form">
-                <input
-                  type="text"
-                  className="td-input"
-                  value={newComment}
-                  onChange={(event) => setNewComment(event.target.value)}
-                  placeholder="Ghi nhận kết quả kiểm tra hoặc ý kiến giám sát..."
-                  aria-label="Nội dung nhật ký hiện trường"
-                />
-                <button type="submit" className="td-btn td-btn-primary">
-                  <Send size={15} />
-                  Gửi
-                </button>
-              </form>
-            </article>
-
-            {/* Panel C: Attached Blueprints & QA/QC Documents */}
-            <article className="td-card">
-              <div className="td-section-head">
-                <h3>
-                  <Layers size={19} />
-                  Bản vẽ Shopdrawing & Hồ sơ
-                </h3>
-                <span className="td-section-pill">
-                  {extra.attachments.length} tài liệu
-                </span>
-              </div>
-
-              <div className="td-docs-wrap">
-                {extra.attachments.map((doc) => (
-                  <div key={doc.id} className="td-doc-card">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="td-doc-icon">
-                        <FileText size={17} />
-                      </span>
-                      <div className="td-doc-info">
-                        <strong>{doc.fileName}</strong>
-                        <span>
-                          {doc.version} · {doc.size} · {doc.updatedAt}
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        toast.success(`Đang tải xuống "${doc.fileName}"`)
-                      }
-                      className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#d5d1dc] bg-white text-[#1e1c22] hover:border-[#00786e] hover:text-[#00786e]"
-                      aria-label={`Tải xuống ${doc.fileName}`}
-                      title="Tải xuống"
-                    >
-                      <Download size={15} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </article>
-          </aside>
-        </div>
+          <button
+            type="button"
+            className="td-btn td-btn-ghost self-start"
+            onClick={() => {
+              persistExtraChange(buildDefaultExtra(currentTask));
+              toast.success("Đã khôi phục dữ liệu mẫu");
+            }}
+          >
+            <RotateCcw size={13} />
+            Khôi phục dữ liệu mẫu
+          </button>
+        </aside>
       </div>
 
+      {/* Add Subtask Modal — High-Contrast Teal Save & Cancel Buttons */}
       <Dialog open={isSubtaskOpen} onOpenChange={setIsSubtaskOpen}>
-        <DialogContent className="max-w-[480px] rounded-xl border border-[#e6e3e9] bg-white p-0">
-          <DialogHeader className="border-b border-[#eeeaf0] px-6 py-5 text-left">
-            <DialogTitle className="text-lg font-semibold text-[#1e1c22]">Thêm công việc con</DialogTitle>
-            <DialogDescription className="text-sm text-[#6e6b75]">Công việc mới thuộc {currentTask.code}.</DialogDescription>
+        <DialogContent className="max-w-[500px] overflow-hidden rounded-xl border border-[#e4eaec] bg-white p-0">
+          <DialogHeader className="border-b border-[#e4eaec] bg-[#f6f9f9] px-6 py-4 text-left">
+            <DialogTitle className="text-[16px] font-semibold text-[#111820]">
+              Thêm công việc con
+            </DialogTitle>
+            <DialogDescription className="text-[13px] text-[#5d6974]">
+              Thuộc hạng mục{" "}
+              <code className="td-mono rounded bg-[#e6f4f2] px-1.5 py-0.5 font-semibold text-[#00574f]">
+                {currentTask.code}
+              </code>
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateSubtask} className="flex flex-col gap-4 p-6">
-            <label htmlFor="td-subtask-title" className="text-sm font-medium text-[#302e34]">Tên công việc</label>
-            <input id="td-subtask-title" autoFocus required maxLength={160} value={subtaskTitle} onChange={(event) => setSubtaskTitle(event.target.value)} className="h-10 rounded-md border border-[#d5d1dc] px-3 text-sm outline-none focus:border-[#00786e]" placeholder="Nhập tên công việc con" />
-            <div className="flex justify-end gap-2 border-t border-[#eeeaf0] pt-4">
-              <button type="button" className="td-btn td-btn-outline h-10" onClick={() => setIsSubtaskOpen(false)}>Hủy</button>
-              <button type="submit" className="td-btn td-btn-primary h-10"><Plus size={15} /> Thêm công việc</button>
+
+          <form
+            onSubmit={handleCreateSubtask}
+            className="flex flex-col gap-4 px-6 py-5 text-left"
+          >
+            <div className="td-field-group">
+              <label htmlFor="td-subtask-title" className="td-field-label">
+                Tên công việc con <span className="text-[#c4242a]">*</span>
+              </label>
+              <input
+                id="td-subtask-title"
+                autoFocus
+                required
+                maxLength={160}
+                value={subtaskTitle}
+                onChange={(e) => setSubtaskTitle(e.target.value)}
+                className="td-input w-full"
+                placeholder="VD: Kiểm tra lớp bê tông bảo vệ trục A1–A4"
+              />
             </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="td-field-group">
+                <label htmlFor="td-subtask-priority" className="td-field-label">
+                  Ưu tiên
+                </label>
+                <StyledSelect
+                  id="td-subtask-priority"
+                  value={subtaskPriority}
+                  options={PRIORITY_OPTIONS}
+                  getOptionTone={getPriorityPillClass}
+                  onChange={(v) => setSubtaskPriority(v)}
+                />
+              </div>
+
+              <div className="td-field-group">
+                <label htmlFor="td-subtask-due" className="td-field-label">
+                  Hạn hoàn thành
+                </label>
+                <input
+                  id="td-subtask-due"
+                  type="date"
+                  className="td-date td-num"
+                  value={subtaskDueDate}
+                  onChange={(e) => setSubtaskDueDate(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="td-field-group">
+              <label htmlFor="td-subtask-assignee" className="td-field-label">
+                Người phụ trách
+              </label>
+              <AssigneeSelect
+                id="td-subtask-assignee"
+                value={subtaskAssignee}
+                options={Array.from(
+                  new Set([currentTask.assignee, ...ASSIGNEE_OPTIONS]),
+                )}
+                onChange={setSubtaskAssignee}
+              />
+            </div>
+
+            <div className="td-field-group">
+              <label htmlFor="td-subtask-desc" className="td-field-label">
+                Ghi chú (tuỳ chọn)
+              </label>
+              <textarea
+                id="td-subtask-desc"
+                rows={2}
+                value={subtaskDesc}
+                onChange={(e) => setSubtaskDesc(e.target.value)}
+                placeholder="Mô tả ngắn yêu cầu kỹ thuật..."
+                className="w-full rounded-[6px] border border-[#d5d9df] bg-white p-2.5 text-[13.5px] text-[#111315] outline-none placeholder:text-[#68707a] focus:border-[#00766b]"
+              />
+            </div>
+
+            <DialogFooter className="mt-1 flex items-center justify-end gap-2 border-t border-[#f1f3f5] pt-4">
+              <button
+                type="button"
+                className="td-btn td-btn-secondary td-btn-md"
+                onClick={() => setIsSubtaskOpen(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={!subtaskTitle.trim()}
+                className="td-btn td-btn-primary td-btn-md"
+              >
+                <Save size={14} />
+                Lưu công việc con
+              </button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Edit Task Modal */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[580px] overflow-y-auto rounded-2xl border border-[#ece8f0] bg-white p-0">
-          <DialogHeader className="border-b border-[#f0edf5] px-6 py-5 text-left">
-            <DialogTitle className="text-lg font-bold text-[#1e1c22]">
-              Chỉnh sửa hạng mục · {currentTask.code}
+        <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[560px] overflow-y-auto rounded-xl border border-[#e4eaec] bg-white p-0">
+          <DialogHeader className="border-b border-[#e4eaec] bg-[#f6f9f9] px-6 py-4 text-left">
+            <DialogTitle className="text-[16px] font-semibold text-[#111820]">
+              Chỉnh sửa hạng mục{" "}
+              <span className="td-mono rounded bg-[#e6f4f2] px-1.5 py-0.5 text-[13px] text-[#00574f]">
+                {currentTask.code}
+              </span>
             </DialogTitle>
-            <DialogDescription className="mt-1 text-xs text-[#6e6b75]">
-              Cập nhật nội dung kỹ thuật, vị trí cao trình và kỹ sư chủ trì hạng
-              mục công việc.
+            <DialogDescription className="text-[13px] text-[#5d6974]">
+              Cập nhật thông tin công việc và vị trí thi công.
             </DialogDescription>
           </DialogHeader>
 
           <form
             onSubmit={handleSaveTaskModal}
-            className="flex flex-col gap-4 p-6 text-left"
+            className="flex flex-col gap-4 px-6 py-5 text-left"
           >
-            <div>
-              <label
-                htmlFor="td-edit-title"
-                className="mb-1.5 block text-xs font-semibold text-[#1e1c22]"
-              >
-                Tên hạng mục công việc
+            <div className="td-field-group">
+              <label htmlFor="td-edit-title" className="td-field-label">
+                Tên hạng mục <span className="text-[#c4242a]">*</span>
               </label>
               <input
                 id="td-edit-title"
@@ -2025,100 +2558,64 @@ export function DetailTask({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="td-edit-category"
-                  className="mb-1.5 block text-xs font-semibold text-[#1e1c22]"
-                >
-                  Phân loại kỹ thuật
+              <div className="td-field-group">
+                <label htmlFor="td-edit-category" className="td-field-label">
+                  Phân loại
                 </label>
-                <select
+                <StyledSelect
                   id="td-edit-category"
-                  className="td-select-inline h-10 w-full"
                   value={editCategory}
-                  onChange={(e) =>
-                    setEditCategory(e.target.value as TaskCategory)
-                  }
-                >
-                  {CATEGORY_OPTIONS.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  options={CATEGORY_OPTIONS}
+                  onChange={(v) => setEditCategory(v)}
+                />
               </div>
 
-              <div>
-                <label
-                  htmlFor="td-edit-priority"
-                  className="mb-1.5 block text-xs font-semibold text-[#1e1c22]"
-                >
-                  Mức độ ưu tiên
+              <div className="td-field-group">
+                <label htmlFor="td-edit-priority" className="td-field-label">
+                  Ưu tiên
                 </label>
-                <select
+                <StyledSelect
                   id="td-edit-priority"
-                  className="td-select-inline h-10 w-full"
                   value={editPriority}
-                  onChange={(e) =>
-                    setEditPriority(e.target.value as TaskPriority)
-                  }
-                >
-                  {PRIORITY_OPTIONS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                  options={PRIORITY_OPTIONS}
+                  getOptionTone={getPriorityPillClass}
+                  onChange={(v) => setEditPriority(v)}
+                />
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="td-edit-assignee"
-                  className="mb-1.5 block text-xs font-semibold text-[#1e1c22]"
-                >
-                  Kỹ sư / Tổ đội phụ trách
+              <div className="td-field-group">
+                <label htmlFor="td-edit-assignee" className="td-field-label">
+                  Phụ trách
                 </label>
-                <select
+                <AssigneeSelect
                   id="td-edit-assignee"
-                  className="td-select-inline h-10 w-full"
                   value={editAssignee}
-                  onChange={(e) => setEditAssignee(e.target.value)}
-                >
-                  {Array.from(
+                  options={Array.from(
                     new Set([editAssignee, ...ASSIGNEE_OPTIONS]),
-                  ).map((person) => (
-                    <option key={person} value={person}>
-                      {person}
-                    </option>
-                  ))}
-                </select>
+                  )}
+                  onChange={setEditAssignee}
+                />
               </div>
 
-              <div>
-                <label
-                  htmlFor="td-edit-duedate"
-                  className="mb-1.5 block text-xs font-semibold text-[#1e1c22]"
-                >
-                  Hạn bàn giao nghiệm thu
+              <div className="td-field-group">
+                <label htmlFor="td-edit-duedate" className="td-field-label">
+                  Hạn bàn giao
                 </label>
                 <input
                   id="td-edit-duedate"
                   type="date"
-                  className="td-date-inline h-10 w-full"
+                  className="td-date td-num"
                   value={editDueDate}
                   onChange={(e) => setEditDueDate(e.target.value)}
                 />
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="td-edit-zone"
-                className="mb-1.5 block text-xs font-semibold text-[#1e1c22]"
-              >
-                Vị trí phân khu & Cao trình
+            <div className="td-field-group">
+              <label htmlFor="td-edit-zone" className="td-field-label">
+                Vị trí thi công
               </label>
               <input
                 id="td-edit-zone"
@@ -2128,34 +2625,36 @@ export function DetailTask({
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="td-edit-desc"
-                className="mb-1.5 block text-xs font-semibold text-[#1e1c22]"
-              >
-                Mô tả chi tiết yêu cầu kỹ thuật
+            <div className="td-field-group">
+              <label htmlFor="td-edit-desc" className="td-field-label">
+                Mô tả chi tiết
               </label>
               <textarea
                 id="td-edit-desc"
                 rows={3}
-                className="w-full rounded-[10px] border border-[#dad6e2] bg-[#fcfbfe] p-3 text-sm text-[#1e1c22] outline-none focus:border-[#00786e] focus:bg-white"
+                className="w-full rounded-[6px] border border-[#d5d9df] bg-white p-2.5 text-[13.5px] text-[#111315] outline-none focus:border-[#00766b]"
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
               />
             </div>
 
-            <div className="mt-2 flex items-center justify-end gap-2 border-t border-[#f0edf5] pt-4">
+            <DialogFooter className="mt-1 flex items-center justify-end gap-2 border-t border-[#f1f3f5] pt-4">
               <button
                 type="button"
-                className="td-btn td-btn-outline h-10"
+                className="td-btn td-btn-secondary td-btn-md"
                 onClick={() => setIsEditOpen(false)}
               >
                 Hủy
               </button>
-              <button type="submit" className="td-btn td-btn-primary h-10">
+              <button
+                type="submit"
+                disabled={!editTitle.trim()}
+                className="td-btn td-btn-primary td-btn-md"
+              >
+                <Save size={14} />
                 Lưu thay đổi
               </button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
@@ -2166,24 +2665,21 @@ export function DetailTask({
           className="td-lightbox"
           role="dialog"
           aria-modal="true"
-          aria-label="Trình xem ảnh nghiệm thu hiện trường"
+          aria-label="Trình xem ảnh hiện trường"
           onClick={() => setPreviewIndex(null)}
         >
           <div
             className="td-lightbox-shell"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Top Bar */}
             <header className="td-lightbox-top">
               <div className="td-lightbox-meta">
-                <span className="td-lightbox-counter">
+                <span className="td-lightbox-counter td-num">
                   {previewIndex + 1} / {extra.photos.length}
                 </span>
                 <div className="td-lightbox-titles">
                   <strong>{activePreviewPhoto.title}</strong>
-                  <span>
-                    {activePreviewPhoto.caption} · {currentTask.code}
-                  </span>
+                  <span>{activePreviewPhoto.caption}</span>
                 </div>
               </div>
 
@@ -2192,43 +2688,44 @@ export function DetailTask({
                   type="button"
                   className="td-lightbox-icon-btn"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Tải thêm ảnh"
                   aria-label="Tải thêm ảnh"
                 >
-                  <ImagePlus size={17} />
+                  <ImagePlus size={15} />
                 </button>
                 <button
                   type="button"
                   className="td-lightbox-icon-btn is-danger"
                   onClick={() => handleDeletePhoto(activePreviewPhoto.id)}
-                  title="Xóa ảnh này"
-                  aria-label="Xóa ảnh này"
+                  aria-label="Xóa ảnh"
                 >
-                  <Trash2 size={17} />
+                  <Trash2 size={15} />
                 </button>
                 <button
                   type="button"
                   className="td-lightbox-icon-btn"
                   onClick={() => setPreviewIndex(null)}
-                  title="Đóng (Esc)"
-                  aria-label="Đóng trình xem ảnh"
+                  aria-label="Đóng"
                 >
-                  <X size={19} />
+                  <X size={17} />
                 </button>
               </div>
             </header>
 
-            {/* Main Stage with Left & Right Arrow Navigation */}
             <div className="td-lightbox-stage">
               <button
                 type="button"
                 className="td-lightbox-nav is-prev"
-                onClick={handlePrevPhoto}
+                onClick={() =>
+                  setPreviewIndex((prev) =>
+                    prev === null
+                      ? 0
+                      : (prev - 1 + extra.photos.length) % extra.photos.length,
+                  )
+                }
                 disabled={extra.photos.length <= 1}
-                aria-label="Ảnh trước (Mũi tên trái)"
-                title="Ảnh trước (←)"
+                aria-label="Ảnh trước"
               >
-                <ChevronLeft size={24} />
+                <ChevronLeft size={20} />
               </button>
 
               <figure className="td-lightbox-figure">
@@ -2241,16 +2738,18 @@ export function DetailTask({
               <button
                 type="button"
                 className="td-lightbox-nav is-next"
-                onClick={handleNextPhoto}
+                onClick={() =>
+                  setPreviewIndex((prev) =>
+                    prev === null ? 0 : (prev + 1) % extra.photos.length,
+                  )
+                }
                 disabled={extra.photos.length <= 1}
-                aria-label="Ảnh tiếp theo (Mũi tên phải)"
-                title="Ảnh tiếp theo (→)"
+                aria-label="Ảnh sau"
               >
-                <ChevronRight size={24} />
+                <ChevronRight size={20} />
               </button>
             </div>
 
-            {/* Bottom Filmstrip Thumbnails */}
             <footer className="td-lightbox-strip">
               {extra.photos.map((photo, idx) => (
                 <button
@@ -2260,7 +2759,7 @@ export function DetailTask({
                     idx === previewIndex ? "is-active" : ""
                   }`}
                   onClick={() => setPreviewIndex(idx)}
-                  aria-label={`Chuyển tới ảnh ${idx + 1}: ${photo.title}`}
+                  aria-label={photo.title}
                 >
                   <img src={photo.imageUrl} alt={photo.title} />
                 </button>

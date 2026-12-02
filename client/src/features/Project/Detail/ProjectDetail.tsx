@@ -21,7 +21,6 @@ import {
   HardHat,
   Layers,
   MapPin,
-  Package,
   Pencil,
   Share2,
   ShieldCheck,
@@ -35,6 +34,7 @@ import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import EmployeeManager from "./employeeManager";
 import ProjectTasksTab from "./ProjectTasksTab";
+import MaterialsPage from "@/features/Materials/MaterialsPage";
 import "./ProjectDetail.css";
 
 const tabs = ["Tổng quan", "Công việc", "Vật tư", "Nhân sự", "Tài liệu"];
@@ -596,13 +596,17 @@ export default function ProjectDetail() {
               <EmployeeManager project={project} />
             )}
 
+            {activeTab === "Vật tư" && (
+              <MaterialsPage project={project} embedded />
+            )}
+
             {activeTab !== "Tổng quan" &&
               activeTab !== "Công việc" &&
+              activeTab !== "Vật tư" &&
               activeTab !== "Nhân sự" && (
               <article className="project-overview-card">
                 <div className="project-overview-section-header">
                   <h3>
-                    {activeTab === "Vật tư" && <Package size={19} />}
                     {activeTab === "Tài liệu" && <FileText size={19} />}
                     Phân hệ {activeTab} · {project.name}
                   </h3>

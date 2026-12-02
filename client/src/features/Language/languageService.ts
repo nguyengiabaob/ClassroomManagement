@@ -220,10 +220,25 @@ export function getCompanyLanguage(companyId: string) {
   );
 }
 
+export function syncActiveCatalog() {
+  try {
+    const activeId = getActiveCompanyId();
+    const lang = getCompanyLanguage(activeId);
+    const trans = getCompanyTranslations(activeId, lang);
+    if (trans && Object.keys(trans).length > 0) {
+      catalogs[lang] = {
+        ...(catalogs[lang] || {}),
+        ...trans,
+      };
+    }
+  } catch {}
+}
+
 export function setActiveCompany(companyId: string) {
   const normalized = companyId.trim();
   if (!normalized) return;
   localStorage.setItem(ACTIVE_COMPANY_KEY, normalized);
+  syncActiveCatalog();
   announceChange();
 }
 
@@ -235,7 +250,114 @@ export function setCompanyLanguage(companyId: string, language: string) {
   next.push({ companyId: normalizedId, language });
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
   localStorage.setItem(ACTIVE_COMPANY_KEY, normalizedId);
+  syncActiveCatalog();
   announceChange();
+}
+
+export function removeCompanyLanguage(companyId: string) {
+  const normalizedId = companyId.trim();
+  if (!normalizedId) return;
+  const settings = readSettings().filter((item) => item.companyId !== normalizedId);
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  if (getActiveCompanyId() === normalizedId) {
+    const fallback = settings[0]?.companyId || "default";
+    localStorage.setItem(ACTIVE_COMPANY_KEY, fallback);
+  }
+  announceChange();
+}
+
+// ==================== COMPANY-SPECIFIC DICTIONARIES ====================
+
+const TRANSLATIONS_PREFIX = "cm_trans_v2_";
+
+/**
+ * Lấy toàn bộ từ điển bản dịch của một công ty theo ngôn ngữ
+ */
+export function getCompanyTranslations(companyId: string, lang: string): TranslationMap {
+  const normalizedId = companyId.trim();
+  const normalizedLang = lang.trim();
+  const storageKey = `${TRANSLATIONS_PREFIX}${normalizedId}_${normalizedLang}`;
+
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as TranslationMap;
+      }
+    }
+  } catch {}
+
+  // Fallback sang catalog in-memory của ngôn ngữ đó
+  return { ...(catalogs[normalizedLang] || {}) };
+}
+
+/**
+ * Lưu từ điển bản dịch cho công ty và cập nhật tức thì vào catalog UI
+ */
+export function saveCompanyTranslations(
+  companyId: string,
+  lang: string,
+  translations: TranslationMap,
+) {
+  const normalizedId = companyId.trim();
+  const normalizedLang = lang.trim();
+  const storageKey = `${TRANSLATIONS_PREFIX}${normalizedId}_${normalizedLang}`;
+
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(translations));
+  } catch (err) {
+    console.warn("Could not save translations to localStorage:", err);
+  }
+
+  // Cập nhật catalog bộ nhớ để toàn bộ hàm t(...) lập tức dịch theo từ điển này
+  catalogs[normalizedLang] = {
+    ...(catalogs[normalizedLang] || {}),
+    ...translations,
+  };
+
+  // Đồng bộ ngầm lên server nếu companyId là dạng số
+  const numId = Number(normalizedId);
+  if (Number.isInteger(numId) && numId > 0) {
+    setTranslations({
+      companyId: numId,
+      lang: normalizedLang,
+      translations,
+    }).catch(() => {});
+  }
+
+  announceChange();
+}
+
+/**
+ * Thêm hoặc cập nhật một cặp key-value bản dịch
+ */
+export function addCompanyTranslationKey(
+  companyId: string,
+  lang: string,
+  key: string,
+  value: string,
+) {
+  const cleanKey = key.trim();
+  if (!cleanKey) return;
+  const current = getCompanyTranslations(companyId, lang);
+  current[cleanKey] = value.trim();
+  saveCompanyTranslations(companyId, lang, current);
+}
+
+/**
+ * Xóa một key khỏi từ điển bản dịch của công ty
+ */
+export function deleteCompanyTranslationKey(
+  companyId: string,
+  lang: string,
+  key: string,
+) {
+  const current = getCompanyTranslations(companyId, lang);
+  if (key in current) {
+    delete current[key];
+    saveCompanyTranslations(companyId, lang, current);
+  }
 }
 
 export function subscribeToLanguageChanges(callback: () => void) {
