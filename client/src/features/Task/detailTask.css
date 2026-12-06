@@ -1,11 +1,11 @@
 /* Color-Guided Framed Sheet — Task Detail (ConstructFriendly Teal + Semantic Status Cues) */
 :root {
   --td-surface: #ffffff;
-  --td-sidebar-bg: #f6f9f9;
-  --td-subtle: #f8fafb;
-  --td-hover: #f1f5f6;
+  --td-sidebar-bg: #fcf9f2;
+  --td-subtle: #fcf9f2;
+  --td-hover: #f7f0e0;
   --td-done-row: #f5fbf8;
-  --td-border: #e4eaec;
+  --td-border: #ece4d6;
   --td-rule: #edf2f4;
   --td-control: #cbd5db;
   --td-ink: #111820;
@@ -13,11 +13,12 @@
   --td-muted: #5d6974;
 
   /* Brand Teal */
-  --td-accent: #00766b;
-  --td-accent-hover: #006158;
-  --td-accent-soft: #e6f4f2;
-  --td-accent-border: #b5ded8;
-  --td-accent-ink: #00574f;
+  --td-accent: #deb975;
+  --td-accent-hover: #cfa65a;
+  --td-accent-strong: #b88d3e;
+  --td-accent-soft: #f6ebd5;
+  --td-accent-border: #e6ce9e;
+  --td-accent-ink: #855f1b;
 
   /* Semantic Status & Priority Palette (all >= 5:1 contrast) */
   --td-done-bg: #e6f7ef;
@@ -172,14 +173,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 32px;
+  height: 32px !important;
   max-width: 260px;
-  padding: 0 10px;
-  border: 1px solid var(--td-control);
-  border-radius: 7px;
+  padding: 0 10px !important;
+  border: 1px solid #cdced1;
+  border-radius: 6px;
   background: var(--td-surface);
   color: var(--td-ink);
-  font-size: 12.5px;
+  font-size: 12.5px !important;
   font-weight: 500;
   cursor: pointer;
   outline: none;
@@ -188,13 +189,13 @@
 
 .td-dd-switcher:hover,
 .td-dd-switcher[data-popup-open] {
-  border-color: var(--td-accent);
+  border-color: var(--td-accent-strong);
   background: var(--td-subtle);
 }
 
 .td-dd-switcher:focus-visible {
-  border-color: var(--td-accent);
-  outline: 2px solid rgba(0, 118, 107, 0.25);
+  border-color: var(--td-accent-strong);
+  outline: 2px solid rgba(184, 141, 62, 0.25);
   outline-offset: 1px;
 }
 
@@ -224,6 +225,13 @@
   padding: 0 15px;
 }
 
+.td-btn-dialog {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 13.5px;
+}
+
 .td-btn-secondary {
   border: 1px solid var(--td-control);
   background: var(--td-surface);
@@ -242,19 +250,27 @@
 }
 
 .td-btn-soft:hover:not(:disabled) {
-  background: #d5ede9;
-  border-color: var(--td-accent);
+  background: #efe0be;
+  border-color: var(--td-accent-strong);
 }
 
 .td-btn-primary {
   border: 1px solid var(--td-accent);
   background: var(--td-accent);
-  color: #ffffff;
+  color: #1a1409;
+  font-weight: 600;
 }
 
 .td-btn-primary:hover:not(:disabled) {
   background: var(--td-accent-hover);
   border-color: var(--td-accent-hover);
+}
+
+.td-btn-primary:disabled {
+  opacity: 1;
+  border-color: #e4e8ea;
+  background: #ebedee;
+  color: #6b6b6b;
 }
 
 .td-btn-reopen {
@@ -897,23 +913,24 @@
 .td-input {
   flex: 1;
   min-width: 0;
-  height: 36px;
-  padding: 0 11px;
-  border: 1px solid var(--td-control);
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #cdced1;
   border-radius: 6px;
   background: var(--td-surface);
-  color: var(--td-ink);
-  font-size: 13.5px;
+  color: #131416;
+  font-size: 14px;
   outline: none;
-  transition: border-color 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .td-input::placeholder {
-  color: var(--td-muted);
+  color: #6b6b6b;
 }
 
 .td-input:focus {
-  border-color: var(--td-accent);
+  border-color: var(--td-accent-strong);
+  box-shadow: 0 0 0 3px rgba(184, 141, 62, 0.18);
 }
 
 /* Materials Table */
@@ -1215,13 +1232,13 @@
 .td-dd-trigger,
 .td-date {
   width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--td-control);
-  border-radius: 7px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #cdced1;
+  border-radius: 6px;
   background: var(--td-surface);
-  color: var(--td-ink);
-  font-size: 13px;
+  color: #131416;
+  font-size: 13.5px;
   font-weight: 500;
   outline: none;
   cursor: pointer;
@@ -1237,14 +1254,14 @@
 }
 
 .td-dd-trigger:hover {
-  border-color: #9fb0ba;
+  border-color: #a59e90;
 }
 
 .td-dd-trigger:focus-visible,
 .td-dd-trigger[data-popup-open],
 .td-date:focus {
-  border-color: var(--td-accent);
-  outline: 2px solid rgba(0, 118, 107, 0.22);
+  border-color: var(--td-accent-strong);
+  outline: 2px solid rgba(184, 141, 62, 0.25);
   outline-offset: 1px;
 }
 
@@ -1293,12 +1310,12 @@
 
 /* Floating Dropdown Menu (Portaled into body, uses :root tokens) */
 .td-dd-menu {
-  padding: 5px;
-  border: 1px solid var(--td-border);
-  border-radius: 10px;
+  padding: 4px;
+  border: 1px solid #e4e8ea;
+  border-radius: 8px;
   background: var(--td-surface);
   color: var(--td-ink);
-  box-shadow: 0 10px 28px rgba(17, 24, 32, 0.1), 0 2px 6px rgba(17, 24, 32, 0.05); /* taste-skill-ignore */
+  box-shadow: 0 12px 32px -8px rgba(26, 20, 9, 0.16), 0 2px 8px -2px rgba(26, 20, 9, 0.08); /* taste-skill-ignore */
 }
 
 .td-dd-item {
@@ -1306,9 +1323,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 28px 7px 9px;
+  min-height: 32px;
+  padding: 6px 28px 6px 10px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--td-ink);
   cursor: pointer;
@@ -1321,6 +1339,8 @@
 }
 
 .td-dd-item[data-selected] {
+  background: #fcf9f2;
+  color: var(--td-accent-ink);
   font-weight: 600;
 }
 
@@ -1521,16 +1541,16 @@
 .td-field-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .td-field-label {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--td-secondary);
+  color: #131416;
 }
 
-/* Lightbox Modal */
+/* Lightbox Modal (True-neutral dark per app-screens §9.3) */
 .td-lightbox {
   position: fixed;
   inset: 0;
@@ -1539,19 +1559,20 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(17, 24, 32, 0.88);
+  background: rgba(0, 0, 0, 0.86);
 }
 
 .td-lightbox-shell {
   display: flex;
   flex-direction: column;
   width: min(1000px, 100%);
-  max-height: 90vh;
-  border-radius: 12px;
-  border: 1px solid #2b323b;
-  background: #14181d;
+  max-height: 90dvh;
+  border-radius: 8px;
+  border: 1px solid #262626;
+  background: #111111;
   color: #ffffff;
   overflow: hidden;
+  box-shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.65);
 }
 
 .td-lightbox-top {
@@ -1560,7 +1581,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border-bottom: 1px solid #262c34;
+  border-bottom: 1px solid #222222;
 }
 
 .td-lightbox-meta {
@@ -1583,12 +1604,13 @@
   display: block;
   font-size: 14px;
   font-weight: 600;
+  color: #ffffff;
 }
 
 .td-lightbox-titles span {
   display: block;
   font-size: 12px;
-  color: #a6b0bc;
+  color: #b4b4b4;
 }
 
 .td-lightbox-actions {
@@ -1602,20 +1624,22 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid #2f3740;
+  border: 1px solid #333333;
   border-radius: 6px;
-  background: #1d232a;
+  background: #1a1a1a;
   color: #ffffff;
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .td-lightbox-icon-btn:hover {
-  background: #2b333d;
+  background: #282828;
+  border-color: #444444;
 }
 
 .td-lightbox-icon-btn.is-danger:hover {
-  background: var(--td-danger-dot);
-  border-color: var(--td-danger-dot);
+  background: #c4242a;
+  border-color: #c4242a;
 }
 
 .td-lightbox-stage {
@@ -1624,9 +1648,9 @@
   align-items: center;
   justify-content: center;
   min-height: 340px;
-  max-height: 62vh;
-  padding: 16px 52px;
-  background: #0d1014;
+  max-height: 62dvh;
+  padding: 16px 56px;
+  background: #000000;
 }
 
 .td-lightbox-figure {
@@ -1635,7 +1659,7 @@
 
 .td-lightbox-figure img {
   max-width: 100%;
-  max-height: 58vh;
+  max-height: 58dvh;
   border-radius: 6px;
   object-fit: contain;
 }
@@ -1650,10 +1674,16 @@
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  border: 1px solid #353f49;
-  background: #1b2128;
+  border: 1px solid #333333;
+  background: #1a1a1a;
   color: #ffffff;
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.td-lightbox-nav:hover:not(:disabled) {
+  background: #282828;
+  border-color: #4a4a4a;
 }
 
 .td-lightbox-nav.is-prev {
@@ -1674,7 +1704,7 @@
   gap: 8px;
   padding: 10px 16px;
   overflow-x: auto;
-  border-top: 1px solid #262c34;
+  border-top: 1px solid #222222;
 }
 
 .td-lightbox-thumb {
@@ -1682,11 +1712,12 @@
   height: 42px;
   padding: 0;
   border: 2px solid transparent;
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
   opacity: 0.6;
   cursor: pointer;
   flex-shrink: 0;
+  transition: opacity 140ms ease, border-color 140ms ease;
 }
 
 .td-lightbox-thumb.is-active {

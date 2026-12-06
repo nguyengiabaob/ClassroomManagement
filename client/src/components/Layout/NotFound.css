@@ -90,7 +90,7 @@
   position: absolute;
   inset: -4px;
   border-radius: 9999px;
-  border: 1.5px solid #00796f;
+  border: 1.5px solid #b88d3e;
   pointer-events: none;
   animation: nf-pulse-ring 2.6s var(--ease-out) infinite;
 }

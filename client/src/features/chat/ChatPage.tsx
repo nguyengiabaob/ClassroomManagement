@@ -36,7 +36,7 @@ export default function ChatPage() {
               type="button"
               key={chat.id}
               onClick={() => setSelectedUser(chat.id)}
-              className={`flex w-full cursor-pointer items-center gap-3 border-l-4 p-4 text-left transition-all hover:bg-blue-50 ${selectedUser === chat.id ? "border-blue-600 bg-blue-50" : "border-transparent"}`}
+              className={`flex w-full cursor-pointer items-center gap-3 border-l-4 p-4 text-left transition-all hover:bg-[#fcf9f2] ${selectedUser === chat.id ? "border-[#b88d3e] bg-[#f6ebd5]/55" : "border-transparent"}`}
             >
               <span className="relative">
                 <Avatar className="size-12 bg-slate-100"><img src={avatarUrl(chat.name)} alt="" className="size-full" /></Avatar>
@@ -81,7 +81,7 @@ export default function ChatPage() {
           <div className="flex flex-row-reverse items-start gap-3">
             <Avatar><img src={avatarUrl("Felix")} alt="" className="size-full" /></Avatar>
             <div className="max-w-[70%] text-right">
-              <div className="rounded-2xl rounded-tr-none bg-blue-600 p-4 text-sm text-white shadow-md">Hi there! Which part is unclear? I can explain it right now.</div>
+              <div className="rounded-2xl rounded-tr-none bg-[#deb975] p-4 text-sm text-[#1a1409] shadow-sm">Hi there! Which part is unclear? I can explain it right now.</div>
               <span className="mt-1 mr-1 block text-[10px] text-slate-500">10:32 AM</span>
             </div>
           </div>
@@ -104,7 +104,7 @@ export default function ChatPage() {
               onKeyDown={(event) => event.key === "Enter" && toast.info("Message sent (Simulation)")}
             />
             <Button variant="ghost" size="icon" aria-label="Add emoji"><Smile className="text-slate-400" /></Button>
-            <Button size="icon" className="rounded-full bg-blue-600 hover:bg-blue-700" aria-label="Send message"><Send /></Button>
+            <Button size="icon" className="rounded-full bg-[#deb975] text-[#1a1409] hover:bg-[#cfa65a]" aria-label="Send message"><Send /></Button>
           </div>
         </footer>
       </section>

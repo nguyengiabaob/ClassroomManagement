@@ -4,6 +4,7 @@ import { Banknote, Building2, Hash, Image, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -42,26 +43,21 @@ type AddProjectModalProps = {
   mode?: "create" | "edit";
 };
 
-export default function AddProjectModal({
-  open,
+function AddProjectForm({
   existingIds,
   onCancel,
   onCreate,
   initialValues,
   mode = "create",
-}: AddProjectModalProps) {
+}: Omit<AddProjectModalProps, "open">) {
   const formRef = useRef<HTMLFormElement>(null);
   const [status, setStatus] = useState(initialValues?.status ?? "Lập kế hoạch");
   const [idError, setIdError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
-  const closeModal = () => {
+  const handleClose = () => {
     if (isSubmitting) return;
-    formRef.current?.reset();
-    setStatus(initialValues?.status ?? "Lập kế hoạch");
-    setIdError("");
-    setSubmitError("");
     onCancel();
   };
 
@@ -92,42 +88,38 @@ export default function AddProjectModal({
         image: String(data.get("image") ?? "").trim() || undefined,
       });
       if (result === false) return;
-      formRef?.current?.reset();
+      formRef.current?.reset();
       setStatus(initialValues?.status ?? "Lập kế hoạch");
       setIdError("");
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Không thể lưu dự án. Vui lòng thử lại.");
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Không thể lưu dự án. Vui lòng thử lại.",
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && closeModal()}>
-      <DialogContent className="add-project-dialog max-h-[calc(100vh-2rem)] max-w-[900px] overflow-y-auto p-0">
-        <DialogHeader className="add-project-dialog__header">
-          <span>
-            <Building2 size={23} />
-          </span>
-          <div>
-            <DialogTitle>{mode === "edit" ? "Chỉnh sửa dự án" : "Khởi tạo dự án mới"}</DialogTitle>
-            <DialogDescription>
-              Nhập thông tin cơ bản để bắt đầu quản lý công trình.
-            </DialogDescription>
-          </div>
-        </DialogHeader>
-
-        <form
-          ref={formRef}
-          className="add-project-dialog__form"
-          onSubmit={submitProject}
+    <form
+      ref={formRef}
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={submitProject}
+    >
+      <DialogBody className="add-project-dialog__body">
+        <fieldset
+          disabled={isSubmitting}
+          className="m-0 grid min-w-0 gap-4 border-0 p-0"
         >
-          <fieldset disabled={isSubmitting} className="m-0 grid min-w-0 gap-4 border-0 p-0">
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="grid gap-2 md:col-span-2">
-              <Label htmlFor="project-name">Tên dự án</Label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="project-name" className="text-[13px] font-medium text-[#131416]">
+                Tên dự án
+              </Label>
               <div className="add-project-dialog__input">
-                <Building2 size={17} />
+                <Building2 size={15} aria-hidden="true" />
                 <Input
                   id="project-name"
                   name="name"
@@ -138,16 +130,22 @@ export default function AddProjectModal({
                 />
               </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="project-id">Mã dự án</Label>
-              <div className="add-project-dialog__input">
-                <Hash size={17} />
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="project-id" className="text-[13px] font-medium text-[#131416]">
+                Mã dự án
+              </Label>
+              <div
+                className={`add-project-dialog__input ${idError ? "is-error" : ""}`}
+              >
+                <Hash size={15} aria-hidden="true" />
                 <Input
                   id="project-id"
                   name="id"
                   defaultValue={initialValues?.id}
                   pattern="[A-Za-z0-9-]+"
                   placeholder="BF-2026-001"
+                  className="tabular-nums"
                   aria-invalid={Boolean(idError)}
                   onInput={(event) => {
                     event.currentTarget.value =
@@ -157,14 +155,20 @@ export default function AddProjectModal({
                   required
                 />
               </div>
-              {idError && <p className="text-xs text-destructive">{idError}</p>}
+              {idError && (
+                <p role="alert" className="text-[12px] font-medium text-[#c4242a]">
+                  {idError}
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="project-location">Địa điểm công trình</Label>
+          <div className="grid gap-1.5">
+            <Label htmlFor="project-location" className="text-[13px] font-medium text-[#131416]">
+              Địa điểm công trình
+            </Label>
             <div className="add-project-dialog__input">
-              <MapPin size={17} />
+              <MapPin size={15} aria-hidden="true" />
               <Input
                 id="project-location"
                 name="location"
@@ -176,27 +180,58 @@ export default function AddProjectModal({
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="grid gap-2">
-              <Label>Trạng thái</Label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label className="text-[13px] font-medium text-[#131416]">
+                Trạng thái
+              </Label>
               <Select
                 value={status}
                 disabled={isSubmitting}
-                onValueChange={(value) => setStatus(value)}
+                onValueChange={(value) => value && setStatus(value)}
               >
-                <SelectTrigger className="h-11 w-full">
-                  <SelectValue />
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor:
+                            status === "Hoàn thành"
+                              ? "#1e7b4f"
+                              : status === "Đang thi công"
+                                ? "#deb975"
+                                : "#855f1b",
+                        }}
+                      />
+                      <span>{status}</span>
+                    </span>
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {!["Lập kế hoạch", "Đang thi công", "Hoàn thành"].includes(status) && <SelectItem value={status}>{status}</SelectItem>}
-                  <SelectItem value="Lập kế hoạch">Lập kế hoạch</SelectItem>
-                  <SelectItem value="Đang thi công">Đang thi công</SelectItem>
-                  <SelectItem value="Hoàn thành">Hoàn thành</SelectItem>
+                  {!["Lập kế hoạch", "Đang thi công", "Hoàn thành"].includes(status) && (
+                    <SelectItem value={status}>{status}</SelectItem>
+                  )}
+                  <SelectItem value="Lập kế hoạch">
+                    <span className="size-2 shrink-0 rounded-full bg-[#855f1b]" />
+                    <span>Lập kế hoạch</span>
+                  </SelectItem>
+                  <SelectItem value="Đang thi công">
+                    <span className="size-2 shrink-0 rounded-full bg-[#deb975]" />
+                    <span>Đang thi công</span>
+                  </SelectItem>
+                  <SelectItem value="Hoàn thành">
+                    <span className="size-2 shrink-0 rounded-full bg-[#1e7b4f]" />
+                    <span>Hoàn thành</span>
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="project-progress">Tiến độ hiện tại</Label>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="project-progress" className="text-[13px] font-medium text-[#131416]">
+                Tiến độ hiện tại
+              </Label>
               <div className="add-project-dialog__number">
                 <Input
                   id="project-progress"
@@ -204,19 +239,22 @@ export default function AddProjectModal({
                   type="number"
                   min={0}
                   max={100}
+                  className="tabular-nums"
                   defaultValue={initialValues?.progress ?? 0}
                   required
                 />
-                <span>%</span>
+                <span className="tabular-nums">%</span>
               </div>
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="project-budget">Ngân sách dự kiến</Label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="project-budget" className="text-[13px] font-medium text-[#131416]">
+                Ngân sách dự kiến
+              </Label>
               <div className="add-project-dialog__input add-project-dialog__number">
-                <Banknote size={17} />
+                <Banknote size={15} aria-hidden="true" />
                 <Input
                   id="project-budget"
                   name="budget"
@@ -224,20 +262,25 @@ export default function AddProjectModal({
                   type="number"
                   min={0}
                   placeholder="0"
+                  className="tabular-nums"
                   required
                 />
                 <span>VNĐ</span>
               </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="project-team">Nhân lực dự kiến</Label>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="project-team" className="text-[13px] font-medium text-[#131416]">
+                Nhân lực dự kiến
+              </Label>
               <div className="add-project-dialog__input add-project-dialog__number">
-                <Users size={17} />
+                <Users size={15} aria-hidden="true" />
                 <Input
                   id="project-team"
                   name="teamSize"
                   type="number"
                   min={0}
+                  className="tabular-nums"
                   defaultValue={initialValues?.teamSize ?? 1}
                   required
                 />
@@ -246,36 +289,94 @@ export default function AddProjectModal({
             </div>
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="project-image">Ảnh dự án (không bắt buộc)</Label>
+          <div className="grid gap-1.5">
+            <Label htmlFor="project-image" className="text-[13px] font-medium text-[#131416]">
+              Ảnh công trình <span className="font-normal text-[#5d5f60]">(không bắt buộc)</span>
+            </Label>
             <div className="add-project-dialog__input">
-              <Image size={17} />
+              <Image size={15} aria-hidden="true" />
               <Input
                 id="project-image"
                 name="image"
                 defaultValue={initialValues?.image}
                 type="url"
-                placeholder="https://example.com/project.jpg"
+                placeholder="https://cdn.constructfriendly.vn/sites/horizon-tower.jpg"
               />
             </div>
           </div>
 
-          {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
-          <DialogFooter className="add-project-dialog__actions">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              onClick={closeModal}
+          {submitError && (
+            <p
+              role="alert"
+              className="rounded-[6px] border border-[#f5c2be] bg-[#ffedea] px-3 py-2 text-[13px] text-[#831c1e]"
             >
-              Hủy
-            </Button>
-            <Button type="submit" size="lg">
-              {isSubmitting ? "Đang lưu..." : mode === "edit" ? "Lưu thay đổi" : "Tạo dự án"}
-            </Button>
-          </DialogFooter>
-          </fieldset>
-        </form>
+              {submitError}
+            </p>
+          )}
+        </fieldset>
+      </DialogBody>
+
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleClose}
+          disabled={isSubmitting}
+          className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
+        >
+          Hủy
+        </Button>
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+        >
+          {isSubmitting
+            ? "Đang lưu..."
+            : mode === "edit"
+              ? "Lưu thay đổi"
+              : "Tạo dự án"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+export default function AddProjectModal({
+  open,
+  existingIds,
+  onCancel,
+  onCreate,
+  initialValues,
+  mode = "create",
+}: AddProjectModalProps) {
+  return (
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onCancel()}>
+      <DialogContent className="add-project-dialog max-w-[640px]">
+        <DialogHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <DialogTitle>
+              {mode === "edit" ? "Chỉnh sửa dự án" : "Khởi tạo dự án mới"}
+            </DialogTitle>
+            {mode === "edit" && initialValues?.id && (
+              <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
+                {initialValues.id}
+              </span>
+            )}
+          </div>
+          <DialogDescription>
+            Nhập thông tin cơ bản về địa điểm, ngân sách và nhân lực dự kiến.
+          </DialogDescription>
+        </DialogHeader>
+
+        <AddProjectForm
+          key={`${initialValues?.id ?? "new"}-${mode}-${open}`}
+          existingIds={existingIds}
+          onCancel={onCancel}
+          onCreate={onCreate}
+          initialValues={initialValues}
+          mode={mode}
+        />
       </DialogContent>
     </Dialog>
   );

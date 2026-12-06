@@ -25,15 +25,15 @@ export default function StudentDashBoardPage() {
 
   return (
     <div className="max-w-8xl mx-auto space-y-6">
-      <div className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 p-8 text-white shadow-lg">
-        <h1 className="text-2xl font-semibold">Welcome back, {user?.name}!</h1>
+      <div className="rounded-2xl border border-[#5e4416] bg-[#2b200c] p-8 text-white shadow-sm">
+        <h1 className="text-2xl font-semibold text-[#f8e7c2]">Welcome back, {user?.name}!</h1>
         <p className="mt-2 text-white/80">You have lessons to complete today.</p>
       </div>
 
       <h2 className="pt-2 text-xl font-semibold">Your Assigned Lessons</h2>
       <div className="grid gap-4">
         {lessons.map((lesson) => (
-          <Card key={lesson.id} className={`border-l-4 py-0 shadow-sm ${lesson.status === "done" ? "border-l-green-500" : "border-l-blue-500"}`}>
+          <Card key={lesson.id} className={`border-l-4 py-0 shadow-sm ${lesson.status === "done" ? "border-l-[#1e7b4f]" : "border-l-[#deb975]"}`}>
             <CardContent className="flex items-center justify-between gap-5 p-6">
               <div>
                 <p className="text-xs tracking-wider text-slate-500 uppercase">{lesson.date}</p>
@@ -41,9 +41,9 @@ export default function StudentDashBoardPage() {
                 <p className="text-sm text-slate-500 italic">{lesson.desc}</p>
               </div>
               {lesson.status === "done" ? (
-                <Badge className="gap-1 border-green-200 bg-green-50 text-green-700"><CheckCircle2 /> Completed</Badge>
+                <Badge className="gap-1 border-[#b7ebd1] bg-[#e6f7ef] text-[#0d683d]"><CheckCircle2 /> Completed</Badge>
               ) : (
-                <Button className="rounded-full bg-blue-600 hover:bg-blue-700" onClick={() => completeLesson(lesson.id)}>Mark as Done</Button>
+                <Button className="rounded-full bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]" onClick={() => completeLesson(lesson.id)}>Mark as Done</Button>
               )}
             </CardContent>
           </Card>

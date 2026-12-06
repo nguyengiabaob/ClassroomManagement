@@ -98,7 +98,7 @@ function App() {
         aria-live="polite"
         aria-busy="true"
       >
-        <Spinner className="size-8 text-teal-700" />
+        <Spinner className="size-8 text-[#855f1b]" />
         {/* <p>Checking your session...</p> */}
       </div>
     );

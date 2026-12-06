@@ -52,13 +52,13 @@ const AppSideBar = ({
         to="/"
         aria-label={`${brandName} - ${t("Tổng quan")}`}
         onClick={onNavigate}
-        className="mb-8 flex shrink-0 items-center gap-3 rounded-xl px-2 pr-8 text-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-[#007f73]/30"
+        className="mb-8 flex shrink-0 items-center gap-3 rounded-xl px-2 pr-8 text-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
       >
         <span
-          className="size-10 shrink-0 rounded-xl"
+          className="size-10 shrink-0 rounded-xl border border-[#cfa65a]"
           style={{
-            backgroundColor: "#00796f",
-            boxShadow: "0 8px 18px rgba(0, 121, 111, 0.24)",
+            backgroundColor: "#deb975",
+            boxShadow: "0 8px 18px rgba(184, 141, 62, 0.28)",
           }}
         />
         <span className="truncate text-xl font-bold tracking-tight">
@@ -84,17 +84,17 @@ const AppSideBar = ({
                       end={item.url === "/"}
                       onClick={onNavigate}
                       style={({ isActive }) => ({
-                        backgroundColor: isActive ? "#00796f" : "transparent",
-                        color: isActive ? "#ffffff" : "#4f5756",
+                        backgroundColor: isActive ? "#deb975" : "transparent",
+                        color: isActive ? "#1a1409" : "#4f4b43",
                         boxShadow: isActive
-                          ? "0 7px 16px rgba(0, 121, 111, 0.22)"
+                          ? "0 7px 16px rgba(184, 141, 62, 0.24)"
                           : "none",
                       })}
                       className={({ isActive }) =>
                         cn(
-                          "group flex h-11 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-slate-600 outline-none transition-all hover:bg-slate-50 hover:text-[#006d64] focus-visible:ring-2 focus-visible:ring-[#007f73]/30",
+                          "group flex h-11 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-[#4f4b43] outline-none transition-all hover:bg-[#fcf9f2] hover:text-[#855f1b] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35",
                           isActive &&
-                            "bg-[#007f73] text-white shadow-[0_7px_16px_rgba(0,127,115,0.2)] hover:bg-[#007166] hover:text-white",
+                            "bg-[#deb975] text-[#1a1409] shadow-[0_7px_16px_rgba(184,141,62,0.24)] hover:bg-[#cfa65a] hover:text-[#1a1409]",
                         )
                       }
                     >
@@ -103,7 +103,7 @@ const AppSideBar = ({
                           <item.icon
                             aria-hidden="true"
                             className="size-[19px] shrink-0 transition-colors"
-                            style={{ color: isActive ? "#ffffff" : "#53605e" }}
+                            style={{ color: isActive ? "#1a1409" : "#6b6150" }}
                             strokeWidth={2}
                           />
                           <span className="truncate">{t(item.title)}</span>
@@ -117,13 +117,13 @@ const AppSideBar = ({
           ))}
         </nav>
 
-        <Separator className="my-5 bg-slate-100" />
+        <Separator className="my-5 bg-[#efe9dc]" />
 
         <Button
           render={<NavLink to="/projects" onClick={onNavigate} />}
           variant="ghost"
-          className="h-13 w-full justify-center gap-2 rounded-xl bg-[#e6f2f1] text-sm font-bold text-[#007f73] hover:bg-[#dbeceb] hover:text-[#006d64]"
-          style={{ backgroundColor: "#e5f1ef", color: "#00796f" }}
+          className="h-13 w-full justify-center gap-2 rounded-xl border border-[#e6ce9e] bg-[#f6ebd5] text-sm font-bold text-[#855f1b] hover:bg-[#efe0be] hover:text-[#6d4d13]"
+          style={{ backgroundColor: "#f6ebd5", color: "#855f1b" }}
         >
           <CirclePlus className="size-[18px]" />
           {t("Dự án mới")}
@@ -134,7 +134,7 @@ const AppSideBar = ({
         <Button
           type="button"
           variant="ghost"
-          className="h-10 w-full justify-start gap-3 px-4 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-[#006d64]"
+          className="h-10 w-full justify-start gap-3 px-4 text-xs font-medium text-slate-600 hover:bg-[#fcf9f2] hover:text-[#855f1b]"
         >
           <CircleHelp className="size-[17px]" />
           {t("Hỗ trợ")}
@@ -142,7 +142,7 @@ const AppSideBar = ({
         <Button
           type="button"
           variant="ghost"
-          className="h-10 w-full justify-start gap-3 px-4 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-[#006d64]"
+          className="h-10 w-full justify-start gap-3 px-4 text-xs font-medium text-slate-600 hover:bg-[#fcf9f2] hover:text-[#855f1b]"
         >
           <UserRound className="size-[17px]" />
           {t("Tài khoản")}
@@ -151,7 +151,7 @@ const AppSideBar = ({
         {user && (
           <div
             className="mt-4 flex items-center gap-3 rounded-2xl border p-3"
-            style={{ backgroundColor: "#f7f4ff", borderColor: "#ece7f8" }}
+            style={{ backgroundColor: "#fcf9f2", borderColor: "#e9dec6" }}
           >
             <Avatar className="size-10 border border-white shadow-sm">
               {user.avatarUrl ? (
@@ -161,7 +161,7 @@ const AppSideBar = ({
                   className="size-full object-cover"
                 />
               ) : (
-                <AvatarFallback className="bg-[#007f73] text-xs font-bold text-white">
+                <AvatarFallback className="bg-[#deb975] text-xs font-bold text-[#1a1409]">
                   {user.initials || user.name.charAt(0).toUpperCase()}
                 </AvatarFallback>
               )}

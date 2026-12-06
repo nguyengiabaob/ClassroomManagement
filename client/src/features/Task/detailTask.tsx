@@ -31,6 +31,7 @@ import { toast } from "sonner";
 
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -844,6 +845,24 @@ export function DetailTask({
     }
   }, [activeProjectId, currentTask.id]);
 
+  useEffect(() => {
+    if (previewIndex === null) return;
+    const total = extra.photos.length;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPreviewIndex(null);
+      } else if (event.key === "ArrowLeft" && total > 1) {
+        setPreviewIndex((prev) =>
+          prev === null ? 0 : (prev - 1 + total) % total,
+        );
+      } else if (event.key === "ArrowRight" && total > 1) {
+        setPreviewIndex((prev) => (prev === null ? 0 : (prev + 1) % total));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewIndex, extra.photos.length]);
+
   const openAddSubtaskModal = () => {
     setSubtaskTitle("");
     setSubtaskPriority("Trung bình");
@@ -1375,7 +1394,7 @@ export function DetailTask({
                     className="td-dot"
                     style={{ background: getDotColor(statusClass) }}
                   />
-                  <span className="td-mono font-semibold text-[#00574f]">
+                  <span className="td-mono font-semibold text-[#855f1b]">
                     {currentTask.code}
                   </span>
                   <span className="truncate text-[#434f59]">
@@ -1392,14 +1411,14 @@ export function DetailTask({
             >
               {allTasks.map((t) => (
                 <SelectItem key={t.code} value={t.code} className="td-dd-item">
-                  <span className="flex min-w-0 items-center gap-2">
+                  <span className="flex w-full min-w-0 items-center gap-2">
                     <span
-                      className="td-dot"
+                      className="td-dot shrink-0"
                       style={{
                         background: getDotColor(getStatusPillClass(t.status)),
                       }}
                     />
-                    <span className="td-mono shrink-0 text-[11.5px] font-semibold text-[#00574f]">
+                    <span className="td-mono shrink-0 text-[11.5px] font-semibold text-[#855f1b]">
                       {t.code}
                     </span>
                     <span className="truncate">{t.title}</span>
@@ -2415,99 +2434,104 @@ export function DetailTask({
 
       {/* Add Subtask Modal — High-Contrast Teal Save & Cancel Buttons */}
       <Dialog open={isSubtaskOpen} onOpenChange={setIsSubtaskOpen}>
-        <DialogContent className="max-w-[500px] overflow-hidden rounded-xl border border-[#e4eaec] bg-white p-0">
-          <DialogHeader className="border-b border-[#e4eaec] bg-[#f6f9f9] px-6 py-4 text-left">
-            <DialogTitle className="text-[16px] font-semibold text-[#111820]">
-              Thêm công việc con
-            </DialogTitle>
-            <DialogDescription className="text-[13px] text-[#5d6974]">
-              Thuộc hạng mục{" "}
-              <code className="td-mono rounded bg-[#e6f4f2] px-1.5 py-0.5 font-semibold text-[#00574f]">
+        <DialogContent className="max-w-[500px]">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle>Thêm công việc con</DialogTitle>
+              <code className="rounded-[4px] border border-[#e6ce9e] bg-[#f6ebd5] px-1.5 py-0.5 text-[12px] font-medium text-[#855f1b]">
                 {currentTask.code}
               </code>
+            </div>
+            <DialogDescription>
+              Thuộc hạng mục {currentTask.title}
             </DialogDescription>
           </DialogHeader>
 
           <form
             onSubmit={handleCreateSubtask}
-            className="flex flex-col gap-4 px-6 py-5 text-left"
+            className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="td-field-group">
-              <label htmlFor="td-subtask-title" className="td-field-label">
-                Tên công việc con <span className="text-[#c4242a]">*</span>
-              </label>
-              <input
-                id="td-subtask-title"
-                autoFocus
-                required
-                maxLength={160}
-                value={subtaskTitle}
-                onChange={(e) => setSubtaskTitle(e.target.value)}
-                className="td-input w-full"
-                placeholder="VD: Kiểm tra lớp bê tông bảo vệ trục A1–A4"
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+            <DialogBody className="flex flex-col gap-4">
               <div className="td-field-group">
-                <label htmlFor="td-subtask-priority" className="td-field-label">
-                  Ưu tiên
-                </label>
-                <StyledSelect
-                  id="td-subtask-priority"
-                  value={subtaskPriority}
-                  options={PRIORITY_OPTIONS}
-                  getOptionTone={getPriorityPillClass}
-                  onChange={(v) => setSubtaskPriority(v)}
-                />
-              </div>
-
-              <div className="td-field-group">
-                <label htmlFor="td-subtask-due" className="td-field-label">
-                  Hạn hoàn thành
+                <label htmlFor="td-subtask-title" className="td-field-label">
+                  Tên công việc con <span className="text-[#c4242a]">*</span>
                 </label>
                 <input
-                  id="td-subtask-due"
-                  type="date"
-                  className="td-date td-num"
-                  value={subtaskDueDate}
-                  onChange={(e) => setSubtaskDueDate(e.target.value)}
+                  id="td-subtask-title"
+                  autoFocus
+                  required
+                  maxLength={160}
+                  value={subtaskTitle}
+                  onChange={(e) => setSubtaskTitle(e.target.value)}
+                  className="td-input w-full"
+                  placeholder="VD: Kiểm tra lớp bê tông bảo vệ trục A1–A4"
                 />
               </div>
-            </div>
 
-            <div className="td-field-group">
-              <label htmlFor="td-subtask-assignee" className="td-field-label">
-                Người phụ trách
-              </label>
-              <AssigneeSelect
-                id="td-subtask-assignee"
-                value={subtaskAssignee}
-                options={Array.from(
-                  new Set([currentTask.assignee, ...ASSIGNEE_OPTIONS]),
-                )}
-                onChange={setSubtaskAssignee}
-              />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="td-field-group">
+                  <label
+                    htmlFor="td-subtask-priority"
+                    className="td-field-label"
+                  >
+                    Ưu tiên
+                  </label>
+                  <StyledSelect
+                    id="td-subtask-priority"
+                    value={subtaskPriority}
+                    options={PRIORITY_OPTIONS}
+                    getOptionTone={getPriorityPillClass}
+                    onChange={(v) => setSubtaskPriority(v)}
+                  />
+                </div>
 
-            <div className="td-field-group">
-              <label htmlFor="td-subtask-desc" className="td-field-label">
-                Ghi chú (tuỳ chọn)
-              </label>
-              <textarea
-                id="td-subtask-desc"
-                rows={2}
-                value={subtaskDesc}
-                onChange={(e) => setSubtaskDesc(e.target.value)}
-                placeholder="Mô tả ngắn yêu cầu kỹ thuật..."
-                className="w-full rounded-[6px] border border-[#d5d9df] bg-white p-2.5 text-[13.5px] text-[#111315] outline-none placeholder:text-[#68707a] focus:border-[#00766b]"
-              />
-            </div>
+                <div className="td-field-group">
+                  <label htmlFor="td-subtask-due" className="td-field-label">
+                    Hạn hoàn thành
+                  </label>
+                  <input
+                    id="td-subtask-due"
+                    type="date"
+                    className="td-date td-num"
+                    value={subtaskDueDate}
+                    onChange={(e) => setSubtaskDueDate(e.target.value)}
+                  />
+                </div>
+              </div>
 
-            <DialogFooter className="mt-1 flex items-center justify-end gap-2 border-t border-[#f1f3f5] pt-4">
+              <div className="td-field-group">
+                <label htmlFor="td-subtask-assignee" className="td-field-label">
+                  Người phụ trách
+                </label>
+                <AssigneeSelect
+                  id="td-subtask-assignee"
+                  value={subtaskAssignee}
+                  options={Array.from(
+                    new Set([currentTask.assignee, ...ASSIGNEE_OPTIONS]),
+                  )}
+                  onChange={setSubtaskAssignee}
+                />
+              </div>
+
+              <div className="td-field-group">
+                <label htmlFor="td-subtask-desc" className="td-field-label">
+                  Ghi chú <span className="font-normal text-[#5d5f60]">(tùy chọn)</span>
+                </label>
+                <textarea
+                  id="td-subtask-desc"
+                  rows={2}
+                  value={subtaskDesc}
+                  onChange={(e) => setSubtaskDesc(e.target.value)}
+                  placeholder="Mô tả ngắn yêu cầu kỹ thuật..."
+                  className="w-full rounded-[6px] border border-[#cdced1] bg-white p-2.5 text-[14px] text-[#131416] outline-none placeholder:text-[#6b6b6b] focus:border-[#b88d3e] focus:ring-2 focus:ring-[#b88d3e]/20"
+                />
+              </div>
+            </DialogBody>
+
+            <DialogFooter>
               <button
                 type="button"
-                className="td-btn td-btn-secondary td-btn-md"
+                className="td-btn td-btn-secondary td-btn-dialog"
                 onClick={() => setIsSubtaskOpen(false)}
               >
                 Hủy
@@ -2515,7 +2539,7 @@ export function DetailTask({
               <button
                 type="submit"
                 disabled={!subtaskTitle.trim()}
-                className="td-btn td-btn-primary td-btn-md"
+                className="td-btn td-btn-primary td-btn-dialog"
               >
                 <Save size={14} />
                 Lưu công việc con
@@ -2527,121 +2551,123 @@ export function DetailTask({
 
       {/* Edit Task Modal */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[560px] overflow-y-auto rounded-xl border border-[#e4eaec] bg-white p-0">
-          <DialogHeader className="border-b border-[#e4eaec] bg-[#f6f9f9] px-6 py-4 text-left">
-            <DialogTitle className="text-[16px] font-semibold text-[#111820]">
-              Chỉnh sửa hạng mục{" "}
-              <span className="td-mono rounded bg-[#e6f4f2] px-1.5 py-0.5 text-[13px] text-[#00574f]">
+        <DialogContent className="max-w-[560px]">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle>Chỉnh sửa hạng mục</DialogTitle>
+              <code className="rounded-[4px] border border-[#e6ce9e] bg-[#f6ebd5] px-1.5 py-0.5 text-[12px] font-medium text-[#855f1b]">
                 {currentTask.code}
-              </span>
-            </DialogTitle>
-            <DialogDescription className="text-[13px] text-[#5d6974]">
+              </code>
+            </div>
+            <DialogDescription>
               Cập nhật thông tin công việc và vị trí thi công.
             </DialogDescription>
           </DialogHeader>
 
           <form
             onSubmit={handleSaveTaskModal}
-            className="flex flex-col gap-4 px-6 py-5 text-left"
+            className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="td-field-group">
-              <label htmlFor="td-edit-title" className="td-field-label">
-                Tên hạng mục <span className="text-[#c4242a]">*</span>
-              </label>
-              <input
-                id="td-edit-title"
-                className="td-input w-full"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+            <DialogBody className="flex flex-col gap-4">
               <div className="td-field-group">
-                <label htmlFor="td-edit-category" className="td-field-label">
-                  Phân loại
-                </label>
-                <StyledSelect
-                  id="td-edit-category"
-                  value={editCategory}
-                  options={CATEGORY_OPTIONS}
-                  onChange={(v) => setEditCategory(v)}
-                />
-              </div>
-
-              <div className="td-field-group">
-                <label htmlFor="td-edit-priority" className="td-field-label">
-                  Ưu tiên
-                </label>
-                <StyledSelect
-                  id="td-edit-priority"
-                  value={editPriority}
-                  options={PRIORITY_OPTIONS}
-                  getOptionTone={getPriorityPillClass}
-                  onChange={(v) => setEditPriority(v)}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="td-field-group">
-                <label htmlFor="td-edit-assignee" className="td-field-label">
-                  Phụ trách
-                </label>
-                <AssigneeSelect
-                  id="td-edit-assignee"
-                  value={editAssignee}
-                  options={Array.from(
-                    new Set([editAssignee, ...ASSIGNEE_OPTIONS]),
-                  )}
-                  onChange={setEditAssignee}
-                />
-              </div>
-
-              <div className="td-field-group">
-                <label htmlFor="td-edit-duedate" className="td-field-label">
-                  Hạn bàn giao
+                <label htmlFor="td-edit-title" className="td-field-label">
+                  Tên hạng mục <span className="text-[#c4242a]">*</span>
                 </label>
                 <input
-                  id="td-edit-duedate"
-                  type="date"
-                  className="td-date td-num"
-                  value={editDueDate}
-                  onChange={(e) => setEditDueDate(e.target.value)}
+                  id="td-edit-title"
+                  className="td-input w-full"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required
                 />
               </div>
-            </div>
 
-            <div className="td-field-group">
-              <label htmlFor="td-edit-zone" className="td-field-label">
-                Vị trí thi công
-              </label>
-              <input
-                id="td-edit-zone"
-                className="td-input w-full"
-                value={editLocationZone}
-                onChange={(e) => setEditLocationZone(e.target.value)}
-              />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="td-field-group">
+                  <label htmlFor="td-edit-category" className="td-field-label">
+                    Phân loại
+                  </label>
+                  <StyledSelect
+                    id="td-edit-category"
+                    value={editCategory}
+                    options={CATEGORY_OPTIONS}
+                    onChange={(v) => setEditCategory(v)}
+                  />
+                </div>
 
-            <div className="td-field-group">
-              <label htmlFor="td-edit-desc" className="td-field-label">
-                Mô tả chi tiết
-              </label>
-              <textarea
-                id="td-edit-desc"
-                rows={3}
-                className="w-full rounded-[6px] border border-[#d5d9df] bg-white p-2.5 text-[13.5px] text-[#111315] outline-none focus:border-[#00766b]"
-                value={editDesc}
-                onChange={(e) => setEditDesc(e.target.value)}
-              />
-            </div>
+                <div className="td-field-group">
+                  <label htmlFor="td-edit-priority" className="td-field-label">
+                    Ưu tiên
+                  </label>
+                  <StyledSelect
+                    id="td-edit-priority"
+                    value={editPriority}
+                    options={PRIORITY_OPTIONS}
+                    getOptionTone={getPriorityPillClass}
+                    onChange={(v) => setEditPriority(v)}
+                  />
+                </div>
+              </div>
 
-            <DialogFooter className="mt-1 flex items-center justify-end gap-2 border-t border-[#f1f3f5] pt-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="td-field-group">
+                  <label htmlFor="td-edit-assignee" className="td-field-label">
+                    Phụ trách
+                  </label>
+                  <AssigneeSelect
+                    id="td-edit-assignee"
+                    value={editAssignee}
+                    options={Array.from(
+                      new Set([editAssignee, ...ASSIGNEE_OPTIONS]),
+                    )}
+                    onChange={setEditAssignee}
+                  />
+                </div>
+
+                <div className="td-field-group">
+                  <label htmlFor="td-edit-duedate" className="td-field-label">
+                    Hạn bàn giao
+                  </label>
+                  <input
+                    id="td-edit-duedate"
+                    type="date"
+                    className="td-date td-num"
+                    value={editDueDate}
+                    onChange={(e) => setEditDueDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="td-field-group">
+                <label htmlFor="td-edit-zone" className="td-field-label">
+                  Vị trí thi công
+                </label>
+                <input
+                  id="td-edit-zone"
+                  className="td-input w-full"
+                  value={editLocationZone}
+                  onChange={(e) => setEditLocationZone(e.target.value)}
+                />
+              </div>
+
+              <div className="td-field-group">
+                <label htmlFor="td-edit-desc" className="td-field-label">
+                  Mô tả chi tiết
+                </label>
+                <textarea
+                  id="td-edit-desc"
+                  rows={3}
+                  className="w-full rounded-[6px] border border-[#cdced1] bg-white p-2.5 text-[14px] text-[#131416] outline-none placeholder:text-[#6b6b6b] focus:border-[#b88d3e] focus:ring-2 focus:ring-[#b88d3e]/20"
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                />
+              </div>
+            </DialogBody>
+
+            <DialogFooter>
               <button
                 type="button"
-                className="td-btn td-btn-secondary td-btn-md"
+                className="td-btn td-btn-secondary td-btn-dialog"
                 onClick={() => setIsEditOpen(false)}
               >
                 Hủy
@@ -2649,7 +2675,7 @@ export function DetailTask({
               <button
                 type="submit"
                 disabled={!editTitle.trim()}
-                className="td-btn td-btn-primary td-btn-md"
+                className="td-btn td-btn-primary td-btn-dialog"
               >
                 <Save size={14} />
                 Lưu thay đổi

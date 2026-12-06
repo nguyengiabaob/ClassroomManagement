@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -28,6 +29,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectItem } from "../projectService";
 
@@ -79,6 +87,19 @@ const ATTENDANCE_STATUSES: AttendanceStatus[] = [
   "Vắng mặt",
   "Nghỉ phép",
 ];
+
+function getAttendanceDotColor(status: AttendanceStatus): string {
+  switch (status) {
+    case "Đúng giờ":
+      return "#1e7b4f";
+    case "Đi muộn":
+      return "#d97706";
+    case "Vắng mặt":
+      return "#c4242a";
+    default:
+      return "#5d5f60";
+  }
+}
 
 const TEAM_OPTIONS = [
   "Ban chỉ huy công trường",
@@ -857,7 +878,7 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
       <div className="emp-manager__table-card">
         {filteredEmployees.length === 0 ? (
           <div className="project-tasks-empty border-0">
-            <UsersRound size={34} className="mx-auto text-[#00786e]" />
+            <UsersRound size={34} className="mx-auto text-[#855f1b]" />
             <h3>Không tìm thấy nhân sự phù hợp</h3>
             <p>
               Hãy thử từ khóa khác hoặc thêm kỹ sư / tổ đội mới vào danh sách
@@ -866,7 +887,7 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
             <Button
               type="button"
               onClick={openCreateModal}
-              className="bg-[#087f74] text-white hover:bg-[#006b61]"
+              className="bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
             >
               <Plus size={17} />
               Thêm nhân sự mới
@@ -994,383 +1015,439 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
         }}
       >
         <DialogContent
-          className={`task-modal max-h-[calc(100vh-2rem)] ${
-            editingEmployee ? "max-w-[880px]" : "max-w-[660px]"
-          } overflow-y-auto p-0`}
+          className={`task-modal ${
+            editingEmployee ? "max-w-[880px]" : "max-w-[640px]"
+          }`}
         >
-          <DialogHeader className="task-modal__header">
-            <div className="task-modal__icon-badge">
-              <HardHat size={23} />
-            </div>
-            <div className="task-modal__header-copy">
-              <span className="task-modal__eyebrow">
-                Nhân lực dự kiến · {project.projectCode}
-              </span>
-              <DialogTitle className="task-modal__title">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle>
                 {editingEmployee
                   ? "Cập nhật thông tin & Chấm công"
                   : "Thêm Kỹ sư / Tổ đội phụ trách"}
               </DialogTitle>
-              <DialogDescription className="task-modal__subtitle">
-                {editingEmployee
-                  ? `Hồ sơ điều phối và bảng nhật ký chấm công chi tiết của ${editingEmployee.name} tại dự án ${project.name}.`
-                  : "Nhân sự được thêm tại đây sẽ đồng bộ trực tiếp vào danh sách lựa chọn Kỹ sư / Tổ đội phụ trách ở tab Công việc."}
-              </DialogDescription>
+              <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
+                {project.projectCode}
+              </span>
             </div>
+            <DialogDescription>
+              {editingEmployee
+                ? `Hồ sơ điều phối và nhật ký chấm công của ${editingEmployee.name} tại dự án ${project.name}.`
+                : `Nhân sự thuộc dự án ${project.name}, đồng bộ trực tiếp vào lựa chọn phụ trách công việc.`}
+            </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSaveEmployee} className="task-modal__form">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="task-modal__field sm:col-span-2">
-                <div className="task-modal__label-row">
-                  <label htmlFor="emp-name" className="task-modal__label">
-                    Họ tên Kỹ sư / Tên tổ đội
-                  </label>
-                  <span className="task-modal__hint">Bắt buộc</span>
+          <form
+            onSubmit={handleSaveEmployee}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <DialogBody className="task-modal__form">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="task-modal__field sm:col-span-2">
+                  <div className="task-modal__label-row">
+                    <label htmlFor="emp-name" className="task-modal__label">
+                      Họ tên Kỹ sư / Tên tổ đội
+                    </label>
+                    <span className="task-modal__hint">Bắt buộc</span>
+                  </div>
+                  <div className="task-modal__input-box">
+                    <UserCheck size={15} aria-hidden="true" />
+                    <Input
+                      id="emp-name"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="VD: KS. Nguyễn Văn Nam hoặc Tổ cốp pha 1"
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="task-modal__input-box">
-                  <UserCheck size={17} />
-                  <Input
-                    id="emp-name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder="VD: KS. Nguyễn Văn Nam hoặc Tổ cốp pha 1"
-                    required
-                  />
-                </div>
-              </div>
 
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <label htmlFor="emp-code" className="task-modal__label">
-                    Mã định danh
-                  </label>
-                </div>
-                <div
-                  className={`task-modal__input-box ${
-                    codeError ? "is-error" : ""
-                  }`}
-                >
-                  <Hash size={16} />
-                  <Input
-                    id="emp-code"
-                    className="is-mono"
-                    value={code}
-                    onChange={(event) => {
-                      setCode(event.target.value.toUpperCase());
-                      setCodeError("");
-                    }}
-                    placeholder="NV-01"
-                    required
-                  />
-                </div>
-                {codeError && (
-                  <p className="task-modal__error" role="alert">
-                    {codeError}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <label htmlFor="emp-role" className="task-modal__label">
-                    Chức vụ / Vai trò chuyên môn
-                  </label>
-                </div>
-                <div className="task-modal__input-box">
-                  <HardHat size={17} />
-                  <Input
-                    id="emp-role"
-                    value={role}
-                    onChange={(event) => setRole(event.target.value)}
-                    placeholder="VD: Kỹ sư giám sát kết cấu"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <label htmlFor="emp-phone" className="task-modal__label">
-                    Số điện thoại liên hệ
-                  </label>
-                </div>
-                <div className="task-modal__input-box">
-                  <Phone size={16} />
-                  <Input
-                    id="emp-phone"
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    placeholder="0903 xxx xxx"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <span className="task-modal__label">Bộ phận / Tổ đội</span>
-              </div>
-              <div className="task-modal__chips">
-                {TEAM_OPTIONS.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className={`task-modal__chip ${
-                      team === t ? "is-selected" : ""
+                <div className="task-modal__field">
+                  <div className="task-modal__label-row">
+                    <label htmlFor="emp-code" className="task-modal__label">
+                      Mã định danh
+                    </label>
+                  </div>
+                  <div
+                    className={`task-modal__input-box ${
+                      codeError ? "is-error" : ""
                     }`}
-                    onClick={() => setTeam(t)}
                   >
-                    <Layers size={13} />
-                    {t}
-                  </button>
-                ))}
+                    <Hash size={15} aria-hidden="true" />
+                    <Input
+                      id="emp-code"
+                      className="is-mono"
+                      value={code}
+                      onChange={(event) => {
+                        setCode(event.target.value.toUpperCase());
+                        setCodeError("");
+                      }}
+                      placeholder="NV-01"
+                      required
+                    />
+                  </div>
+                  {codeError && (
+                    <p className="task-modal__error" role="alert">
+                      {codeError}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
 
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <span className="task-modal__label">
-                  Trạng thái chấm công & Khung giờ ca
-                </span>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="task-modal__field">
+                  <div className="task-modal__label-row">
+                    <label htmlFor="emp-role" className="task-modal__label">
+                      Chức vụ / Vai trò chuyên môn
+                    </label>
+                  </div>
+                  <div className="task-modal__input-box">
+                    <HardHat size={15} aria-hidden="true" />
+                    <Input
+                      id="emp-role"
+                      value={role}
+                      onChange={(event) => setRole(event.target.value)}
+                      placeholder="VD: Kỹ sư giám sát kết cấu"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="task-modal__field">
+                  <div className="task-modal__label-row">
+                    <label htmlFor="emp-phone" className="task-modal__label">
+                      Số điện thoại liên hệ
+                    </label>
+                  </div>
+                  <div className="task-modal__input-box">
+                    <Phone size={15} aria-hidden="true" />
+                    <Input
+                      id="emp-phone"
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      placeholder="0903 128 456"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="task-modal__progress-panel">
-                <div className="task-modal__status-pills">
-                  {ATTENDANCE_STATUSES.map((st) => (
+
+              <div className="task-modal__field">
+                <div className="task-modal__label-row">
+                  <span className="task-modal__label">Bộ phận / Tổ đội</span>
+                </div>
+                <div className="task-modal__chips">
+                  {TEAM_OPTIONS.map((t) => (
                     <button
-                      key={st}
+                      key={t}
                       type="button"
-                      className={`task-modal__status-btn ${
-                        status === st ? "is-selected" : ""
+                      className={`task-modal__chip ${
+                        team === t ? "is-selected" : ""
                       }`}
-                      onClick={() => setStatus(st)}
+                      onClick={() => setTeam(t)}
                     >
-                      {st}
+                      <Layers size={13} aria-hidden="true" />
+                      {t}
                     </button>
                   ))}
                 </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="task-modal__field">
-                    <label htmlFor="emp-checkin" className="task-modal__label">
-                      Giờ Check-in
-                    </label>
-                    <div className="task-modal__input-box">
-                      <Clock size={16} />
-                      <Input
-                        id="emp-checkin"
-                        type="time"
-                        value={checkIn}
-                        onChange={(event) => setCheckIn(event.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="task-modal__field">
-                    <label htmlFor="emp-checkout" className="task-modal__label">
-                      Giờ Check-out dự kiến
-                    </label>
-                    <div className="task-modal__input-box">
-                      <Clock size={16} />
-                      <Input
-                        id="emp-checkout"
-                        type="time"
-                        value={checkOut}
-                        onChange={(event) => setCheckOut(event.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
               </div>
-            </div>
 
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <label htmlFor="emp-note" className="task-modal__label">
-                  Ghi chú phân công ca
-                </label>
-              </div>
-              <Textarea
-                id="emp-note"
-                rows={2}
-                className="task-modal__textarea"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="Khu vực trực ca, nhiệm vụ trọng tâm trong ngày..."
-              />
-            </div>
-
-            {editingEmployee && (
-              <div className="emp-history-section">
-                <div className="emp-history-head">
-                  <div>
-                    <h4 className="emp-history-title">
-                      <CalendarDays size={16} />
-                      Bảng danh sách chấm công tại dự án · {project.name}
-                    </h4>
-                    <p className="emp-history-subtitle">
-                      Lịch sử điểm danh ca trực của{" "}
-                      <strong>{name || editingEmployee.name}</strong> (
-                      {code || editingEmployee.code}) tại công trường{" "}
-                      {project.projectCode}
-                    </p>
-                  </div>
-
-                  <div className="emp-history-summary">
-                    <span className="emp-history-pill is-total">
-                      Tổng: <strong>{historySummary.totalDays}</strong> buổi (
-                      <strong>{historySummary.totalUnits.toFixed(2)}</strong>{" "}
-                      công)
-                    </span>
-                    <span className="emp-history-pill is-ontime">
-                      Đúng giờ: <strong>{historySummary.onTimeDays}</strong>
-                    </span>
-                    <span className="emp-history-pill is-late">
-                      Đi muộn: <strong>{historySummary.lateDays}</strong>
-                    </span>
-                    <span className="emp-history-pill is-off">
-                      Vắng/Phép: <strong>{historySummary.offDays}</strong>
-                    </span>
-                  </div>
+              <div className="task-modal__field">
+                <div className="task-modal__label-row">
+                  <span className="task-modal__label">
+                    Trạng thái chấm công & Khung giờ ca
+                  </span>
                 </div>
-
-                {/* Quick Add Attendance Record Row */}
-                <div className="emp-history-quickadd">
-                  <input
-                    type="date"
-                    className="emp-history-input"
-                    value={newLogDate}
-                    onChange={(e) => setNewLogDate(e.target.value)}
-                    aria-label="Ngày chấm công bổ sung"
-                  />
-                  <input
-                    type="text"
-                    className="emp-history-input"
-                    value={newLogShift}
-                    onChange={(e) => setNewLogShift(e.target.value)}
-                    placeholder="Ca trực & phân khu..."
-                    aria-label="Ca trực và phân khu"
-                  />
-                  <select
-                    className="emp-history-select"
-                    value={newLogStatus}
-                    onChange={(e) =>
-                      setNewLogStatus(e.target.value as AttendanceStatus)
-                    }
-                    aria-label="Trạng thái ngày chấm công"
-                  >
+                <div className="task-modal__progress-panel">
+                  <div className="task-modal__status-pills">
                     {ATTENDANCE_STATUSES.map((st) => (
-                      <option key={st} value={st}>
+                      <button
+                        key={st}
+                        type="button"
+                        className={`task-modal__status-btn ${
+                          status === st ? "is-selected" : ""
+                        }`}
+                        onClick={() => setStatus(st)}
+                      >
                         {st}
-                      </option>
+                      </button>
                     ))}
-                  </select>
-                  <input
-                    type="text"
-                    className="emp-history-input"
-                    value={newLogNote}
-                    onChange={(e) => setNewLogNote(e.target.value)}
-                    placeholder="Ghi chú công việc trong ca..."
-                    aria-label="Ghi chú ngày công"
-                  />
-                  <button
-                    type="button"
-                    className="emp-history-add-btn"
-                    onClick={handleAddHistoryRecord}
-                  >
-                    <Plus size={14} />
-                    Ghi chấm công
-                  </button>
-                </div>
+                  </div>
 
-                {/* Employee Project Attendance Table */}
-                <div className="emp-history-table-wrap">
-                  <table className="emp-history-table">
-                    <thead>
-                      <tr>
-                        <th>Ngày chấm công</th>
-                        <th>Ca trực & Phân khu</th>
-                        <th>Giờ Vào → Ra</th>
-                        <th className="is-num">Số công</th>
-                        <th>Trạng thái</th>
-                        <th>Ghi chú công việc tại dự án</th>
-                        <th className="is-num">Thao tác</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {editingHistory.map((rec, idx) => (
-                        <tr key={rec.id}>
-                          <td>
-                            <div className="emp-history-date-cell">
-                              <strong>{formatDateViShort(rec.date)}</strong>
-                              {idx === 0 && (
-                                <span className="emp-history-latest-tag">
-                                  Ca gần nhất
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <span className="emp-history-shift">
-                              {rec.shift}
-                            </span>
-                          </td>
-                          <td>
-                            <span className="emp-history-time">
-                              <Clock size={12} />
-                              {rec.checkIn} → {rec.checkOut}
-                            </span>
-                          </td>
-                          <td className="is-num">
-                            <strong className="emp-history-units">
-                              {Number(rec.workUnits).toFixed(2)} công
-                            </strong>
-                          </td>
-                          <td>
-                            <select
-                              className={`emp-history-status-select ${getStatusChipClass(
-                                rec.status,
-                              )}`}
-                              value={rec.status}
-                              onChange={(e) =>
-                                handleHistoryRowStatusChange(
-                                  rec.id,
-                                  e.target.value as AttendanceStatus,
-                                )
-                              }
-                              aria-label={`Trạng thái chấm công ngày ${rec.date}`}
-                            >
-                              {ATTENDANCE_STATUSES.map((st) => (
-                                <option key={st} value={st}>
-                                  {st}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
-                            <span className="emp-history-note">{rec.note}</span>
-                          </td>
-                          <td className="is-num">
-                            <button
-                              type="button"
-                              className="emp-history-del-btn"
-                              onClick={() => handleDeleteHistoryRecord(rec.id)}
-                              aria-label={`Xóa bản ghi ngày ${rec.date}`}
-                              title="Xóa bản ghi ngày công"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="task-modal__field">
+                      <label htmlFor="emp-checkin" className="task-modal__label">
+                        Giờ Check-in
+                      </label>
+                      <div className="task-modal__input-box">
+                        <Clock size={15} aria-hidden="true" />
+                        <Input
+                          id="emp-checkin"
+                          type="time"
+                          value={checkIn}
+                          onChange={(event) => setCheckIn(event.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="task-modal__field">
+                      <label
+                        htmlFor="emp-checkout"
+                        className="task-modal__label"
+                      >
+                        Giờ Check-out dự kiến
+                      </label>
+                      <div className="task-modal__input-box">
+                        <Clock size={15} aria-hidden="true" />
+                        <Input
+                          id="emp-checkout"
+                          type="time"
+                          value={checkOut}
+                          onChange={(event) => setCheckOut(event.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            )}
 
-            <DialogFooter className="task-modal__footer">
+              <div className="task-modal__field">
+                <div className="task-modal__label-row">
+                  <label htmlFor="emp-note" className="task-modal__label">
+                    Ghi chú phân công ca
+                  </label>
+                </div>
+                <Textarea
+                  id="emp-note"
+                  rows={2}
+                  className="task-modal__textarea"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder="Khu vực trực ca, nhiệm vụ trọng tâm trong ngày..."
+                />
+              </div>
+
+              {editingEmployee && (
+                <div className="emp-history-section">
+                  <div className="emp-history-head">
+                    <div>
+                      <h4 className="emp-history-title">
+                        <CalendarDays size={15} aria-hidden="true" />
+                        Bảng danh sách chấm công tại dự án · {project.name}
+                      </h4>
+                      <p className="emp-history-subtitle">
+                        Lịch sử điểm danh ca trực của{" "}
+                        <strong>{name || editingEmployee.name}</strong> (
+                        {code || editingEmployee.code}) tại công trường{" "}
+                        {project.projectCode}
+                      </p>
+                    </div>
+
+                    <div className="emp-history-summary">
+                      <span className="emp-history-pill is-total">
+                        Tổng: <strong>{historySummary.totalDays}</strong> buổi (
+                        <strong>{historySummary.totalUnits.toFixed(2)}</strong>{" "}
+                        công)
+                      </span>
+                      <span className="emp-history-pill is-ontime">
+                        Đúng giờ: <strong>{historySummary.onTimeDays}</strong>
+                      </span>
+                      <span className="emp-history-pill is-late">
+                        Đi muộn: <strong>{historySummary.lateDays}</strong>
+                      </span>
+                      <span className="emp-history-pill is-off">
+                        Vắng/Phép: <strong>{historySummary.offDays}</strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Quick Add Attendance Record Row */}
+                  <div className="emp-history-quickadd">
+                    <input
+                      type="date"
+                      className="emp-history-input"
+                      value={newLogDate}
+                      onChange={(e) => setNewLogDate(e.target.value)}
+                      aria-label="Ngày chấm công bổ sung"
+                    />
+                    <input
+                      type="text"
+                      className="emp-history-input"
+                      value={newLogShift}
+                      onChange={(e) => setNewLogShift(e.target.value)}
+                      placeholder="Ca trực & phân khu..."
+                      aria-label="Ca trực và phân khu"
+                    />
+                    <Select
+                      value={newLogStatus}
+                      onValueChange={(value) => {
+                        if (value) setNewLogStatus(value as AttendanceStatus);
+                      }}
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        className="emp-history-select w-full"
+                        aria-label="Trạng thái ngày chấm công"
+                      >
+                        <SelectValue>
+                          <span className="flex items-center gap-1.5">
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor:
+                                  getAttendanceDotColor(newLogStatus),
+                              }}
+                            />
+                            <span>{newLogStatus}</span>
+                          </span>
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ATTENDANCE_STATUSES.map((st) => (
+                          <SelectItem key={st} value={st}>
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: getAttendanceDotColor(st),
+                              }}
+                            />
+                            <span>{st}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <input
+                      type="text"
+                      className="emp-history-input"
+                      value={newLogNote}
+                      onChange={(e) => setNewLogNote(e.target.value)}
+                      placeholder="Ghi chú công việc trong ca..."
+                      aria-label="Ghi chú ngày công"
+                    />
+                    <button
+                      type="button"
+                      className="emp-history-add-btn"
+                      onClick={handleAddHistoryRecord}
+                    >
+                      <Plus size={14} />
+                      Ghi chấm công
+                    </button>
+                  </div>
+
+                  {/* Employee Project Attendance Table */}
+                  <div className="emp-history-table-wrap">
+                    <table className="emp-history-table">
+                      <thead>
+                        <tr>
+                          <th>Ngày chấm công</th>
+                          <th>Ca trực & Phân khu</th>
+                          <th>Giờ vào / ra</th>
+                          <th className="is-num">Số công</th>
+                          <th>Trạng thái</th>
+                          <th>Ghi chú công việc</th>
+                          <th className="is-num">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {editingHistory.map((rec, idx) => (
+                          <tr key={rec.id}>
+                            <td>
+                              <div className="emp-history-date-cell">
+                                <strong>{formatDateViShort(rec.date)}</strong>
+                                {idx === 0 && (
+                                  <span className="emp-history-latest-tag">
+                                    Ca gần nhất
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <span className="emp-history-shift">
+                                {rec.shift}
+                              </span>
+                            </td>
+                            <td>
+                              <span className="emp-history-time">
+                                <Clock size={12} aria-hidden="true" />
+                                {rec.checkIn} - {rec.checkOut}
+                              </span>
+                            </td>
+                            <td className="is-num">
+                              <strong className="emp-history-units">
+                                {Number(rec.workUnits).toFixed(2)} công
+                              </strong>
+                            </td>
+                            <td>
+                              <Select
+                                value={rec.status}
+                                onValueChange={(value) => {
+                                  if (value) {
+                                    handleHistoryRowStatusChange(
+                                      rec.id,
+                                      value as AttendanceStatus,
+                                    );
+                                  }
+                                }}
+                              >
+                                <SelectTrigger
+                                  size="xs"
+                                  className={`emp-history-status-select ${getStatusChipClass(
+                                    rec.status,
+                                  )}`}
+                                  aria-label={`Trạng thái chấm công ngày ${rec.date}`}
+                                >
+                                  <SelectValue>
+                                    <span className="flex items-center gap-1.5">
+                                      <span
+                                        className="size-1.5 shrink-0 rounded-full"
+                                        style={{
+                                          backgroundColor:
+                                            getAttendanceDotColor(rec.status),
+                                        }}
+                                      />
+                                      <span>{rec.status}</span>
+                                    </span>
+                                  </SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {ATTENDANCE_STATUSES.map((st) => (
+                                    <SelectItem key={st} value={st}>
+                                      <span
+                                        className="size-2 shrink-0 rounded-full"
+                                        style={{
+                                          backgroundColor:
+                                            getAttendanceDotColor(st),
+                                        }}
+                                      />
+                                      <span>{st}</span>
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </td>
+                            <td>
+                              <span className="emp-history-note">{rec.note}</span>
+                            </td>
+                            <td className="is-num">
+                              <button
+                                type="button"
+                                className="emp-history-del-btn"
+                                onClick={() => handleDeleteHistoryRecord(rec.id)}
+                                aria-label={`Xóa bản ghi ngày ${rec.date}`}
+                                title="Xóa bản ghi ngày công"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </DialogBody>
+
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -1400,24 +1477,37 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
           <DialogHeader>
             <DialogTitle>Xóa nhân sự khỏi dự án</DialogTitle>
             <DialogDescription>
-              Bạn có chắc chắn muốn xóa{" "}
-              <strong>{deletingEmployee?.name}</strong> (
-              {deletingEmployee?.code}) khỏi danh sách nhân lực của dự án{" "}
-              <strong>{project.name}</strong>?
+              Thao tác này sẽ gỡ nhân sự khỏi danh sách điều phối công trường.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="pt-2">
+
+          <DialogBody>
+            <p className="text-[13.5px] leading-[1.5] text-[#131416]">
+              Bạn có chắc chắn muốn xóa{" "}
+              <strong className="font-semibold text-[#131416]">
+                {deletingEmployee?.name}
+              </strong>{" "}
+              ({deletingEmployee?.code}) khỏi danh sách nhân lực của dự án{" "}
+              <strong className="font-semibold text-[#131416]">
+                {project.name}
+              </strong>
+              ?
+            </p>
+          </DialogBody>
+
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
               onClick={() => setDeletingEmployee(null)}
+              className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
             >
               Hủy
             </Button>
             <Button
               type="button"
-              variant="destructive"
               onClick={confirmDeleteEmployee}
+              className="h-9 rounded-[6px] bg-[#c4242a] px-4 text-[13.5px] font-medium text-white hover:bg-[#a61d22]"
             >
               Xóa nhân sự
             </Button>

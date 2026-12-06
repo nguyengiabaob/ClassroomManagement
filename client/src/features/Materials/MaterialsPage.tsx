@@ -20,6 +20,7 @@ import { toast } from "sonner";
 
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -78,7 +79,7 @@ const SORT_LABELS: Record<SortOption, string> = {
 };
 
 const CATEGORY_COLORS: Record<MaterialCategory, string> = {
-  "Cốt thép & Kết cấu": "#00766b",
+  "Cốt thép & Kết cấu": "#deb975",
   "Bê tông & Vữa": "#1b5e7a",
   "Hệ thống M&E": "#d97706",
   "An toàn & Thiết bị": "#b95f3d",
@@ -1203,14 +1204,14 @@ export default function MaterialsPage({
                 <span>
                   <i
                     className="mp-bar-swatch"
-                    style={{ backgroundColor: "#00766b" }}
+                    style={{ backgroundColor: "#deb975" }}
                   />
                   Nhập kho
                 </span>
                 <span>
                   <i
                     className="mp-bar-swatch"
-                    style={{ backgroundColor: "#d97706" }}
+                    style={{ backgroundColor: "#475569" }}
                   />
                   Xuất dùng
                 </span>
@@ -1288,13 +1289,13 @@ export default function MaterialsPage({
                               width="14"
                               height={inH}
                               rx="4"
-                              fill="#00766b"
+                              fill="#deb975"
                             />
                             <text
                               x={cx - 10}
                               y={129 - inH}
                               textAnchor="middle"
-                              fill="#00574f"
+                              fill="#855f1b"
                               fontSize="11"
                               fontWeight="600"
                             >
@@ -1310,13 +1311,13 @@ export default function MaterialsPage({
                               width="14"
                               height={outH}
                               rx="4"
-                              fill="#d97706"
+                              fill="#475569"
                             />
                             <text
                               x={cx + 10}
                               y={129 - outH}
                               textAnchor="middle"
-                              fill="#925206"
+                              fill="#334155"
                               fontSize="11"
                               fontWeight="600"
                             >
@@ -1452,7 +1453,19 @@ export default function MaterialsPage({
                   aria-label="Lọc nhóm vật tư"
                 >
                   <SelectValue>
-                    {categoryFilter === "all" ? "Tất cả nhóm" : categoryFilter}
+                    <span className="flex items-center gap-2">
+                      {categoryFilter !== "all" && (
+                        <span
+                          className="size-2 shrink-0 rounded-[2px]"
+                          style={{
+                            backgroundColor: CATEGORY_COLORS[categoryFilter],
+                          }}
+                        />
+                      )}
+                      <span>
+                        {categoryFilter === "all" ? "Tất cả nhóm" : categoryFilter}
+                      </span>
+                    </span>
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent
@@ -1462,7 +1475,8 @@ export default function MaterialsPage({
                   sideOffset={6}
                 >
                   <SelectItem className="mp-select-item" value="all">
-                    Tất cả nhóm
+                    <span className="size-2 shrink-0 rounded-[2px] bg-[#8c8f94]" />
+                    <span>Tất cả nhóm</span>
                   </SelectItem>
                   {MATERIAL_CATEGORIES.map((cat) => (
                     <SelectItem
@@ -1470,7 +1484,11 @@ export default function MaterialsPage({
                       value={cat}
                       key={cat}
                     >
-                      {cat}
+                      <span
+                        className="size-2 shrink-0 rounded-[2px]"
+                        style={{ backgroundColor: CATEGORY_COLORS[cat] }}
+                      />
+                      <span>{cat}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -2022,21 +2040,14 @@ export default function MaterialsPage({
           {inspectItem && (
             <>
               <SheetHeader className="mp-drawer-head">
-                <div className="mp-card-head">
-                  <div className="mp-id-cell">
-                    <span
-                      className={`mp-cat-tile ${getCategoryTileClass(inspectItem.category)}`}
-                    >
-                      {renderCategoryIcon(inspectItem.category)}
-                    </span>
-                    <div className="mp-id-copy">
-                      <span className="mp-code-text mp-mono">
-                        {inspectItem.code}
-                      </span>
-                      <span className="mp-supplier-sub">
-                        {inspectItem.category}
-                      </span>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#5d5f60]">
+                    {renderCategoryIcon(inspectItem.category, 15)}
+                    <code className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium text-[#131416]">
+                      {inspectItem.code}
+                    </code>
+                    <span>·</span>
+                    <span>{inspectItem.category}</span>
                   </div>
                   {renderStatusPill(computeMaterialStatus(inspectItem))}
                 </div>
@@ -2258,142 +2269,153 @@ export default function MaterialsPage({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleConfirmStockMovement} className="grid gap-4 pt-1">
-            <div className="mp-field-group">
-              <span className="mp-field-label">Loại phiếu</span>
-              <div className="mp-seg-track">
-                {(["Nhập kho", "Xuất thi công"] as StockMovementType[]).map(
-                  (type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      className={`mp-seg-btn ${stockType === type ? "is-active" : ""}`}
-                      onClick={() => {
-                        setStockType(type);
-                        setStockError("");
-                      }}
-                    >
-                      {type}
-                    </button>
-                  ),
+          <form
+            onSubmit={handleConfirmStockMovement}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <DialogBody className="grid gap-4">
+              <div className="mp-field-group">
+                <span className="mp-field-label">Loại phiếu</span>
+                <div className="mp-seg-track">
+                  {(["Nhập kho", "Xuất thi công"] as StockMovementType[]).map(
+                    (type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        className={`mp-seg-btn ${stockType === type ? "is-active" : ""}`}
+                        onClick={() => {
+                          setStockType(type);
+                          setStockError("");
+                        }}
+                      >
+                        {type}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+
+              <div className="mp-field-group">
+                <label className="mp-field-label" htmlFor="stock-material-select">
+                  Vật tư
+                </label>
+                <Select
+                  value={stockMaterialId}
+                  onValueChange={(v) => {
+                    if (v) {
+                      setStockMaterialId(v);
+                      setStockError("");
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id="stock-material-select"
+                    className="mp-select-trigger is-full"
+                  >
+                    <SelectValue>
+                      {selectedStockMaterial
+                        ? `${selectedStockMaterial.code} · ${selectedStockMaterial.name}`
+                        : "Chọn vật tư"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent
+                    className="mp-select-menu"
+                    align="start"
+                    alignItemWithTrigger={false}
+                    sideOffset={6}
+                  >
+                    {scopedMaterials.map((item) => (
+                      <SelectItem
+                        key={item.id}
+                        className="mp-select-item"
+                        value={String(item.id)}
+                      >
+                        {item.code} · {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedStockMaterial && (
+                  <span className="mp-kpi-sub mp-num">
+                    Hiện có: {formatQty(selectedStockMaterial.stockQty)} /{" "}
+                    {formatQty(selectedStockMaterial.plannedQty)}{" "}
+                    {selectedStockMaterial.unit}
+                  </span>
                 )}
               </div>
-            </div>
 
-            <div className="mp-field-group">
-              <label className="mp-field-label" htmlFor="stock-material-select">
-                Vật tư
-              </label>
-              <Select
-                value={stockMaterialId}
-                onValueChange={(v) => {
-                  if (v) {
-                    setStockMaterialId(v);
-                    setStockError("");
-                  }
-                }}
-              >
-                <SelectTrigger
-                  id="stock-material-select"
-                  className="mp-select-trigger is-full"
-                >
-                  <SelectValue>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="stock-qty-input">
+                    Số lượng{" "}
                     {selectedStockMaterial
-                      ? `${selectedStockMaterial.code} · ${selectedStockMaterial.name}`
-                      : "Chọn vật tư"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent
-                  className="mp-select-menu"
-                  align="start"
-                  alignItemWithTrigger={false}
-                  sideOffset={6}
-                >
-                  {scopedMaterials.map((item) => (
-                    <SelectItem
-                      key={item.id}
-                      className="mp-select-item"
-                      value={String(item.id)}
-                    >
-                      {item.code} · {item.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {selectedStockMaterial && (
-                <span className="mp-kpi-sub mp-num">
-                  Hiện có: {formatQty(selectedStockMaterial.stockQty)} /{" "}
-                  {formatQty(selectedStockMaterial.plannedQty)}{" "}
-                  {selectedStockMaterial.unit}
-                </span>
-              )}
-            </div>
+                      ? `(${selectedStockMaterial.unit})`
+                      : ""}
+                  </label>
+                  <input
+                    id="stock-qty-input"
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    className="mp-input mp-num"
+                    value={stockQtyInput}
+                    onChange={(e) => {
+                      setStockQtyInput(e.target.value);
+                      setStockError("");
+                    }}
+                  />
+                </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="stock-qty-input">
-                  Số lượng{" "}
-                  {selectedStockMaterial
-                    ? `(${selectedStockMaterial.unit})`
-                    : ""}
-                </label>
-                <input
-                  id="stock-qty-input"
-                  type="number"
-                  step="any"
-                  min="0.01"
-                  className="mp-input mp-num"
-                  value={stockQtyInput}
-                  onChange={(e) => {
-                    setStockQtyInput(e.target.value);
-                    setStockError("");
-                  }}
-                />
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="stock-actor-input">
+                    Kỹ sư lập phiếu
+                  </label>
+                  <input
+                    id="stock-actor-input"
+                    type="text"
+                    className="mp-input"
+                    value={stockActor}
+                    onChange={(e) => setStockActor(e.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="stock-actor-input">
-                  Kỹ sư lập phiếu
+                <label className="mp-field-label" htmlFor="stock-note-input">
+                  Ghi chú nghiệm thu / khu vực thi công
                 </label>
                 <input
-                  id="stock-actor-input"
+                  id="stock-note-input"
                   type="text"
                   className="mp-input"
-                  value={stockActor}
-                  onChange={(e) => setStockActor(e.target.value)}
+                  value={stockNote}
+                  onChange={(e) => setStockNote(e.target.value)}
+                  placeholder="VD: Nhập xe bồn đợt 3, kèm biên bản CO/CQ"
                 />
               </div>
-            </div>
 
-            <div className="mp-field-group">
-              <label className="mp-field-label" htmlFor="stock-note-input">
-                Ghi chú nghiệm thu / khu vực thi công
-              </label>
-              <input
-                id="stock-note-input"
-                type="text"
-                className="mp-input"
-                value={stockNote}
-                onChange={(e) => setStockNote(e.target.value)}
-                placeholder="VD: Nhập xe bồn đợt 3, kèm biên bản CO/CQ"
-              />
-            </div>
-
-            {stockError && (
-              <p className="mp-warn-inline" role="alert">
-                {stockError}
-              </p>
-            )}
+              {stockError && (
+                <p
+                  className="rounded-[6px] border border-[#f5c2be] bg-[#ffedea] px-3 py-2 text-[12.5px] font-medium text-[#831c1e]"
+                  role="alert"
+                >
+                  {stockError}
+                </p>
+              )}
+            </DialogBody>
 
             <DialogFooter>
               <button
                 type="button"
-                className="mp-btn mp-btn-secondary"
+                className="mp-btn mp-btn-secondary mp-btn-dialog"
                 onClick={() => setIsStockModalOpen(false)}
               >
                 Hủy
               </button>
-              <button type="submit" className="mp-btn mp-btn-primary">
+              <button
+                type="submit"
+                className="mp-btn mp-btn-primary mp-btn-dialog"
+              >
                 Xác nhận {stockType.toLowerCase()}
               </button>
             </DialogFooter>
@@ -2414,223 +2436,248 @@ export default function MaterialsPage({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSaveMaterial} className="grid gap-3.5 pt-1">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <form
+            onSubmit={handleSaveMaterial}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <DialogBody className="grid gap-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-code-input">
+                    Mã vật tư
+                  </label>
+                  <input
+                    id="mat-code-input"
+                    type="text"
+                    className="mp-input mp-num"
+                    value={formCode}
+                    onChange={(e) => {
+                      setFormCode(e.target.value);
+                      setFormError("");
+                    }}
+                    placeholder="VD: VT-THEP-D20"
+                  />
+                </div>
+
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-category-select">
+                    Nhóm vật tư
+                  </label>
+                  <Select
+                    value={formCategory}
+                    onValueChange={(v) => {
+                      if (v) setFormCategory(v as MaterialCategory);
+                    }}
+                  >
+                    <SelectTrigger
+                      id="mat-category-select"
+                      className="mp-select-trigger is-full"
+                    >
+                      <SelectValue>
+                        <span className="flex items-center gap-2">
+                          <span
+                            className="size-2 shrink-0 rounded-[2px]"
+                            style={{
+                              backgroundColor: CATEGORY_COLORS[formCategory],
+                            }}
+                          />
+                          <span>{formCategory}</span>
+                        </span>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent
+                      className="mp-select-menu"
+                      align="start"
+                      alignItemWithTrigger={false}
+                      sideOffset={6}
+                    >
+                      {MATERIAL_CATEGORIES.map((cat) => (
+                        <SelectItem
+                          className="mp-select-item"
+                          value={cat}
+                          key={cat}
+                        >
+                          <span
+                            className="size-2 shrink-0 rounded-[2px]"
+                            style={{ backgroundColor: CATEGORY_COLORS[cat] }}
+                          />
+                          <span>{cat}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
               <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-code-input">
-                  Mã vật tư
+                <label className="mp-field-label" htmlFor="mat-name-input">
+                  Tên vật tư / Quy cách kỹ thuật
                 </label>
                 <input
-                  id="mat-code-input"
+                  id="mat-name-input"
                   type="text"
-                  className="mp-input mp-mono"
-                  value={formCode}
+                  className="mp-input"
+                  value={formName}
                   onChange={(e) => {
-                    setFormCode(e.target.value);
+                    setFormName(e.target.value);
                     setFormError("");
                   }}
-                  placeholder="VD: VT-THEP-D20"
+                  placeholder="VD: Thép thanh vằn CB400-V D20 (Hòa Phát)"
                 />
               </div>
 
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-category-select">
-                  Nhóm vật tư
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-unit-input">
+                    Đơn vị tính
+                  </label>
+                  <input
+                    id="mat-unit-input"
+                    type="text"
+                    className="mp-input"
+                    value={formUnit}
+                    onChange={(e) => setFormUnit(e.target.value)}
+                    placeholder="Tấn, m³, Bao..."
+                  />
+                </div>
+
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-stock-input">
+                    Thực nhận tại kho
+                  </label>
+                  <input
+                    id="mat-stock-input"
+                    type="number"
+                    min="0"
+                    step="any"
+                    className="mp-input mp-num"
+                    value={formStockQty}
+                    onChange={(e) => setFormStockQty(e.target.value)}
+                  />
+                </div>
+
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-planned-input">
+                    Định mức dự toán
+                  </label>
+                  <input
+                    id="mat-planned-input"
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    className="mp-input mp-num"
+                    value={formPlannedQty}
+                    onChange={(e) => setFormPlannedQty(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-price-input">
+                    Đơn giá (VNĐ)
+                  </label>
+                  <input
+                    id="mat-price-input"
+                    type="number"
+                    min="0"
+                    className="mp-input mp-num"
+                    value={formUnitPrice}
+                    onChange={(e) => setFormUnitPrice(e.target.value)}
+                  />
+                </div>
+
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-project-input">
+                    Mã dự án
+                  </label>
+                  <input
+                    id="mat-project-input"
+                    type="text"
+                    className="mp-input mp-num"
+                    value={formProjectCode}
+                    disabled={Boolean(embedded && project)}
+                    onChange={(e) => setFormProjectCode(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-supplier-input">
+                    Nhà cung cấp
+                  </label>
+                  <input
+                    id="mat-supplier-input"
+                    type="text"
+                    className="mp-input"
+                    value={formSupplier}
+                    onChange={(e) => setFormSupplier(e.target.value)}
+                    placeholder="VD: Thép Hòa Phát miền Nam"
+                  />
+                </div>
+
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-zone-input">
+                    Khu vực lưu trữ
+                  </label>
+                  <input
+                    id="mat-zone-input"
+                    type="text"
+                    className="mp-input"
+                    value={formZone}
+                    onChange={(e) => setFormZone(e.target.value)}
+                    placeholder="VD: Bãi gia công Block A"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
+                <div className="mp-field-group">
+                  <label className="mp-field-label" htmlFor="mat-eta-input">
+                    Ngày giao đợt tiếp theo (tùy chọn)
+                  </label>
+                  <input
+                    id="mat-eta-input"
+                    type="date"
+                    className="mp-input mp-num"
+                    value={formEtaDate}
+                    onChange={(e) => setFormEtaDate(e.target.value)}
+                  />
+                </div>
+
+                <label className="mp-check-label">
+                  <input
+                    type="checkbox"
+                    checked={formCocqVerified}
+                    onChange={(e) => setFormCocqVerified(e.target.checked)}
+                  />
+                  <span>Đã kiểm tra chứng chỉ CO/CQ</span>
                 </label>
-                <Select
-                  value={formCategory}
-                  onValueChange={(v) => {
-                    if (v) setFormCategory(v as MaterialCategory);
-                  }}
+              </div>
+
+              {formError && (
+                <p
+                  className="rounded-[6px] border border-[#f5c2be] bg-[#ffedea] px-3 py-2 text-[12.5px] font-medium text-[#831c1e]"
+                  role="alert"
                 >
-                  <SelectTrigger
-                    id="mat-category-select"
-                    className="mp-select-trigger is-full"
-                  >
-                    <SelectValue>{formCategory}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent
-                    className="mp-select-menu"
-                    align="start"
-                    alignItemWithTrigger={false}
-                    sideOffset={6}
-                  >
-                    {MATERIAL_CATEGORIES.map((cat) => (
-                      <SelectItem
-                        className="mp-select-item"
-                        value={cat}
-                        key={cat}
-                      >
-                        {cat}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="mp-field-group">
-              <label className="mp-field-label" htmlFor="mat-name-input">
-                Tên vật tư / Quy cách kỹ thuật
-              </label>
-              <input
-                id="mat-name-input"
-                type="text"
-                className="mp-input"
-                value={formName}
-                onChange={(e) => {
-                  setFormName(e.target.value);
-                  setFormError("");
-                }}
-                placeholder="VD: Thép thanh vằn CB400-V D20 (Hòa Phát)"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-unit-input">
-                  Đơn vị tính
-                </label>
-                <input
-                  id="mat-unit-input"
-                  type="text"
-                  className="mp-input"
-                  value={formUnit}
-                  onChange={(e) => setFormUnit(e.target.value)}
-                  placeholder="Tấn, m³, Bao..."
-                />
-              </div>
-
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-stock-input">
-                  Thực nhận tại kho
-                </label>
-                <input
-                  id="mat-stock-input"
-                  type="number"
-                  min="0"
-                  step="any"
-                  className="mp-input mp-num"
-                  value={formStockQty}
-                  onChange={(e) => setFormStockQty(e.target.value)}
-                />
-              </div>
-
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-planned-input">
-                  Định mức dự toán
-                </label>
-                <input
-                  id="mat-planned-input"
-                  type="number"
-                  min="0.01"
-                  step="any"
-                  className="mp-input mp-num"
-                  value={formPlannedQty}
-                  onChange={(e) => setFormPlannedQty(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-price-input">
-                  Đơn giá (VNĐ)
-                </label>
-                <input
-                  id="mat-price-input"
-                  type="number"
-                  min="0"
-                  className="mp-input mp-num"
-                  value={formUnitPrice}
-                  onChange={(e) => setFormUnitPrice(e.target.value)}
-                />
-              </div>
-
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-project-input">
-                  Mã dự án
-                </label>
-                <input
-                  id="mat-project-input"
-                  type="text"
-                  className="mp-input mp-mono"
-                  value={formProjectCode}
-                  disabled={Boolean(embedded && project)}
-                  onChange={(e) => setFormProjectCode(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-supplier-input">
-                  Nhà cung cấp
-                </label>
-                <input
-                  id="mat-supplier-input"
-                  type="text"
-                  className="mp-input"
-                  value={formSupplier}
-                  onChange={(e) => setFormSupplier(e.target.value)}
-                  placeholder="VD: Thép Hòa Phát miền Nam"
-                />
-              </div>
-
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-zone-input">
-                  Khu vực lưu trữ
-                </label>
-                <input
-                  id="mat-zone-input"
-                  type="text"
-                  className="mp-input"
-                  value={formZone}
-                  onChange={(e) => setFormZone(e.target.value)}
-                  placeholder="VD: Bãi gia công Block A"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-eta-input">
-                  Ngày giao đợt tiếp theo (tùy chọn)
-                </label>
-                <input
-                  id="mat-eta-input"
-                  type="date"
-                  className="mp-input mp-num"
-                  value={formEtaDate}
-                  onChange={(e) => setFormEtaDate(e.target.value)}
-                />
-              </div>
-
-              <label className="mp-check-label">
-                <input
-                  type="checkbox"
-                  checked={formCocqVerified}
-                  onChange={(e) => setFormCocqVerified(e.target.checked)}
-                />
-                <span>Đã kiểm tra chứng chỉ CO/CQ</span>
-              </label>
-            </div>
-
-            {formError && (
-              <p className="mp-warn-inline" role="alert">
-                {formError}
-              </p>
-            )}
+                  {formError}
+                </p>
+              )}
+            </DialogBody>
 
             <DialogFooter>
               <button
                 type="button"
-                className="mp-btn mp-btn-secondary"
+                className="mp-btn mp-btn-secondary mp-btn-dialog"
                 onClick={() => setIsFormOpen(false)}
               >
                 Hủy
               </button>
-              <button type="submit" className="mp-btn mp-btn-primary">
+              <button
+                type="submit"
+                className="mp-btn mp-btn-primary mp-btn-dialog"
+              >
                 {editingItem ? "Lưu thay đổi" : "Thêm vật tư"}
               </button>
             </DialogFooter>
@@ -2649,25 +2696,31 @@ export default function MaterialsPage({
           <DialogHeader>
             <DialogTitle>Xác nhận xóa vật tư</DialogTitle>
             <DialogDescription>
+              Thao tác này không thể hoàn tác.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogBody>
+            <p className="text-[13.5px] leading-[1.5] text-[#131416]">
               Bạn có chắc muốn xóa hạng mục{" "}
-              <strong>
+              <strong className="font-semibold text-[#131416]">
                 {deletingItem?.code} · {deletingItem?.name}
               </strong>{" "}
               khỏi danh mục vật tư công trường?
-            </DialogDescription>
-          </DialogHeader>
+            </p>
+          </DialogBody>
 
           <DialogFooter>
             <button
               type="button"
-              className="mp-btn mp-btn-secondary"
+              className="mp-btn mp-btn-secondary mp-btn-dialog"
               onClick={() => setDeletingItem(null)}
             >
               Giữ lại
             </button>
             <button
               type="button"
-              className="mp-btn mp-btn-primary"
+              className="mp-btn mp-btn-danger mp-btn-dialog"
               onClick={handleConfirmDelete}
             >
               Xóa vật tư

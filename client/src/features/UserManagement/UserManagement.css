@@ -1,16 +1,16 @@
 .um-ledger {
-  --ground: #f4f3f1;
+  --ground: #faf8f4;
   --surface: #ffffff;
-  --raised: #f8f7f5;
-  --active: #eae9e5;
-  --border: #e4e3df;
-  --rule: #efeeea;
-  --control: #ccccc6;
+  --raised: #fcf9f2;
+  --active: #efe6d4;
+  --border: #e6dfd1;
+  --rule: #f0ebe0;
+  --control: #cdced1;
   --text: #111111;
   --muted: #575a5e;
   --faint: #66696d;
-  --primary: #1d1f20;
-  --accent: #00796f;
+  --primary: #deb975;
+  --accent: #b88d3e;
   --positive: #247b50;
   --pill-positive-bg: #dcfae5;
   --pill-positive-ink: #04250e;
@@ -94,17 +94,17 @@
   height: 34px;
   padding: 0 14px;
   border-radius: var(--radius-control);
-  border: 1px solid var(--primary);
+  border: 1px solid #cfa65a;
   background-color: var(--primary);
-  color: #ffffff;
+  color: #1a1409;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 120ms ease;
 }
 
 .um-btn-primary:hover {
-  background-color: #2c2f30;
+  background-color: #cfa65a;
 }
 
 .um-btn-secondary {
@@ -167,7 +167,7 @@
   right: 0;
   bottom: 0;
   height: 2px;
-  background-color: var(--text);
+  background-color: var(--accent);
 }
 
 .um-kpi-label {
@@ -292,9 +292,9 @@
 }
 
 .um-dept-chip.is-active {
-  background-color: var(--active);
-  border-color: var(--control);
-  color: var(--text);
+  background-color: #f6ebd5;
+  border-color: #e6ce9e;
+  color: #855f1b;
   font-weight: 500;
 }
 
@@ -367,19 +367,19 @@
 }
 
 .um-select {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
+  height: 32px !important;
+  min-width: 170px;
+  padding: 0 10px !important;
+  font-size: 13px !important;
   color: var(--text);
   background-color: var(--surface);
-  border: 1px solid var(--control);
+  border-color: var(--control);
   border-radius: var(--radius-control);
-  outline: none;
-  cursor: pointer;
 }
 
-.um-select:focus {
-  border-color: var(--text);
+.um-select:focus-visible,
+.um-select[data-popup-open] {
+  border-color: var(--accent);
 }
 
 .um-status-tabs {
@@ -513,8 +513,8 @@
 }
 
 .um-avatar.hue-0 {
-  background-color: #e4f2ef;
-  color: #0b534b;
+  background-color: #f6ebd5;
+  color: #855f1b;
 }
 .um-avatar.hue-1 {
   background-color: #fef3c7;
@@ -704,13 +704,11 @@
   font-weight: 600;
 }
 
-/* Form Modal (§8.1: Label above field, 14px at 500, 38px inputs) */
+/* Form Modal (§8.1: Label above field, 13-14px at 500, 38px inputs) */
 .um-modal-form {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 24px 24px;
-  text-align: left;
 }
 
 .um-field {
@@ -722,7 +720,7 @@
 .um-field label {
   font-size: 13px;
   font-weight: 500;
-  color: var(--text);
+  color: #131416;
 }
 
 .um-field input,
@@ -732,24 +730,56 @@
   height: 38px;
   padding: 0 12px;
   font-size: 14px;
-  color: var(--text);
+  color: #131416;
   background-color: #ffffff;
-  border: 1px solid #d1d5db;
+  border: 1px solid #cdced1;
   border-radius: 6px;
   outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.um-field input::placeholder,
+.um-field textarea::placeholder {
+  color: #6b6b6b;
 }
 
 .um-field textarea {
   height: auto;
-  min-height: 72px;
-  padding: 8px 12px;
+  min-height: 76px;
+  padding: 9px 12px;
   resize: vertical;
 }
 
 .um-field input:focus,
 .um-field select:focus,
 .um-field textarea:focus {
-  border-color: #111111;
+  border-color: #b88d3e;
+  box-shadow: 0 0 0 3px rgba(184, 141, 62, 0.18);
+}
+
+.um-btn-dialog {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  border-radius: 6px;
+}
+
+.um-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #c4242a;
+  background-color: #c4242a;
+  color: #ffffff;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.um-btn-danger:hover {
+  background-color: #a61d22;
+  border-color: #a61d22;
 }
 
 .um-field-error {

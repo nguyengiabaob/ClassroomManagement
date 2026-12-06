@@ -3,6 +3,14 @@ import { MapPin, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
 import AddProjectModal, {
   type NewProjectValues,
   type ProjectStatus,
@@ -19,6 +27,17 @@ import "./Projects.css";
 
 const DEFAULT_PROJECT_IMAGE =
   "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1000&q=85";
+
+const PROJECT_STATUS_FILTERS: Array<{
+  value: "Tất cả" | ProjectStatus;
+  label: string;
+  dotColor: string;
+}> = [
+  { value: "Tất cả", label: "Tất cả trạng thái", dotColor: "#8c8f94" },
+  { value: "Đang thi công", label: "Đang thi công", dotColor: "#deb975" },
+  { value: "Lập kế hoạch", label: "Lập kế hoạch", dotColor: "#2b200c" },
+  { value: "Hoàn thành", label: "Hoàn thành", dotColor: "#1e7b4f" },
+];
 
 function ProjectCard({ project }: { project: ProjectItem }) {
   const statusClass = (project.status || "Lập kế hoạch")
@@ -172,21 +191,40 @@ export default function Projects() {
             </div>
 
             <div className="projects-page-actions">
-              <label className="projects-filter">
-                <SlidersHorizontal size={17} />
-                <select
-                  value={status}
-                  onChange={(event) =>
-                    setStatus(event.target.value as "Tất cả" | ProjectStatus)
-                  }
+              <Select
+                value={status}
+                onValueChange={(value) => {
+                  if (value) setStatus(value as "Tất cả" | ProjectStatus);
+                }}
+              >
+                <SelectTrigger
+                  className="projects-filter"
                   aria-label="Lọc theo trạng thái"
                 >
-                  <option value="Tất cả">Lọc theo trạng thái</option>
-                  <option value="Đang thi công">Đang thi công</option>
-                  <option value="Lập kế hoạch">Lập kế hoạch</option>
-                  <option value="Hoàn thành">Hoàn thành</option>
-                </select>
-              </label>
+                  <SelectValue>
+                    <span className="flex items-center gap-2">
+                      <SlidersHorizontal
+                        size={16}
+                        className="shrink-0 text-[#855f1b]"
+                      />
+                      <span>
+                        {status === "Tất cả" ? "Lọc theo trạng thái" : status}
+                      </span>
+                    </span>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent align="end" className="min-w-[210px]">
+                  {PROJECT_STATUS_FILTERS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: opt.dotColor }}
+                      />
+                      <span>{opt.label}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <button
                 type="button"
                 className="projects-create-button"

@@ -8,7 +8,6 @@ import {
   Clock,
   List,
   Eye,
-  HardHat,
   Hash,
   Layers,
   Pencil,
@@ -24,6 +23,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -654,7 +654,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
       {/* Tasks List */}
       {filteredTasks.length === 0 ? (
         <div className="project-tasks-empty">
-          <CheckCircle2 size={34} className="mx-auto text-[#00786e]" />
+          <CheckCircle2 size={34} className="mx-auto text-[#855f1b]" />
           <h3>Không tìm thấy hạng mục công việc</h3>
           <p>
             Chưa có công việc nào khớp với bộ lọc hiện tại hoặc bạn có thể khởi
@@ -663,7 +663,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
           <Button
             type="button"
             onClick={openCreateModal}
-            className="bg-[#087f74] text-white hover:bg-[#006b61]"
+            className="bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
           >
             <Plus size={17} />
             Tạo công việc đầu tiên
@@ -724,7 +724,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                     <Link
                       to={`/tasks/${task.code}`}
                       state={{ task, project }}
-                      className="hover:text-[#00796f] hover:underline"
+                      className="hover:text-[#855f1b] hover:underline"
                     >
                       {task.title}
                     </Link>
@@ -892,371 +892,374 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
           }
         }}
       >
-        <DialogContent className="task-modal max-h-[calc(100vh-2rem)] max-w-[680px] overflow-y-auto p-0">
-          <DialogHeader className="task-modal__header">
-            <div className="task-modal__icon-badge">
-              <HardHat size={23} />
-            </div>
-            <div className="task-modal__header-copy">
-              <span className="task-modal__eyebrow">
-                {project.projectCode} · {project.name}
-              </span>
-              <DialogTitle className="task-modal__title">
+        <DialogContent className="task-modal max-w-[660px]">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle>
                 {editingTask
                   ? "Cập nhật hạng mục công việc"
                   : "Khởi tạo hạng mục công việc mới"}
               </DialogTitle>
-              <DialogDescription className="task-modal__subtitle">
-                Thiết lập tiêu chuẩn kỹ thuật, phân công kỹ sư hiện trường và
-                theo dõi tiến độ nghiệm thu.
-              </DialogDescription>
+              <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
+                {project.projectCode}
+              </span>
             </div>
+            <DialogDescription>
+              {project.name} · Thiết lập tiêu chuẩn kỹ thuật, phân công phụ
+              trách và tiến độ nghiệm thu.
+            </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSaveTask} className="task-modal__form">
-            {/* Row 1: Title & Task Code */}
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="task-modal__field sm:col-span-2">
-                <div className="task-modal__label-row">
-                  <label htmlFor="task-title" className="task-modal__label">
-                    Tên hạng mục công việc
-                  </label>
-                  <span className="task-modal__hint">Bắt buộc</span>
+          <form
+            onSubmit={handleSaveTask}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <DialogBody className="task-modal__form">
+              {/* Row 1: Title & Task Code */}
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="task-modal__field sm:col-span-2">
+                  <div className="task-modal__label-row">
+                    <label htmlFor="task-title" className="task-modal__label">
+                      Tên hạng mục công việc
+                    </label>
+                    <span className="task-modal__hint">Bắt buộc</span>
+                  </div>
+                  <div className="task-modal__input-box">
+                    <ClipboardList size={15} aria-hidden="true" />
+                    <Input
+                      id="task-title"
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                      maxLength={120}
+                      placeholder="VD: Nghiệm thu cốt thép dầm sàn tầng 5"
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="task-modal__input-box">
-                  <ClipboardList size={17} />
-                  <Input
-                    id="task-title"
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    maxLength={120}
-                    placeholder="VD: Nghiệm thu cốt thép dầm sàn tầng 5"
-                    required
-                  />
+
+                <div className="task-modal__field">
+                  <div className="task-modal__label-row">
+                    <label htmlFor="task-code" className="task-modal__label">
+                      Mã công việc
+                    </label>
+                  </div>
+                  <div
+                    className={`task-modal__input-box ${
+                      codeError ? "is-error" : ""
+                    }`}
+                  >
+                    <Hash size={15} aria-hidden="true" />
+                    <Input
+                      id="task-code"
+                      className="is-mono"
+                      value={code}
+                      onChange={(event) => {
+                        setCode(event.target.value.toUpperCase());
+                        setCodeError("");
+                      }}
+                      placeholder="CV-T01"
+                      required
+                    />
+                  </div>
+                  {codeError && (
+                    <p className="task-modal__error" role="alert">
+                      {codeError}
+                    </p>
+                  )}
                 </div>
               </div>
 
+              {/* Row 2: Tactile Category Chips */}
               <div className="task-modal__field">
                 <div className="task-modal__label-row">
-                  <label htmlFor="task-code" className="task-modal__label">
-                    Mã công việc
-                  </label>
+                  <span className="task-modal__label">Phân loại kỹ thuật</span>
+                  <span className="task-modal__hint">Chọn bộ môn phụ trách</span>
                 </div>
                 <div
-                  className={`task-modal__input-box ${
-                    codeError ? "is-error" : ""
-                  }`}
-                >
-                  <Hash size={16} />
-                  <Input
-                    id="task-code"
-                    className="is-mono"
-                    value={code}
-                    onChange={(event) => {
-                      setCode(event.target.value.toUpperCase());
-                      setCodeError("");
-                    }}
-                    placeholder="CV-T01"
-                    required
-                  />
-                </div>
-                {codeError && (
-                  <p className="task-modal__error" role="alert">
-                    {codeError}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Row 2: Tactile Category Chips */}
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <span className="task-modal__label">Phân loại kỹ thuật</span>
-                <span className="task-modal__hint">Chọn bộ môn phụ trách</span>
-              </div>
-              <div
-                className="task-modal__chips"
-                role="radiogroup"
-                aria-label="Phân loại kỹ thuật"
-              >
-                {CATEGORIES.map((cat) => {
-                  const selected = category === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`task-modal__chip ${
-                        selected ? "is-selected" : ""
-                      }`}
-                      onClick={() => setCategory(cat)}
-                    >
-                      <Layers size={13} />
-                      {cat}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Row 3: Priority Segmented Selector */}
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <span className="task-modal__label">Mức độ ưu tiên</span>
-                <span className="task-modal__hint">
-                  Ảnh hưởng cảnh báo tiến độ
-                </span>
-              </div>
-              <div
-                className="task-modal__priority-grid"
-                role="radiogroup"
-                aria-label="Mức độ ưu tiên"
-              >
-                {PRIORITIES.map((p) => {
-                  const selected = priority === p;
-                  const toneClass =
-                    p === "Cao"
-                      ? "is-high"
-                      : p === "Trung bình"
-                        ? "is-medium"
-                        : "is-low";
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`task-modal__priority-btn ${toneClass} ${
-                        selected ? "is-selected" : ""
-                      }`}
-                      onClick={() => setPriority(p)}
-                    >
-                      <span className="task-modal__priority-dot" />
-                      Ưu tiên {p}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Row 4: Assignee from Nhân lực dự kiến & Due Date */}
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <label
-                  htmlFor="task-assignee-search"
-                  className="task-modal__label"
-                >
-                  Kỹ sư / Tổ đội phụ trách (từ Nhân lực dự kiến)
-                </label>
-                <span className="task-modal__hint">
-                  Hiển thị {filteredModalEmployees.length}/{employees.length}{" "}
-                  nhân sự
-                </span>
-              </div>
-
-              <div className="task-modal__progress-panel">
-                <div className="task-modal__input-box">
-                  <Search size={16} />
-                  <Input
-                    id="task-assignee-search"
-                    type="search"
-                    value={assigneeSearch}
-                    onChange={(event) => setAssigneeSearch(event.target.value)}
-                    placeholder="Tìm nhanh theo tên kỹ sư, tổ đội, mã NV hoặc chức vụ..."
-                  />
-                </div>
-
-                {filteredModalEmployees.length === 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[#cfd8d6] bg-white px-3 py-2.5 text-xs text-[#5f6765]">
-                    <span>
-                      Không tìm thấy "{assigneeSearch}" trong danh sách nhân lực
-                      dự kiến.
-                    </span>
-                    {assigneeSearch.trim() && (
-                      <button
-                        type="button"
-                        className="font-semibold text-[#00786e] hover:underline"
-                        onClick={() => {
-                          setAssignee(assigneeSearch.trim());
-                          setAssigneeSearch("");
-                        }}
-                      >
-                        Chọn "{assigneeSearch.trim()}" làm người phụ trách
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div
-                    className="task-modal__employee-grid"
-                    role="radiogroup"
-                    aria-label="Chọn Kỹ sư hoặc Tổ đội phụ trách từ Nhân lực dự kiến"
-                  >
-                    {filteredModalEmployees.map((emp) => {
-                      const isSelected = assignee === emp.name;
-                      return (
-                        <button
-                          key={emp.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={isSelected}
-                          className={`task-modal__employee-card ${
-                            isSelected ? "is-selected" : ""
-                          }`}
-                          onClick={() => setAssignee(emp.name)}
-                        >
-                          <span className="task-modal__employee-avatar">
-                            {getEmployeeInitials(emp.name)}
-                          </span>
-                          <div className="task-modal__employee-info">
-                            <strong>{emp.name}</strong>
-                            <span>
-                              {emp.code} · {emp.role}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                  <div className="task-modal__field">
-                    <label
-                      htmlFor="task-assignee"
-                      className="task-modal__label"
-                    >
-                      Người / Tổ đội đang được chọn
-                    </label>
-                    <div className="task-modal__input-box">
-                      <UserCheck size={17} />
-                      <Input
-                        id="task-assignee"
-                        value={assignee}
-                        onChange={(event) => setAssignee(event.target.value)}
-                        placeholder="Chọn từ danh sách hoặc nhập tên..."
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="task-modal__field">
-                    <div className="task-modal__label-row">
-                      <label
-                        htmlFor="task-due-date"
-                        className="task-modal__label"
-                      >
-                        Hạn hoàn thành dự kiến
-                      </label>
-                      <span className="task-modal__hint">
-                        {formatDueDate(dueDate)}
-                      </span>
-                    </div>
-                    <div className="task-modal__input-box">
-                      <CalendarDays size={17} />
-                      <Input
-                        id="task-due-date"
-                        type="date"
-                        value={dueDate}
-                        onChange={(event) => setDueDate(event.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Row 5: Interactive Status & Progress Panel */}
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <span className="task-modal__label">
-                  Trạng thái & Tiến độ thực hiện
-                </span>
-                <span className="task-modal__hint">
-                  Tự động đồng bộ khi đạt 100%
-                </span>
-              </div>
-
-              <div className="task-modal__progress-panel">
-                <div
-                  className="task-modal__status-pills"
+                  className="task-modal__chips"
                   role="radiogroup"
-                  aria-label="Trạng thái công việc"
+                  aria-label="Phân loại kỹ thuật"
                 >
-                  {STATUSES.map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      role="radio"
-                      aria-checked={status === st}
-                      className={`task-modal__status-btn ${
-                        status === st ? "is-selected" : ""
-                      }`}
-                      onClick={() => handleStatusChangeInModal(st)}
-                    >
-                      {st}
-                    </button>
-                  ))}
+                  {CATEGORIES.map((cat) => {
+                    const selected = category === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        className={`task-modal__chip ${
+                          selected ? "is-selected" : ""
+                        }`}
+                        onClick={() => setCategory(cat)}
+                      >
+                        <Layers size={13} aria-hidden="true" />
+                        {cat}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
 
-                <div className="task-modal__slider-row">
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={progress}
-                    onChange={(event) =>
-                      handleProgressChange(Number(event.target.value))
-                    }
-                    className="task-modal__range"
-                    aria-label="Thanh kéo tiến độ công việc"
-                  />
-                  <span className="task-modal__progress-badge">
-                    {progress}%
+              {/* Row 3: Priority Segmented Selector */}
+              <div className="task-modal__field">
+                <div className="task-modal__label-row">
+                  <span className="task-modal__label">Mức độ ưu tiên</span>
+                  <span className="task-modal__hint">
+                    Ảnh hưởng cảnh báo tiến độ
+                  </span>
+                </div>
+                <div
+                  className="task-modal__priority-grid"
+                  role="radiogroup"
+                  aria-label="Mức độ ưu tiên"
+                >
+                  {PRIORITIES.map((p) => {
+                    const selected = priority === p;
+                    const toneClass =
+                      p === "Cao"
+                        ? "is-high"
+                        : p === "Trung bình"
+                          ? "is-medium"
+                          : "is-low";
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        className={`task-modal__priority-btn ${toneClass} ${
+                          selected ? "is-selected" : ""
+                        }`}
+                        onClick={() => setPriority(p)}
+                      >
+                        <span className="task-modal__priority-dot" />
+                        Ưu tiên {p}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Row 4: Assignee from Nhân lực dự kiến & Due Date */}
+              <div className="task-modal__field">
+                <div className="task-modal__label-row">
+                  <label
+                    htmlFor="task-assignee-search"
+                    className="task-modal__label"
+                  >
+                    Kỹ sư / Tổ đội phụ trách (từ Nhân lực dự kiến)
+                  </label>
+                  <span className="task-modal__hint">
+                    Hiển thị {filteredModalEmployees.length}/{employees.length}{" "}
+                    nhân sự
                   </span>
                 </div>
 
-                <div className="task-modal__presets">
-                  {PROGRESS_PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className={`task-modal__preset-btn ${
-                        progress === preset ? "is-active" : ""
-                      }`}
-                      onClick={() => handleProgressChange(preset)}
+                <div className="task-modal__progress-panel">
+                  <div className="task-modal__input-box">
+                    <Search size={15} aria-hidden="true" />
+                    <Input
+                      id="task-assignee-search"
+                      type="search"
+                      value={assigneeSearch}
+                      onChange={(event) => setAssigneeSearch(event.target.value)}
+                      placeholder="Tìm nhanh theo tên kỹ sư, tổ đội, mã NV hoặc chức vụ..."
+                    />
+                  </div>
+
+                  {filteredModalEmployees.length === 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-dashed border-[#cdced1] bg-white px-3 py-2.5 text-[12.5px] text-[#5d5f60]">
+                      <span>
+                        Không tìm thấy &ldquo;{assigneeSearch}&rdquo; trong danh
+                        sách nhân lực dự kiến.
+                      </span>
+                      {assigneeSearch.trim() && (
+                        <button
+                          type="button"
+                          className="font-medium text-[#855f1b] hover:underline"
+                          onClick={() => {
+                            setAssignee(assigneeSearch.trim());
+                            setAssigneeSearch("");
+                          }}
+                        >
+                          Chọn &ldquo;{assigneeSearch.trim()}&rdquo; làm người
+                          phụ trách
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      className="task-modal__employee-grid"
+                      role="radiogroup"
+                      aria-label="Chọn Kỹ sư hoặc Tổ đội phụ trách từ Nhân lực dự kiến"
                     >
-                      {preset}%
-                    </button>
-                  ))}
+                      {filteredModalEmployees.map((emp) => {
+                        const isSelected = assignee === emp.name;
+                        return (
+                          <button
+                            key={emp.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            className={`task-modal__employee-card ${
+                              isSelected ? "is-selected" : ""
+                            }`}
+                            onClick={() => setAssignee(emp.name)}
+                          >
+                            <span className="task-modal__employee-avatar">
+                              {getEmployeeInitials(emp.name)}
+                            </span>
+                            <div className="task-modal__employee-info">
+                              <strong>{emp.name}</strong>
+                              <span>
+                                {emp.code} · {emp.role}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                    <div className="task-modal__field">
+                      <label
+                        htmlFor="task-assignee"
+                        className="task-modal__label"
+                      >
+                        Người / Tổ đội đang được chọn
+                      </label>
+                      <div className="task-modal__input-box">
+                        <UserCheck size={15} aria-hidden="true" />
+                        <Input
+                          id="task-assignee"
+                          value={assignee}
+                          onChange={(event) => setAssignee(event.target.value)}
+                          placeholder="Chọn từ danh sách hoặc nhập tên..."
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="task-modal__field">
+                      <div className="task-modal__label-row">
+                        <label
+                          htmlFor="task-due-date"
+                          className="task-modal__label"
+                        >
+                          Hạn hoàn thành dự kiến
+                        </label>
+                        <span className="task-modal__hint">
+                          {formatDueDate(dueDate)}
+                        </span>
+                      </div>
+                      <div className="task-modal__input-box">
+                        <CalendarDays size={15} aria-hidden="true" />
+                        <Input
+                          id="task-due-date"
+                          type="date"
+                          value={dueDate}
+                          onChange={(event) => setDueDate(event.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Row 6: Technical Description */}
-            <div className="task-modal__field">
-              <div className="task-modal__label-row">
-                <label htmlFor="task-desc" className="task-modal__label">
-                  Yêu cầu kỹ thuật & Tiêu chuẩn nghiệm thu
-                </label>
-                <span className="task-modal__hint">
-                  {description.length}/300 ký tự
-                </span>
+              {/* Row 5: Interactive Status & Progress Panel */}
+              <div className="task-modal__field">
+                <div className="task-modal__label-row">
+                  <span className="task-modal__label">
+                    Trạng thái & Tiến độ thực hiện
+                  </span>
+                  <span className="task-modal__hint">
+                    Tự động đồng bộ khi đạt 100%
+                  </span>
+                </div>
+
+                <div className="task-modal__progress-panel">
+                  <div
+                    className="task-modal__status-pills"
+                    role="radiogroup"
+                    aria-label="Trạng thái công việc"
+                  >
+                    {STATUSES.map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        role="radio"
+                        aria-checked={status === st}
+                        className={`task-modal__status-btn ${
+                          status === st ? "is-selected" : ""
+                        }`}
+                        onClick={() => handleStatusChangeInModal(st)}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="task-modal__slider-row">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={progress}
+                      onChange={(event) =>
+                        handleProgressChange(Number(event.target.value))
+                      }
+                      className="task-modal__range"
+                      aria-label="Thanh kéo tiến độ công việc"
+                    />
+                    <span className="task-modal__progress-badge">
+                      {progress}%
+                    </span>
+                  </div>
+
+                  <div className="task-modal__presets">
+                    {PROGRESS_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className={`task-modal__preset-btn ${
+                          progress === preset ? "is-active" : ""
+                        }`}
+                        onClick={() => handleProgressChange(preset)}
+                      >
+                        {preset}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <Textarea
-                id="task-desc"
-                rows={3}
-                maxLength={300}
-                className="task-modal__textarea"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="Ghi chú chi tiết tiêu chuẩn nghiệm thu (TCVN), bản vẽ shopdrawing tham chiếu hoặc lưu ý an toàn lao động..."
-              />
-            </div>
 
-            <DialogFooter className="task-modal__footer">
+              {/* Row 6: Technical Description */}
+              <div className="task-modal__field">
+                <div className="task-modal__label-row">
+                  <label htmlFor="task-desc" className="task-modal__label">
+                    Yêu cầu kỹ thuật & Tiêu chuẩn nghiệm thu
+                  </label>
+                  <span className="task-modal__hint">
+                    {description.length}/300 ký tự
+                  </span>
+                </div>
+                <Textarea
+                  id="task-desc"
+                  rows={3}
+                  maxLength={300}
+                  className="task-modal__textarea"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder="Ghi chú chi tiết tiêu chuẩn nghiệm thu (TCVN), bản vẽ shopdrawing tham chiếu hoặc lưu ý an toàn lao động..."
+                />
+              </div>
+            </DialogBody>
+
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -1286,24 +1289,37 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
           <DialogHeader>
             <DialogTitle>Xác nhận xóa công việc</DialogTitle>
             <DialogDescription>
-              Bạn có chắc chắn muốn xóa hạng mục{" "}
-              <strong>{deletingTask?.title}</strong> ({deletingTask?.code}) khỏi
-              dự án <strong>{project.name}</strong>? Hành động này không thể
-              hoàn tác.
+              Hành động này không thể hoàn tác.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="pt-2">
+
+          <DialogBody>
+            <p className="text-[13.5px] leading-[1.5] text-[#131416]">
+              Bạn có chắc chắn muốn xóa hạng mục{" "}
+              <strong className="font-semibold text-[#131416]">
+                {deletingTask?.title}
+              </strong>{" "}
+              ({deletingTask?.code}) khỏi dự án{" "}
+              <strong className="font-semibold text-[#131416]">
+                {project.name}
+              </strong>
+              ?
+            </p>
+          </DialogBody>
+
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
               onClick={() => setDeletingTask(null)}
+              className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
             >
               Hủy
             </Button>
             <Button
               type="button"
-              variant="destructive"
               onClick={confirmDeleteTask}
+              className="h-9 rounded-[6px] bg-[#c4242a] px-4 text-[13.5px] font-medium text-white hover:bg-[#a61d22]"
             >
               Xóa công việc
             </Button>

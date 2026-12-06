@@ -4,11 +4,20 @@ import { toast } from "sonner";
 
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   DEPARTMENT_OPTIONS,
   EMPLOYEE_STATUS_OPTIONS,
@@ -24,15 +33,34 @@ import {
 import "./UserManagement.css";
 
 const DEPT_COLORS = [
-  "#00796f", // Main data hue (ConstructFriendly teal)
+  "#deb975", // Main data hue (ConstructFriendly champagne gold)
   "#1d1f20", // Ink
-  "#575a5e", // Stone slate
+  "#855f1b", // Bold antique bronze
   "#8c8f94", // Mid grey
   "#b8b7b2", // Warm grey
 ];
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))} ₫`;
+}
+
+const SORT_LABELS: Record<"code" | "dailyRate" | "workDays", string> = {
+  code: "Sắp xếp: Mã nhân sự",
+  workDays: "Sắp xếp: Ngày công cao nhất",
+  dailyRate: "Sắp xếp: Đơn giá / ngày",
+};
+
+function getEmployeeStatusDotColor(status: EmployeeStatus): string {
+  switch (status) {
+    case "Đang làm việc":
+      return "#247b50";
+    case "Đi công tác":
+      return "#075985";
+    case "Nghỉ phép":
+      return "#92400e";
+    default:
+      return "#66696d";
+  }
 }
 
 function getStatusPillClass(status: EmployeeStatus): string {
@@ -485,34 +513,68 @@ export default function UserManagement() {
               />
             </label>
 
-            <select
-              className="um-select"
+            <Select
               value={departmentFilter}
-              onChange={(event) => setDepartmentFilter(event.target.value)}
-              aria-label="Lọc theo phòng ban"
+              onValueChange={(value) => {
+                if (value) setDepartmentFilter(value);
+              }}
             >
-              <option value="Tất cả">Tất cả phòng ban</option>
-              {DEPARTMENT_OPTIONS.map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                size="sm"
+                className="um-select"
+                aria-label="Lọc theo phòng ban"
+              >
+                <SelectValue>
+                  {departmentFilter === "Tất cả"
+                    ? "Tất cả phòng ban"
+                    : departmentFilter}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Tất cả">
+                  <span className="size-2 shrink-0 rounded-[2px] bg-[#8c8f94]" />
+                  <span>Tất cả phòng ban</span>
+                </SelectItem>
+                {DEPARTMENT_OPTIONS.map((dept, index) => (
+                  <SelectItem key={dept} value={dept}>
+                    <span
+                      className="size-2 shrink-0 rounded-[2px]"
+                      style={{
+                        backgroundColor:
+                          DEPT_COLORS[index % DEPT_COLORS.length],
+                      }}
+                    />
+                    <span>{dept}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-            <select
-              className="um-select"
+            <Select
               value={sortBy}
-              onChange={(event) =>
-                setSortBy(
-                  event.target.value as "code" | "dailyRate" | "workDays",
-                )
-              }
-              aria-label="Sắp xếp theo"
+              onValueChange={(value) => {
+                if (value) {
+                  setSortBy(value as "code" | "dailyRate" | "workDays");
+                }
+              }}
             >
-              <option value="code">Sắp xếp: Mã nhân sự</option>
-              <option value="workDays">Sắp xếp: Ngày công cao nhất</option>
-              <option value="dailyRate">Sắp xếp: Đơn giá / ngày</option>
-            </select>
+              <SelectTrigger
+                size="sm"
+                className="um-select"
+                aria-label="Sắp xếp theo"
+              >
+                <SelectValue>{SORT_LABELS[sortBy]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="code">Sắp xếp: Mã nhân sự</SelectItem>
+                <SelectItem value="workDays">
+                  Sắp xếp: Ngày công cao nhất
+                </SelectItem>
+                <SelectItem value="dailyRate">
+                  Sắp xếp: Đơn giá / ngày
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="um-status-tabs" role="tablist" aria-label="Lọc trạng thái">
@@ -716,208 +778,265 @@ export default function UserManagement() {
           }
         }}
       >
-        <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[620px] overflow-y-auto rounded-[8px] border border-[#e4e3df] bg-white p-0 shadow-lg">
-          <DialogHeader className="border-b border-[#efeeea] px-6 py-4 text-left">
-            <DialogTitle className="text-[18px] font-semibold text-[#111111]">
-              {editingEmployee
-                ? `Cập nhật hồ sơ · ${editingEmployee.code}`
-                : "Thêm nhân sự công trường mới"}
-            </DialogTitle>
-            <DialogDescription className="mt-1 text-[13px] text-[#575a5e]">
+        <DialogContent className="max-w-[620px]">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle>
+                {editingEmployee
+                  ? "Cập nhật hồ sơ nhân sự"
+                  : "Thêm nhân sự công trường mới"}
+              </DialogTitle>
+              {editingEmployee && (
+                <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
+                  {editingEmployee.code}
+                </span>
+              )}
+            </div>
+            <DialogDescription>
               Điền thông tin định biên, dự án điều phối và đơn giá ngày công để
               đồng bộ trực tiếp vào bảng lương tạm tính.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSaveEmployee} className="um-modal-form">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="um-field sm:col-span-2">
-                <label htmlFor="um-fullname">Họ và tên nhân sự</label>
-                <input
-                  id="um-fullname"
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  placeholder="VD: KS. Nguyễn Văn Nam"
-                  required
+          <form
+            onSubmit={handleSaveEmployee}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <DialogBody className="um-modal-form">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="um-field sm:col-span-2">
+                  <label htmlFor="um-fullname">Họ và tên nhân sự</label>
+                  <input
+                    id="um-fullname"
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                    placeholder="VD: KS. Nguyễn Văn Nam"
+                    required
+                  />
+                </div>
+
+                <div className="um-field">
+                  <label htmlFor="um-code">Mã định danh</label>
+                  <input
+                    id="um-code"
+                    className="um-num"
+                    value={code}
+                    onChange={(event) => {
+                      setCode(event.target.value.toUpperCase());
+                      setCodeError("");
+                    }}
+                    placeholder="CF-NV09"
+                    required
+                  />
+                  {codeError && (
+                    <p className="um-field-error" role="alert">
+                      {codeError}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="um-field">
+                  <label htmlFor="um-role">Chức vụ chuyên môn</label>
+                  <input
+                    id="um-role"
+                    value={role}
+                    onChange={(event) => setRole(event.target.value)}
+                    placeholder="VD: Kỹ sư Giám sát Kết cấu"
+                    required
+                  />
+                </div>
+
+                <div className="um-field">
+                  <label htmlFor="um-department">Phòng ban / Bộ phận</label>
+                  <Select
+                    value={department}
+                    onValueChange={(value) => {
+                      if (value) setDepartment(value);
+                    }}
+                  >
+                    <SelectTrigger id="um-department" className="w-full">
+                      <SelectValue>{department}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DEPARTMENT_OPTIONS.map((dept, index) => (
+                        <SelectItem key={dept} value={dept}>
+                          <span
+                            className="size-2 shrink-0 rounded-[2px]"
+                            style={{
+                              backgroundColor:
+                                DEPT_COLORS[index % DEPT_COLORS.length],
+                            }}
+                          />
+                          <span>{dept}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="um-field">
+                  <label htmlFor="um-project">Dự án điều phối hiện tại</label>
+                  <Select
+                    value={projectAssignment}
+                    onValueChange={(value) => {
+                      if (value) setProjectAssignment(value);
+                    }}
+                  >
+                    <SelectTrigger id="um-project" className="w-full">
+                      <SelectValue>{projectAssignment}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PROJECT_ASSIGNMENT_OPTIONS.map((proj) => (
+                        <SelectItem key={proj} value={proj}>
+                          {proj}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="um-field">
+                  <label htmlFor="um-status">Trạng thái công tác</label>
+                  <Select
+                    value={status}
+                    onValueChange={(value) => {
+                      if (value) setStatus(value as EmployeeStatus);
+                    }}
+                  >
+                    <SelectTrigger id="um-status" className="w-full">
+                      <SelectValue>
+                        <span className="flex items-center gap-2">
+                          <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: getEmployeeStatusDotColor(status),
+                            }}
+                          />
+                          <span>{status}</span>
+                        </span>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {EMPLOYEE_STATUS_OPTIONS.map((st) => (
+                        <SelectItem key={st} value={st}>
+                          <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: getEmployeeStatusDotColor(st),
+                            }}
+                          />
+                          <span>{st}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="um-field">
+                  <label htmlFor="um-phone">Số điện thoại liên hệ</label>
+                  <input
+                    id="um-phone"
+                    type="tel"
+                    className="um-num"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    placeholder="0903 128 456"
+                    required
+                  />
+                </div>
+
+                <div className="um-field">
+                  <label htmlFor="um-email">Email công việc</label>
+                  <input
+                    id="um-email"
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="ten.ho@constructfriendly.vn"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="um-field">
+                  <label htmlFor="um-rate">Đơn giá / ngày (VNĐ)</label>
+                  <input
+                    id="um-rate"
+                    type="number"
+                    min={0}
+                    step={10000}
+                    className="um-num"
+                    value={dailyRate}
+                    onChange={(event) => setDailyRate(event.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="um-field">
+                  <label htmlFor="um-workdays">Ngày công thực tế</label>
+                  <input
+                    id="um-workdays"
+                    type="number"
+                    min={0}
+                    max={31}
+                    className="um-num"
+                    value={workDaysMonth}
+                    onChange={(event) => setWorkDaysMonth(event.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="um-field">
+                  <label htmlFor="um-targetdays">Định biên công / tháng</label>
+                  <input
+                    id="um-targetdays"
+                    type="number"
+                    min={1}
+                    max={31}
+                    className="um-num"
+                    value={targetDaysMonth}
+                    onChange={(event) => setTargetDaysMonth(event.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="um-field">
+                <label htmlFor="um-note">
+                  Ghi chú chứng chỉ / Nhiệm vụ cụ thể
+                </label>
+                <textarea
+                  id="um-note"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder="VD: Chứng chỉ giám sát hạng I, phụ trách nghiệm thu cốt thép Block A..."
                 />
               </div>
+            </DialogBody>
 
-              <div className="um-field">
-                <label htmlFor="um-code">Mã định danh</label>
-                <input
-                  id="um-code"
-                  value={code}
-                  onChange={(event) => {
-                    setCode(event.target.value.toUpperCase());
-                    setCodeError("");
-                  }}
-                  placeholder="CF-NV09"
-                  required
-                />
-                {codeError && (
-                  <p className="um-field-error" role="alert">
-                    {codeError}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="um-field">
-                <label htmlFor="um-role">Chức vụ chuyên môn</label>
-                <input
-                  id="um-role"
-                  value={role}
-                  onChange={(event) => setRole(event.target.value)}
-                  placeholder="VD: Kỹ sư Giám sát Kết cấu"
-                  required
-                />
-              </div>
-
-              <div className="um-field">
-                <label htmlFor="um-department">Phòng ban / Bộ phận</label>
-                <select
-                  id="um-department"
-                  value={department}
-                  onChange={(event) => setDepartment(event.target.value)}
-                >
-                  {DEPARTMENT_OPTIONS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="um-field">
-                <label htmlFor="um-project">Dự án điều phối hiện tại</label>
-                <select
-                  id="um-project"
-                  value={projectAssignment}
-                  onChange={(event) => setProjectAssignment(event.target.value)}
-                >
-                  {PROJECT_ASSIGNMENT_OPTIONS.map((proj) => (
-                    <option key={proj} value={proj}>
-                      {proj}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="um-field">
-                <label htmlFor="um-status">Trạng thái công tác</label>
-                <select
-                  id="um-status"
-                  value={status}
-                  onChange={(event) =>
-                    setStatus(event.target.value as EmployeeStatus)
-                  }
-                >
-                  {EMPLOYEE_STATUS_OPTIONS.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="um-field">
-                <label htmlFor="um-phone">Số điện thoại liên hệ</label>
-                <input
-                  id="um-phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="0903 128 456"
-                  required
-                />
-              </div>
-
-              <div className="um-field">
-                <label htmlFor="um-email">Email công việc</label>
-                <input
-                  id="um-email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="ten.ho@constructfriendly.vn"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="um-field">
-                <label htmlFor="um-rate">Đơn giá / ngày (VNĐ)</label>
-                <input
-                  id="um-rate"
-                  type="number"
-                  min={0}
-                  step={10000}
-                  value={dailyRate}
-                  onChange={(event) => setDailyRate(event.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="um-field">
-                <label htmlFor="um-workdays">Ngày công thực tế</label>
-                <input
-                  id="um-workdays"
-                  type="number"
-                  min={0}
-                  max={31}
-                  value={workDaysMonth}
-                  onChange={(event) => setWorkDaysMonth(event.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="um-field">
-                <label htmlFor="um-targetdays">Định biên công / tháng</label>
-                <input
-                  id="um-targetdays"
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={targetDaysMonth}
-                  onChange={(event) => setTargetDaysMonth(event.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="um-field">
-              <label htmlFor="um-note">
-                Ghi chú chứng chỉ / Nhiệm vụ cụ thể
-              </label>
-              <textarea
-                id="um-note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="VD: Chứng chỉ giám sát hạng I, phụ trách nghiệm thu cốt thép Block A..."
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 border-t border-[#efeeea] pt-4">
+            <DialogFooter>
               <button
                 type="button"
-                className="um-btn-secondary"
+                className="um-btn-secondary um-btn-dialog"
                 onClick={() => {
                   setIsFormOpen(false);
                   setEditingEmployee(null);
+                  setCodeError("");
                 }}
               >
                 Hủy bỏ
               </button>
-              <button type="submit" className="um-btn-primary">
+              <button type="submit" className="um-btn-primary um-btn-dialog">
                 {editingEmployee ? "Lưu thay đổi" : "Thêm vào danh bạ"}
               </button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
@@ -929,44 +1048,47 @@ export default function UserManagement() {
           if (!open) setDeletingEmployee(null);
         }}
       >
-        <DialogContent className="max-w-[440px] rounded-[8px] border border-[#e4e3df] bg-white p-6 shadow-lg">
-          <DialogHeader className="text-left">
-            <DialogTitle className="text-[17px] font-semibold text-[#111111]">
-              Xác nhận xóa hồ sơ nhân sự
-            </DialogTitle>
-            <DialogDescription className="mt-2 text-[13px] leading-5 text-[#575a5e]">
-              Bạn sắp xóa hồ sơ của{" "}
-              <strong className="text-[#111111]">
-                {deletingEmployee?.fullName} ({deletingEmployee?.code})
-              </strong>{" "}
-              khỏi sổ định biên công trường. Quỹ lương tạm tính ({formatVnd(
-                (deletingEmployee?.dailyRate ?? 0) *
-                  (deletingEmployee?.workDaysMonth ?? 0),
-              )}
-              ) sẽ được khấu trừ tương ứng.
+        <DialogContent className="max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Xác nhận xóa hồ sơ nhân sự</DialogTitle>
+            <DialogDescription>
+              Thao tác này sẽ xóa hồ sơ khỏi sổ định biên công trường.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="mt-5 flex items-center justify-end gap-2">
+          <DialogBody>
+            <p className="text-[13.5px] leading-[1.5] text-[#131416]">
+              Bạn sắp xóa hồ sơ của{" "}
+              <strong className="font-semibold text-[#131416]">
+                {deletingEmployee?.fullName} ({deletingEmployee?.code})
+              </strong>
+              . Quỹ lương tạm tính (
+              <span className="um-num font-medium">
+                {formatVnd(
+                  (deletingEmployee?.dailyRate ?? 0) *
+                    (deletingEmployee?.workDaysMonth ?? 0),
+                )}
+              </span>
+              ) sẽ được khấu trừ tương ứng.
+            </p>
+          </DialogBody>
+
+          <DialogFooter>
             <button
               type="button"
-              className="um-btn-secondary"
+              className="um-btn-secondary um-btn-dialog"
               onClick={() => setDeletingEmployee(null)}
             >
               Giữ lại hồ sơ
             </button>
             <button
               type="button"
-              className="um-btn-primary"
-              style={{
-                backgroundColor: "#c4242a",
-                borderColor: "#c4242a",
-              }}
+              className="um-btn-danger um-btn-dialog"
               onClick={handleConfirmDelete}
             >
               Xóa vĩnh viễn
             </button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>

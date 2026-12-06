@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   ArrowLeft,
   Bell,
   ChevronRight,
@@ -31,6 +30,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -131,11 +131,11 @@ const FILE_VISUALS: Record<Exclude<fileKind, "folder">, FileVisualStyle> = {
   },
   drawing: {
     label: "CAD",
-    accent: "#00766b",
-    foldBg: "#d8efec",
-    stroke: "#b5ded8",
-    tileBg: "#eef7f6",
-    tileBorder: "#cce6e2",
+    accent: "#855f1b",
+    foldBg: "#efe0be",
+    stroke: "#e6ce9e",
+    tileBg: "#fcf9f2",
+    tileBorder: "#e6ce9e",
   },
   image: {
     label: "IMG",
@@ -348,7 +348,7 @@ const FileMedia = ({
   if (variant === "list") {
     if (showImage) {
       return (
-        <span className="size-10 shrink-0 overflow-hidden rounded-lg border border-[#d6e0de] bg-[#f8fbfb]">
+        <span className="size-10 shrink-0 overflow-hidden rounded-lg border border-[#e6ce9e] bg-[#fcf9f2]">
           <img
             src={imgUrl}
             alt={item.name}
@@ -368,7 +368,7 @@ const FileMedia = ({
 
   if (showImage) {
     return (
-      <div className="mb-3 aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#d6e0de] bg-[#f8fbfb]">
+      <div className="mb-3 aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#e6ce9e] bg-[#fcf9f2]">
         <img
           src={imgUrl}
           alt={item.name}
@@ -400,7 +400,7 @@ const FileMedia = ({
 
 const OwnerBadge = ({ item }: { item: fileItem }) => {
   const badgeTone = {
-    teal: "bg-[#078d7f] text-white",
+    teal: "bg-[#deb975] text-[#1a1409]",
     amber: "bg-[#ffad20] text-[#704500]",
     slate: "bg-slate-200 text-slate-600",
   }[item.ownerTone];
@@ -921,7 +921,7 @@ const FilesPage = () => {
   }, [currentFolder]);
 
   return (
-    <main className="min-h-full bg-[#faf8ff] pb-10 text-left text-[#242229]">
+    <main className="min-h-full bg-[#faf8f4] pb-10 text-left text-[#242229]">
       <input
         ref={fileInputRef}
         type="file"
@@ -948,10 +948,10 @@ const FilesPage = () => {
             variant="ghost"
             disabled={uploading}
             onClick={openFilePicker}
-            className="h-11 rounded-xl px-4 text-[14px] font-semibold text-[#00766b] hover:bg-[#e8f3f1] focus-visible:ring-2 focus-visible:ring-[#00766b]/30"
+            className="h-11 rounded-xl px-4 text-[14px] font-semibold text-[#855f1b] hover:bg-[#f6ebd5] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
           >
             {uploading ? (
-              <Loader2 size={20} className="animate-spin text-[#00766b]" />
+              <Loader2 size={20} className="animate-spin text-[#855f1b]" />
             ) : (
               <UploadCloud size={20} />
             )}
@@ -960,7 +960,7 @@ const FilesPage = () => {
           <Button
             type="button"
             onClick={handleOpenCreateFolder}
-            className="h-11 rounded-xl bg-[#00766b] px-4 text-[14px] font-semibold text-white shadow-[0_4px_8px_rgba(0,79,70,0.18)] hover:bg-[#00665c] focus-visible:ring-2 focus-visible:ring-[#00766b]/35"
+            className="h-11 rounded-xl bg-[#deb975] px-4 text-[14px] font-semibold text-[#1a1409] shadow-[0_4px_10px_rgba(184,141,62,0.2)] hover:bg-[#cfa65a] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
           >
             <FolderPlus size={20} />
             {currentFolder ? "Tạo thư mục con" : "Thư mục mới"}
@@ -969,9 +969,9 @@ const FilesPage = () => {
       </section>
 
       {/* Main File Management Box */}
-      <section className="overflow-hidden rounded-[16px] border border-[#b9cbc8] bg-white shadow-[0_8px_24px_rgba(35,52,49,0.035)]">
+      <section className="overflow-hidden rounded-[16px] border border-[#e6dfd1] bg-white shadow-[0_8px_24px_rgba(47,35,17,0.035)]">
         {/* Navigation & Controls Bar */}
-        <div className="flex min-h-[72px] flex-col justify-between gap-4 border-b border-[#e2ecea] px-5 py-3 sm:flex-row sm:items-center">
+        <div className="flex min-h-[72px] flex-col justify-between gap-4 border-b border-[#efe8d8] px-5 py-3 sm:flex-row sm:items-center">
           {/* Breadcrumb Path Đa Cấp Hỗ Trợ Folder Con */}
           <nav
             aria-label="Đường dẫn thư mục"
@@ -983,7 +983,7 @@ const FilesPage = () => {
                 type="button"
                 title="Lên thư mục cha"
                 onClick={() => setCurrentFolder(getParentPath(currentFolder))}
-                className="mr-1 grid size-7 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 hover:text-[#00766b]"
+                className="mr-1 grid size-7 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 hover:text-[#855f1b]"
               >
                 <ArrowLeft size={14} />
               </button>
@@ -992,7 +992,7 @@ const FilesPage = () => {
             <button
               type="button"
               onClick={() => setCurrentFolder("")}
-              className="shrink-0 bg-transparent p-0 font-medium text-[#3d3a41] hover:text-[#00766b] focus:outline-none"
+              className="shrink-0 bg-transparent p-0 font-medium text-[#3d3a41] hover:text-[#855f1b] focus:outline-none"
             >
               Dự án
             </button>
@@ -1002,8 +1002,8 @@ const FilesPage = () => {
               onClick={() => setCurrentFolder("")}
               className={`shrink-0 bg-transparent p-0 font-medium ${
                 !currentFolder
-                  ? "font-semibold text-[#00766b]"
-                  : "text-[#3d3a41] hover:text-[#00766b]"
+                  ? "font-semibold text-[#855f1b]"
+                  : "text-[#3d3a41] hover:text-[#855f1b]"
               } focus:outline-none`}
             >
               Aqua City
@@ -1014,15 +1014,15 @@ const FilesPage = () => {
               <React.Fragment key={segment.path}>
                 <ChevronRight size={14} className="shrink-0 text-slate-400" />
                 {segment.isLast ? (
-                  <span className="flex items-center gap-1.5 truncate font-bold text-[#00766b]">
-                    <FolderOpen size={16} className="shrink-0 text-[#00766b]" />
+                  <span className="flex items-center gap-1.5 truncate font-bold text-[#855f1b]">
+                    <FolderOpen size={16} className="shrink-0 text-[#855f1b]" />
                     {segment.name}
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setCurrentFolder(segment.path)}
-                    className="shrink-0 bg-transparent p-0 font-medium text-[#3d3a41] hover:text-[#00766b] focus:outline-none"
+                    className="shrink-0 bg-transparent p-0 font-medium text-[#3d3a41] hover:text-[#855f1b] focus:outline-none"
                   >
                     {segment.name}
                   </button>
@@ -1047,7 +1047,7 @@ const FilesPage = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm tệp hoặc bản vẽ..."
-                className="h-9 w-44 rounded-xl border border-slate-200 bg-[#f9f8fc] pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 transition focus:border-[#00766b] focus:bg-white focus:outline-none sm:w-56"
+                className="h-9 w-44 rounded-xl border border-slate-200 bg-[#fcf9f2] pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 transition focus:border-[#b88d3e] focus:bg-white focus:outline-none sm:w-56"
               />
               {searchQuery && (
                 <button
@@ -1066,16 +1066,16 @@ const FilesPage = () => {
               aria-label="Tải lại danh sách"
               title="Làm mới"
               onClick={() => loadFiles()}
-              className="grid size-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50 hover:text-[#00766b] focus:outline-none"
+              className="grid size-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50 hover:text-[#855f1b] focus:outline-none"
             >
               <RefreshCw
                 size={16}
-                className={loading ? "animate-spin text-[#00766b]" : ""}
+                className={loading ? "animate-spin text-[#855f1b]" : ""}
               />
             </button>
 
             {/* View Mode Toggle */}
-            <div className="flex overflow-hidden rounded-xl border border-[#b9cbc8] bg-white">
+            <div className="flex overflow-hidden rounded-xl border border-[#e6ce9e] bg-white">
               <button
                 type="button"
                 aria-label="Xem dạng danh sách"
@@ -1083,7 +1083,7 @@ const FilesPage = () => {
                 onClick={() => setViewMode("list")}
                 className={`grid size-9 place-items-center rounded-none p-0 transition focus:outline-none ${
                   viewMode === "list"
-                    ? "bg-[#e3f0ee] text-[#006f65]"
+                    ? "bg-[#f6ebd5] text-[#855f1b]"
                     : "bg-white text-[#242229] hover:bg-slate-50"
                 }`}
               >
@@ -1094,9 +1094,9 @@ const FilesPage = () => {
                 aria-label="Xem dạng lưới"
                 aria-pressed={viewMode === "grid"}
                 onClick={() => setViewMode("grid")}
-                className={`grid size-9 place-items-center rounded-none border-l border-[#d5dfdd] p-0 transition focus:outline-none ${
+                className={`grid size-9 place-items-center rounded-none border-l border-[#e6ce9e] p-0 transition focus:outline-none ${
                   viewMode === "grid"
-                    ? "bg-[#e3f0ee] text-[#006f65]"
+                    ? "bg-[#f6ebd5] text-[#855f1b]"
                     : "bg-white text-[#242229] hover:bg-slate-50"
                 }`}
               >
@@ -1109,7 +1109,7 @@ const FilesPage = () => {
         {/* Content Area */}
         {loading && displayedFiles.length === 0 ? (
           <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 text-slate-500">
-            <Loader2 size={32} className="animate-spin text-[#00766b]" />
+            <Loader2 size={32} className="animate-spin text-[#855f1b]" />
             <p className="text-sm font-medium">
               Đang tải danh sách tài liệu...
             </p>
@@ -1145,7 +1145,7 @@ const FilesPage = () => {
               <Button
                 type="button"
                 onClick={openFilePicker}
-                className="h-9 gap-1.5 rounded-lg bg-[#00766b] px-3.5 text-xs font-semibold text-white hover:bg-[#00665c]"
+                className="h-9 gap-1.5 rounded-lg bg-[#deb975] px-3.5 text-xs font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
               >
                 <UploadCloud size={16} /> Tải tệp lên đây
               </Button>
@@ -1163,7 +1163,7 @@ const FilesPage = () => {
           /* List View */
           <div className="overflow-x-auto">
             <div className="min-w-[780px]">
-              <div className="grid grid-cols-[minmax(280px,2fr)_minmax(140px,1fr)_minmax(130px,0.9fr)_minmax(100px,0.7fr)_minmax(110px,0.8fr)] bg-[#f5f3fc] px-5 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-[#4d4855]">
+              <div className="grid grid-cols-[minmax(280px,2fr)_minmax(140px,1fr)_minmax(130px,0.9fr)_minmax(100px,0.7fr)_minmax(110px,0.8fr)] bg-[#fcf9f2] px-5 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-[#4d4855]">
                 <span>Tên tài liệu / Thư mục</span>
                 <span>Chủ sở hữu</span>
                 <span>Vị trí / Ngày sửa</span>
@@ -1174,7 +1174,7 @@ const FilesPage = () => {
               {displayedFiles.map((item) => (
                 <div
                   key={item.id}
-                  className="group grid min-h-[66px] grid-cols-[minmax(280px,2fr)_minmax(140px,1fr)_minmax(130px,0.9fr)_minmax(100px,0.7fr)_minmax(110px,0.8fr)] items-center border-t border-[#e2ecea] px-5 text-[14px] first:border-t-0 hover:bg-[#f8fbfb]"
+                  className="group grid min-h-[66px] grid-cols-[minmax(280px,2fr)_minmax(140px,1fr)_minmax(130px,0.9fr)_minmax(100px,0.7fr)_minmax(110px,0.8fr)] items-center border-t border-[#efe8d8] px-5 text-[14px] first:border-t-0 hover:bg-[#fcf9f2]"
                 >
                   {/* Name & Preview/Icon */}
                   <div
@@ -1183,7 +1183,7 @@ const FilesPage = () => {
                   >
                     <FileMedia item={item} variant="list" />
                     <div className="min-w-0 flex-1 truncate">
-                      <span className="truncate font-semibold text-[#26242a] group-hover:text-[#00766b]">
+                      <span className="truncate font-semibold text-[#26242a] group-hover:text-[#855f1b]">
                         {item.name}
                       </span>
                       {searchQuery && item.folder && (
@@ -1215,7 +1215,7 @@ const FilesPage = () => {
                         item.kind === "folder" ? "Mở thư mục" : "Xem / Tải về"
                       }
                       onClick={() => handleDownloadOrView(item)}
-                      className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#00766b]"
+                      className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#855f1b]"
                     >
                       {item.kind === "folder" ? (
                         <ExternalLink size={16} />
@@ -1227,7 +1227,7 @@ const FilesPage = () => {
                       type="button"
                       title="Đổi tên"
                       onClick={() => handleOpenRename(item)}
-                      className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#00766b]"
+                      className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#855f1b]"
                     >
                       <Pencil size={15} />
                     </button>
@@ -1246,7 +1246,7 @@ const FilesPage = () => {
           </div>
         ) : (
           /* Grid View */
-          <div className="grid gap-4 border-t border-[#e2ecea] p-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 border-t border-[#efe8d8] p-5 sm:grid-cols-2 xl:grid-cols-3">
             {displayedFiles.map((item) => {
               const hasImagePreview =
                 isImageFile(item) && Boolean(getFileDownloadUrl(item.url));
@@ -1256,7 +1256,7 @@ const FilesPage = () => {
                     type="button"
                     title={item.kind === "folder" ? "Mở" : "Tải về"}
                     onClick={() => handleDownloadOrView(item)}
-                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#00766b]"
+                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#855f1b]"
                   >
                     {item.kind === "folder" ? (
                       <ExternalLink size={14} />
@@ -1268,7 +1268,7 @@ const FilesPage = () => {
                     type="button"
                     title="Đổi tên"
                     onClick={() => handleOpenRename(item)}
-                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#00766b]"
+                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#855f1b]"
                   >
                     <Pencil size={14} />
                   </button>
@@ -1286,7 +1286,7 @@ const FilesPage = () => {
               return (
                 <article
                   key={item.id}
-                  className="group relative flex flex-col justify-between rounded-2xl border border-[#d6e0de] bg-white p-4 transition hover:border-[#9fbab6] hover:shadow-[0_8px_22px_rgba(31,57,53,0.08)]"
+                  className="group relative flex flex-col justify-between rounded-2xl border border-[#e6dfd1] bg-white p-4 transition hover:border-[#b88d3e] hover:shadow-[0_8px_22px_rgba(47,35,17,0.08)]"
                 >
                   <div>
                     {hasImagePreview ? (
@@ -1299,7 +1299,7 @@ const FilesPage = () => {
                         </div>
                         <div className="flex items-start justify-between gap-2">
                           <h3
-                            className="min-w-0 flex-1 cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#00766b]"
+                            className="min-w-0 flex-1 cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#855f1b]"
                             onClick={() => handleDownloadOrView(item)}
                           >
                             {item.name}
@@ -1320,7 +1320,7 @@ const FilesPage = () => {
                         </div>
 
                         <h3
-                          className="cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#00766b]"
+                          className="cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#855f1b]"
                           onClick={() => handleDownloadOrView(item)}
                         >
                           {item.name}
@@ -1402,66 +1402,61 @@ const FilesPage = () => {
           }
         }}
       >
-        <DialogContent className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl sm:max-w-[460px]">
-          <DialogHeader className="border-b border-slate-100 bg-[#fbfbfd] p-6 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e3f0ee] text-[#00766b]">
-                <FolderPlus size={22} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <DialogTitle className="text-lg font-bold text-slate-900">
-                  {currentFolder
-                    ? `Tạo thư mục con trong "${getFolderName(currentFolder)}"`
-                    : "Tạo thư mục mới"}
-                </DialogTitle>
-                <DialogDescription className="mt-0.5 text-xs text-slate-500">
-                  {currentFolder ? (
-                    <span className="flex items-center gap-1 font-mono text-[11px] text-[#00766b]">
-                      📁 Aqua City / {currentFolder.replace(/\//g, " / ")}
-                    </span>
-                  ) : (
-                    "Thư mục sẽ được tạo tại thư mục gốc của dự án."
-                  )}
-                </DialogDescription>
-              </div>
-            </div>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>
+              {currentFolder
+                ? `Tạo thư mục con trong "${getFolderName(currentFolder)}"`
+                : "Tạo thư mục mới"}
+            </DialogTitle>
+            <DialogDescription>
+              {currentFolder
+                ? `Vị trí: Aqua City / ${currentFolder.replace(/\//g, " / ")}`
+                : "Thư mục sẽ được tạo tại thư mục gốc của dự án."}
+            </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={submitCreateFolder} className="p-6 pt-5">
-            <div className="space-y-2">
-              <label
-                htmlFor="folder-name-input"
-                className="text-xs font-semibold uppercase tracking-wider text-slate-600"
-              >
-                Tên thư mục {currentFolder ? "con" : ""}{" "}
-                <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative flex items-center">
-                <Folder
-                  size={18}
-                  className="pointer-events-none absolute left-3.5 text-slate-400"
-                />
-                <Input
-                  id="folder-name-input"
-                  autoFocus
-                  value={newFolderName}
-                  onChange={(e) => setNewFolderName(e.target.value)}
-                  placeholder={
-                    currentFolder
-                      ? "VD: Bản vẽ tầng 1, Chi tiết thi công..."
-                      : "VD: CAD Drawings, Hồ sơ hoàn công..."
-                  }
-                  className="h-11 rounded-xl border-slate-200 pl-10 pr-4 text-sm focus-visible:border-[#00766b] focus-visible:ring-[#00766b]/20"
-                />
+          <form
+            onSubmit={submitCreateFolder}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <DialogBody className="grid gap-3">
+              <div className="grid gap-1.5">
+                <label
+                  htmlFor="folder-name-input"
+                  className="text-[13px] font-medium text-[#131416]"
+                >
+                  Tên thư mục {currentFolder ? "con" : ""}{" "}
+                  <span className="text-[#c4242a]">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <Folder
+                    size={15}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 text-[#5d5f60]"
+                  />
+                  <Input
+                    id="folder-name-input"
+                    autoFocus
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    placeholder={
+                      currentFolder
+                        ? "VD: Bản vẽ tầng 1, Chi tiết thi công..."
+                        : "VD: CAD Drawings, Hồ sơ hoàn công..."
+                    }
+                    className="h-[38px] rounded-[6px] border-[#cdced1] bg-white pl-9 pr-3 text-[14px] text-[#131416] placeholder:text-[#6b6b6b] focus-visible:border-[#b88d3e] focus-visible:ring-[#b88d3e]/20"
+                  />
+                </div>
+                <p className="text-[12px] text-[#5d5f60]">
+                  {currentFolder
+                    ? `Đường dẫn: ${currentFolder}/${newFolderName.trim() || "..."}`
+                    : "Thư mục dùng để lưu trữ và phân loại hồ sơ công trình."}
+                </p>
               </div>
-              <p className="text-[11px] text-slate-400">
-                {currentFolder
-                  ? `Đường dẫn đầy đủ: ${currentFolder}/${newFolderName.trim() || "..."}`
-                  : "Thư mục dùng để lưu trữ và phân loại các hồ sơ công trình."}
-              </p>
-            </div>
+            </DialogBody>
 
-            <DialogFooter className="mt-6 flex gap-2 sm:justify-end">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -1469,23 +1464,23 @@ const FilesPage = () => {
                   setIsCreateFolderOpen(false);
                   setNewFolderName("");
                 }}
-                className="h-10 rounded-xl px-4 text-sm font-medium"
+                className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
               >
                 Hủy
               </Button>
               <Button
                 type="submit"
                 disabled={!newFolderName.trim() || creatingFolder}
-                className="h-10 rounded-xl bg-[#00766b] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#00665c]"
+                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
               >
                 {creatingFolder ? (
                   <>
-                    <Loader2 size={16} className="mr-1.5 animate-spin" />
+                    <Loader2 size={15} className="mr-1.5 animate-spin" />
                     Đang tạo...
                   </>
                 ) : (
                   <>
-                    <FolderPlus size={16} className="mr-1.5" />
+                    <FolderPlus size={15} className="mr-1.5" />
                     {currentFolder ? "Tạo thư mục con" : "Tạo thư mục"}
                   </>
                 )}
@@ -1505,44 +1500,41 @@ const FilesPage = () => {
           }
         }}
       >
-        <DialogContent className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl sm:max-w-[440px]">
-          <DialogHeader className="border-b border-slate-100 bg-[#fbfbfd] p-6 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700">
-                <Pencil size={20} />
-              </div>
-              <div>
-                <DialogTitle className="text-lg font-bold text-slate-900">
-                  {renameItem?.kind === "folder"
-                    ? "Đổi tên thư mục"
-                    : "Đổi tên tệp tài liệu"}
-                </DialogTitle>
-                <DialogDescription className="mt-0.5 text-xs text-slate-500">
-                  Nhập tên mới cho{" "}
-                  {renameItem?.kind === "folder" ? "thư mục" : "tệp"}.
-                </DialogDescription>
-              </div>
-            </div>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>
+              {renameItem?.kind === "folder"
+                ? "Đổi tên thư mục"
+                : "Đổi tên tệp tài liệu"}
+            </DialogTitle>
+            <DialogDescription>
+              Nhập tên mới cho{" "}
+              {renameItem?.kind === "folder" ? "thư mục" : "tệp"}{" "}
+              {renameItem?.name ? `"${renameItem.name}"` : ""}.
+            </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={submitRename} className="p-6 pt-5">
-            <div className="space-y-2">
+          <form
+            onSubmit={submitRename}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <DialogBody className="grid gap-1.5">
               <label
                 htmlFor="rename-input"
-                className="text-xs font-semibold uppercase tracking-wider text-slate-600"
+                className="text-[13px] font-medium text-[#131416]"
               >
-                Tên mới <span className="text-rose-500">*</span>
+                Tên mới <span className="text-[#c4242a]">*</span>
               </label>
               <Input
                 id="rename-input"
                 autoFocus
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
-                className="h-11 rounded-xl border-slate-200 px-3.5 text-sm focus-visible:border-[#00766b] focus-visible:ring-[#00766b]/20"
+                className="h-[38px] rounded-[6px] border-[#cdced1] bg-white px-3 text-[14px] text-[#131416] placeholder:text-[#6b6b6b] focus-visible:border-[#b88d3e] focus-visible:ring-[#b88d3e]/20"
               />
-            </div>
+            </DialogBody>
 
-            <DialogFooter className="mt-6 flex gap-2 sm:justify-end">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -1550,7 +1542,7 @@ const FilesPage = () => {
                   setRenameItem(null);
                   setRenameValue("");
                 }}
-                className="h-10 rounded-xl px-4 text-sm font-medium"
+                className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
               >
                 Hủy
               </Button>
@@ -1561,11 +1553,11 @@ const FilesPage = () => {
                   renameValue.trim() === renameItem?.name ||
                   renaming
                 }
-                className="h-10 rounded-xl bg-[#00766b] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#00665c]"
+                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
               >
                 {renaming ? (
                   <>
-                    <Loader2 size={16} className="mr-1.5 animate-spin" />
+                    <Loader2 size={15} className="mr-1.5 animate-spin" />
                     Đang lưu...
                   </>
                 ) : (
@@ -1584,63 +1576,58 @@ const FilesPage = () => {
           if (!open) setDeleteItem(null);
         }}
       >
-        <DialogContent className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl sm:max-w-[420px]">
-          <DialogHeader className="border-b border-slate-100 bg-rose-50/50 p-6 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-600">
-                <AlertTriangle size={22} />
-              </div>
-              <div>
-                <DialogTitle className="text-lg font-bold text-slate-900">
-                  {deleteItem?.kind === "folder" ? "Xóa thư mục" : "Xóa tệp"}
-                </DialogTitle>
-                <DialogDescription className="mt-0.5 text-xs text-slate-500">
-                  Thao tác này sẽ xóa mục khỏi hệ thống.
-                </DialogDescription>
-              </div>
-            </div>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>
+              {deleteItem?.kind === "folder" ? "Xóa thư mục" : "Xóa tệp tài liệu"}
+            </DialogTitle>
+            <DialogDescription>
+              Thao tác này sẽ xóa mục đã chọn khỏi hệ thống.
+            </DialogDescription>
           </DialogHeader>
 
-          <div className="p-6 pt-4">
-            <p className="text-sm text-slate-700">
+          <DialogBody className="grid gap-3">
+            <p className="text-[13.5px] leading-[1.5] text-[#131416]">
               Bạn có chắc chắn muốn xóa{" "}
               {deleteItem?.kind === "folder" ? "thư mục" : "tệp"}{" "}
-              <strong className="text-slate-900">"{deleteItem?.name}"</strong>{" "}
+              <strong className="font-semibold text-[#131416]">
+                &ldquo;{deleteItem?.name}&rdquo;
+              </strong>{" "}
               không?
             </p>
             {deleteItem?.kind === "folder" && (
-              <p className="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-600">
+              <p className="rounded-[6px] border border-[#f5c2be] bg-[#ffedea] px-3 py-2 text-[12.5px] leading-[1.45] text-[#831c1e]">
                 Lưu ý: Tất cả các thư mục con và tệp tin bên trong thư mục này
                 cũng sẽ bị xóa vĩnh viễn.
               </p>
             )}
+          </DialogBody>
 
-            <DialogFooter className="mt-6 flex gap-2 sm:justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setDeleteItem(null)}
-                className="h-10 rounded-xl px-4 text-sm font-medium"
-              >
-                Hủy bỏ
-              </Button>
-              <Button
-                type="button"
-                onClick={submitDelete}
-                disabled={deleting}
-                className="h-10 rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700"
-              >
-                {deleting ? (
-                  <>
-                    <Loader2 size={16} className="mr-1.5 animate-spin" />
-                    Đang xóa...
-                  </>
-                ) : (
-                  "Xác nhận xóa"
-                )}
-              </Button>
-            </DialogFooter>
-          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeleteItem(null)}
+              className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
+            >
+              Hủy bỏ
+            </Button>
+            <Button
+              type="button"
+              onClick={submitDelete}
+              disabled={deleting}
+              className="h-9 rounded-[6px] bg-[#c4242a] px-4 text-[13.5px] font-medium text-white hover:bg-[#a61d22]"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 size={15} className="mr-1.5 animate-spin" />
+                  Đang xóa...
+                </>
+              ) : (
+                "Xác nhận xóa"
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </main>

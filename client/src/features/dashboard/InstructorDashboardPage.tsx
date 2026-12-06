@@ -99,28 +99,25 @@ const upcomingTasks: UpcomingTask[] = [
 const ProjectArtwork = ({ variant }: { variant: Project["image"] }) => (
   <div
     aria-hidden="true"
-    className={`relative h-28 w-full shrink-0 overflow-hidden rounded-xl bg-gradient-to-br sm:h-24 sm:w-32 ${
-      variant === "tower"
-        ? "from-emerald-950 to-teal-700"
-        : "from-slate-900 to-teal-800"
+    className={`relative h-28 w-full shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-32 ${
+      variant === "tower" ? "bg-[#2b200c]" : "bg-[#1e242b]"
     }`}
   >
     <div className="absolute inset-x-0 bottom-0 h-[28%] bg-black/25" />
     {variant === "tower" ? (
       <>
-        <div className="absolute bottom-3 left-5 h-16 w-5 -skew-x-6 border-x border-emerald-200/25 bg-emerald-400/10" />
-        <div className="absolute bottom-2 left-12 h-[72px] w-9 skew-x-3 border-x border-emerald-200/20 bg-emerald-300/10" />
-        <div className="absolute bottom-4 right-4 h-12 w-7 -skew-x-6 border-x border-emerald-200/20 bg-teal-300/10" />
+        <div className="absolute bottom-3 left-5 h-16 w-5 -skew-x-6 border-x border-[#deb975]/35 bg-[#deb975]/15" />
+        <div className="absolute bottom-2 left-12 h-[72px] w-9 skew-x-3 border-x border-[#deb975]/30 bg-[#f6ebd5]/15" />
+        <div className="absolute bottom-4 right-4 h-12 w-7 -skew-x-6 border-x border-[#deb975]/30 bg-[#deb975]/15" />
       </>
     ) : (
       <>
-        <div className="absolute bottom-3 left-2 h-14 w-10 -skew-x-12 border-r border-teal-100/30 bg-teal-400/15" />
-        <div className="absolute bottom-3 left-11 h-[68px] w-12 border-x border-teal-100/30 bg-cyan-300/15" />
-        <div className="absolute bottom-3 right-1 h-16 w-9 skew-x-12 border-l border-teal-100/30 bg-teal-400/15" />
+        <div className="absolute bottom-3 left-2 h-14 w-10 -skew-x-12 border-r border-[#deb975]/35 bg-[#deb975]/15" />
+        <div className="absolute bottom-3 left-11 h-[68px] w-12 border-x border-[#deb975]/40 bg-[#f6ebd5]/15" />
+        <div className="absolute bottom-3 right-1 h-16 w-9 skew-x-12 border-l border-[#deb975]/35 bg-[#deb975]/15" />
       </>
     )}
     <div className="absolute inset-x-0 bottom-3 h-px bg-white/20" />
-    <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_35%,rgba(255,255,255,.13)_48%,transparent_62%)]" />
   </div>
 );
 
@@ -142,16 +139,16 @@ const MetricCard = ({
   const green = tone === "green";
 
   return (
-    <Card className="gap-0 rounded-2xl border-slate-200/80 py-0 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+    <Card className="gap-0 rounded-2xl border-[#e8e3d9] py-0 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
       <CardContent className="p-6">
         <div className="mb-5 flex items-start justify-between">
           <div
-            className={`grid size-12 place-items-center rounded-xl ${green ? "bg-emerald-50 text-[#087669]" : "bg-amber-50 text-[#936000]"}`}
+            className={`grid size-12 place-items-center rounded-xl ${green ? "bg-[#f6ebd5] text-[#855f1b]" : "bg-[#edf1f5] text-[#354656]"}`}
           >
             {icon}
           </div>
           <span
-            className={`text-2xl font-bold ${green ? "text-[#087669]" : "text-[#815600]"}`}
+            className={`text-2xl font-bold ${green ? "text-[#855f1b]" : "text-[#354656]"}`}
           >
             {value}
           </span>
@@ -162,8 +159,8 @@ const MetricCard = ({
         </p>
         <Progress
           value={percent}
-          className="mt-4 h-2.5 bg-slate-100"
-          indicatorClassName={green ? "bg-[#087669]" : "bg-[#966100]"}
+          className="mt-4 h-2.5 bg-[#f2ede3]"
+          indicatorClassName={green ? "bg-[#deb975]" : "bg-[#475569]"}
         />
       </CardContent>
     </Card>
@@ -180,7 +177,7 @@ const InstructorDashboardPage = () => {
       <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#087669]">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#855f1b]">
               Tổng quan công trường
             </p>
             <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
@@ -265,7 +262,7 @@ const InstructorDashboardPage = () => {
               </div>
               <Button
                 variant="ghost"
-                className="text-[#087669] hover:bg-emerald-50 hover:text-[#087669]"
+                className="text-[#855f1b] hover:bg-[#f6ebd5] hover:text-[#6d4d13]"
               >
                 Xem tất cả <ArrowRight data-icon="inline-end" />
               </Button>
@@ -292,7 +289,7 @@ const InstructorDashboardPage = () => {
                         <Badge
                           className={
                             project.statusTone === "green"
-                              ? "border-transparent bg-emerald-50 text-[#087669]"
+                              ? "border border-[#e6ce9e] bg-[#f6ebd5] text-[#855f1b]"
                               : "border-transparent bg-amber-50 text-[#936000]"
                           }
                         >
@@ -312,7 +309,7 @@ const InstructorDashboardPage = () => {
                             </AvatarFallback>
                           </Avatar>
                           <Avatar className="size-7 border-2 border-white">
-                            <AvatarFallback className="bg-[#087669] text-[9px] font-bold text-white">
+                            <AvatarFallback className="bg-[#deb975] text-[9px] font-bold text-[#1a1409]">
                               +{project.extra}
                             </AvatarFallback>
                           </Avatar>
@@ -325,7 +322,7 @@ const InstructorDashboardPage = () => {
                       <strong
                         className={
                           project.statusTone === "green"
-                            ? "text-lg text-[#087669]"
+                            ? "text-lg text-[#855f1b]"
                             : "text-lg text-[#875b00]"
                         }
                       >
@@ -337,10 +334,10 @@ const InstructorDashboardPage = () => {
               ))}
             </div>
 
-            <Card className="mt-4 gap-0 rounded-2xl border-dashed border-slate-300 bg-transparent py-0 shadow-none">
+            <Card className="mt-4 gap-0 rounded-2xl border-dashed border-[#d9ceb8] bg-transparent py-0 shadow-none">
               <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="grid size-10 place-items-center rounded-xl bg-white text-[#087669] shadow-sm">
+                  <div className="grid size-10 place-items-center rounded-xl bg-white text-[#855f1b] shadow-sm">
                     <Building2 size={20} />
                   </div>
                   <div>
@@ -381,7 +378,7 @@ const InstructorDashboardPage = () => {
                   key={`${task.title}-${task.day}`}
                   className={`flex gap-4 p-4 ${index !== upcomingTasks.length - 1 ? "border-b border-slate-100" : ""}`}
                 >
-                  <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-emerald-50 text-center text-[#087669]">
+                  <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#f6ebd5] text-center text-[#855f1b]">
                     <div className="leading-none">
                       <span className="block text-[10px] font-semibold uppercase">
                         {task.month}
@@ -396,7 +393,7 @@ const InstructorDashboardPage = () => {
                     <p className="mt-1 text-xs text-slate-500">{task.detail}</p>
                     <div className="mt-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       <span
-                        className={`size-2 rounded-full ${task.tone === "amber" ? "bg-amber-600" : task.tone === "green" ? "bg-[#087669]" : "bg-[#9b4e32]"}`}
+                        className={`size-2 rounded-full ${task.tone === "amber" ? "bg-[#deb975]" : task.tone === "green" ? "bg-[#1e7b4f]" : "bg-[#9b4e32]"}`}
                       />
                       {task.label}
                     </div>
@@ -408,14 +405,14 @@ const InstructorDashboardPage = () => {
             <Button
               type="button"
               variant="outline"
-              className="mt-4 h-14 w-full border-2 border-dashed border-slate-300 bg-transparent text-slate-600 hover:border-[#087669] hover:bg-white hover:text-[#087669]"
+              className="mt-4 h-14 w-full border-2 border-dashed border-slate-300 bg-transparent text-slate-600 hover:border-[#b88d3e] hover:bg-white hover:text-[#855f1b]"
             >
               <Plus /> Thêm công việc
             </Button>
 
-            <Card className="mt-4 gap-0 rounded-2xl border-emerald-100 bg-emerald-50/60 py-0 shadow-none">
+            <Card className="mt-4 gap-0 rounded-2xl border-[#e6ce9e] bg-[#fcf9f2] py-0 shadow-none">
               <CardHeader className="flex-row items-center gap-3 p-4 pb-2">
-                <div className="grid size-9 place-items-center rounded-lg bg-white text-[#087669]">
+                <div className="grid size-9 place-items-center rounded-lg border border-[#e6ce9e] bg-white text-[#855f1b]">
                   <Users size={18} />
                 </div>
                 <div>
@@ -427,10 +424,10 @@ const InstructorDashboardPage = () => {
               </CardHeader>
               <CardContent className="p-4 pt-2">
                 <div className="mb-2 flex items-end justify-between">
-                  <strong className="text-2xl text-[#087669]">92%</strong>
+                  <strong className="text-2xl text-[#855f1b]">92%</strong>
                   <span className="text-xs text-slate-500">46 / 50 người</span>
                 </div>
-                <Progress value={92} indicatorClassName="bg-[#087669]" />
+                <Progress value={92} className="bg-[#efe4cc]" indicatorClassName="bg-[#deb975]" />
               </CardContent>
             </Card>
           </aside>

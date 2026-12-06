@@ -88,7 +88,7 @@ const MainLayout = (props: MainLayoutProps) => {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-slate-50">
+      <div className="flex min-w-0 flex-1 flex-col bg-[#faf8f4]">
         <AppHeader
           title={view}
           notificationCount={5}

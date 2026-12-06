@@ -290,7 +290,7 @@ export default function ProjectDetail() {
               </div>
 
               <div className="project-detail-progress-body">
-                <div className="project-detail-progress-ring" aria-label={`Tiến độ hoàn thành ${project.progress}%`} style={{ background: `conic-gradient(from -90deg, #087f74 0 ${project.progress}%, #eeebf4 ${project.progress}% 100%)` }}>
+                <div className="project-detail-progress-ring" aria-label={`Tiến độ hoàn thành ${project.progress}%`} style={{ background: `conic-gradient(from -90deg, #deb975 0 ${project.progress}%, #efe8d8 ${project.progress}% 100%)` }}>
                   <div>
                     <strong>{project.progress}%</strong>
                     <span>Hoàn thành</span>

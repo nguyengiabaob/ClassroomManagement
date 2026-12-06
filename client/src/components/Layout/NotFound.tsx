@@ -18,12 +18,12 @@ export function NotFound() {
             className="flex items-center justify-center gap-1 text-[120px] font-black leading-none tracking-tighter text-slate-200 sm:text-[156px]"
           >
             <span className="nf-digit-left">4</span>
-            <span className="nf-digit-zero text-[#00796f]/20">0</span>
+            <span className="nf-digit-zero text-[#deb975]/45">0</span>
             <span className="nf-digit-right">4</span>
           </p>
 
           <div className="absolute inset-0 flex items-center justify-center">
-            <span className="relative inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#00796f]">
+            <span className="relative inline-flex items-center gap-2 rounded-full border border-[#e6ce9e] bg-white px-4 py-1.5 text-xs font-semibold text-[#855f1b]">
               <span className="nf-pulse" aria-hidden="true" />
               <Compass className="nf-compass-icon size-4" />
               <span>Không tìm thấy trang</span>
@@ -57,7 +57,7 @@ export function NotFound() {
 
           <Link
             to="/dashboard"
-            className="nf-btn inline-flex h-11 items-center gap-2 rounded-xl bg-[#00796f] px-6 text-sm font-semibold text-white hover:bg-[#00635b]"
+            className="nf-btn inline-flex h-11 items-center gap-2 rounded-xl bg-[#deb975] px-6 text-sm font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
           >
             <Home className="size-4" />
             Về trang chủ
