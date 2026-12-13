@@ -13,6 +13,7 @@ import ManagedFields from "@/features/ManagedFields/ManagedFields";
 import UserManagement from "@/features/UserManagement/UserManagement";
 import NotFound from "@/components/Layout/NotFound";
 import DetailTask from "@/features/Task/detailTask";
+import TasksListPage from "@/features/Task/TasksListPage";
 import LanguageSettingsPage from "@/features/Language/LanguageSettingsPage";
 
 const RoutesApp = () => {
@@ -43,7 +44,7 @@ const RoutesMainApp = () => {
         <Route path="/materials" element={<MaterialsPage />} />
         <Route path="/projects" element={<Projects />}></Route>
         <Route path="/projects/:projectId" element={<ProjectDetail />}></Route>
-        <Route path="/tasks" element={<DetailTask />}></Route>
+        <Route path="/tasks" element={<TasksListPage />}></Route>
         <Route path="/tasks/:taskId" element={<DetailTask />}></Route>
         <Route path="/personnel" element={<UserManagement />}></Route>
         <Route path="/users" element={<UserManagement />}></Route>

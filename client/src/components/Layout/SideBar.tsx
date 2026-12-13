@@ -49,7 +49,7 @@ const AppSideBar = ({
       style={{ backgroundColor: "#ffffff", color: "#202124" }}
     >
       <NavLink
-        to="/"
+        to="/dashboard"
         aria-label={`${brandName} - ${t("Tổng quan")}`}
         onClick={onNavigate}
         className="mb-8 flex shrink-0 items-center gap-3 rounded-xl px-2 pr-8 text-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
@@ -92,7 +92,7 @@ const AppSideBar = ({
                       })}
                       className={({ isActive }) =>
                         cn(
-                          "group flex h-11 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-[#4f4b43] outline-none transition-all hover:bg-[#fcf9f2] hover:text-[#855f1b] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35",
+                          "group flex h-11 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-[#4f4b43] outline-none transition-colors hover:bg-[#fcf9f2] hover:text-[#855f1b] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35",
                           isActive &&
                             "bg-[#deb975] text-[#1a1409] shadow-[0_7px_16px_rgba(184,141,62,0.24)] hover:bg-[#cfa65a] hover:text-[#1a1409]",
                         )

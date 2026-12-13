@@ -14,7 +14,7 @@ export const defaultSections: MenuSection[] = [
   {
     title: "CHÍNH",
     items: [
-      { title: "Tổng quan", url: "/", icon: Home },
+      { title: "Tổng quan", url: "/dashboard", icon: Home },
       { title: "Dự án", url: "/projects", icon: Building },
       { title: "Hồ sơ & bản vẽ", url: "/files", icon: Files },
       { title: "Công việc", url: "/tasks", icon: ListTodo },
