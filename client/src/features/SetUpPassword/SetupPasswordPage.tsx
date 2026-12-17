@@ -1,5 +1,5 @@
-﻿import { type FormEvent, useState } from "react";
-import { ArrowLeft, ArrowRight, Building2, Check, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
@@ -48,9 +48,14 @@ export default function SetupPasswordPage() {
     <main className="login-page setup-password-page" lang="vi">
       <div className="login-page__shade" />
       <header className="login-header">
-        <Link className="brand" to="/login" aria-label="ConstructFriendly — Đăng nhập">
-          <span className="brand__mark"><Building2 size={27} strokeWidth={2.2} /></span>
-          <span><strong>ConstructFriendly</strong><small>Enterprise Construction Cloud</small></span>
+        <Link className="brand" to="/login" aria-label="LDN Design & Construction — Đăng nhập">
+          <span className="brand__mark">
+            <img
+              src="/images/ldn-logo.png"
+              alt="LDN Design & Construction"
+              className="brand__logo"
+            />
+          </span>
         </Link>
         <div className="security-pill"><ShieldCheck size={17} /> Bảo vệ tài khoản của bạn</div>
       </header>

@@ -47,33 +47,26 @@
 }
 
 .brand__mark {
-  display: grid;
-  width: 51px;
-  height: 51px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 15px;
-  color: #1a1409;
-  background: var(--teal);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  transition: opacity 0.2s ease;
 }
 
-.brand strong,
-.brand small {
+.brand:hover .brand__mark {
+  opacity: 0.9;
+}
+
+.brand__logo {
   display: block;
-}
-
-.brand strong {
-  font-size: 24px;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-}
-
-.brand small {
-  margin-top: 4px;
-  color: var(--teal-bright);
-  font-size: 14px;
-  font-weight: 600;
+  height: 56px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 
 .login-header__actions,
@@ -516,9 +509,8 @@
 
 @media (max-width: 560px) {
   .login-page { padding: 18px 14px; background-position: 64% center; }
-  .brand__mark { width: 44px; height: 44px; border-radius: 12px; }
-  .brand strong { font-size: 19px; }
-  .brand small { font-size: 11px; }
+  .brand__mark { padding: 0; }
+  .brand__logo { height: 42px; }
   .language-switch { display: none; }
   .login-content { min-height: auto; padding-top: 35px; }
   .auth-card { padding: 31px 22px 24px; border-radius: 16px; }

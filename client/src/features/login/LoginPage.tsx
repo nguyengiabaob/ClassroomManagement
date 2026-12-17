@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
-  Building2,
   ClipboardCheck,
   FolderOpen,
   Headphones,
@@ -331,13 +330,13 @@ const LoginPage = () => {
     <main className="login-page">
       <div className="login-page__shade" />
       <header className="login-header">
-        <a className="brand" href="/login" aria-label="ConstructFriendly login">
+        <a className="brand" href="/login" aria-label="LDN Design & Construction login">
           <span className="brand__mark">
-            <Building2 size={27} strokeWidth={2.2} />
-          </span>
-          <span>
-            <strong>ConstructFriendly</strong>
-            <small>Enterprise Construction Cloud</small>
+            <img
+              src="/images/ldn-logo.png"
+              alt="LDN Design & Construction"
+              className="brand__logo"
+            />
           </span>
         </a>
         <div className="login-header__actions">

@@ -37,7 +37,7 @@ export interface SideBarProps {
 
 const AppSideBar = ({
   sections = defaultSections,
-  brandName = "ConstructFriendly",
+  brandName = "LDN Design & Construction",
   user,
   onLogout,
   onNavigate,
@@ -52,18 +52,13 @@ const AppSideBar = ({
         to="/dashboard"
         aria-label={`${brandName} - ${t("Tổng quan")}`}
         onClick={onNavigate}
-        className="mb-8 flex shrink-0 items-center gap-3 rounded-xl px-2 pr-8 text-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
+        className="mb-7 mr-7 inline-flex shrink-0 items-center self-start rounded-lg bg-transparent px-1 py-1 outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-[#b88d3e]/50"
       >
-        <span
-          className="size-10 shrink-0 rounded-xl border border-[#cfa65a]"
-          style={{
-            backgroundColor: "#deb975",
-            boxShadow: "0 8px 18px rgba(184, 141, 62, 0.28)",
-          }}
+        <img
+          src="/images/ldn-logo.png"
+          alt={brandName}
+          className="h-11 w-auto max-w-full object-contain"
         />
-        <span className="truncate text-xl font-bold tracking-tight">
-          {brandName}
-        </span>
       </NavLink>
 
       <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
