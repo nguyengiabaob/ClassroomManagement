@@ -4,6 +4,7 @@ import type {
   TaskPriority,
   TaskStatus,
 } from "@/features/Project/Detail/ProjectTasksTab";
+import { loadAppSettings } from "@/features/Settings/settingsService";
 
 export interface ChecklistStep {
   id: number;
@@ -611,6 +612,29 @@ export function deriveStatusFromProgress(nextProgress: number): TaskStatus {
   if (nextProgress === 0) return "Cần làm";
   if (nextProgress >= 75) return "Chờ nghiệm thu";
   return "Đang thực hiện";
+}
+
+export function deriveProgressForStatus(
+  nextStatus: TaskStatus,
+  currentProgress: number,
+): number {
+  if (!loadAppSettings().tasks.autoSyncProgressWithStatus) {
+    return currentProgress;
+  }
+  switch (nextStatus) {
+    case "Hoàn thành":
+      return 100;
+    case "Cần làm":
+      return 0;
+    case "Chờ nghiệm thu":
+      return currentProgress >= 75 && currentProgress < 100
+        ? currentProgress
+        : 85;
+    case "Đang thực hiện":
+      return currentProgress === 0 || currentProgress === 100
+        ? 45
+        : currentProgress;
+  }
 }
 
 export function getStatusDotColor(status: TaskStatus): string {

@@ -1,3 +1,5 @@
+import { loadAppSettings } from "@/features/Settings/settingsService";
+
 export type MaterialCategory =
   | "Bê tông & Vữa"
   | "Cốt thép & Kết cấu"
@@ -239,8 +241,9 @@ const SEED_MOVEMENTS: StockMovement[] = [
 
 export function computeMaterialStatus(item: Pick<MaterialItem, "stockQty" | "plannedQty">): MaterialStatus {
   if (item.stockQty <= 0) return "Chờ giao";
+  const thresholdRatio = loadAppSettings().materials.lowStockThresholdPct / 100;
   const ratio = item.plannedQty > 0 ? item.stockQty / item.plannedQty : 1;
-  if (ratio < 0.5) return "Sắp hết";
+  if (ratio < thresholdRatio) return "Sắp hết";
   return "Đủ định mức";
 }
 

@@ -4,20 +4,16 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
   Building2,
-  ClipboardCheck,
-  FolderOpen,
+  Eye,
+  EyeOff,
   Headphones,
   LockKeyhole,
   LogIn,
   Mail,
-  Network,
   Phone,
   ShieldCheck,
   User,
-  WalletCards,
-  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -56,43 +52,13 @@ declare global {
   }
 }
 
-const features = [
-  {
-    icon: ClipboardCheck,
-    title: "Quản lý hiện trường Real-time",
-    titleEn: "Real-time site management",
-    description: "Nhật ký thi công điện tử, điểm danh GPS, QA/QC & HSE.",
-    descriptionEn: "Digital site logs, GPS attendance, QA/QC and HSE.",
-    link: "Cập nhật trực tiếp",
-    linkEn: "Live updates",
-  },
-  {
-    icon: WalletCards,
-    title: "Quản trị Tài chính & Dòng tiền",
-    titleEn: "Finance & cash-flow control",
-    description: "BOQ, ngân sách, thanh toán nhà thầu phụ & phát sinh VO.",
-    descriptionEn: "BOQ, budgets, subcontractor payments and variations.",
-    link: "Chính xác ngân sách",
-    linkEn: "Budget accuracy",
-  },
-  {
-    icon: FolderOpen,
-    title: "Hồ sơ số & Bản vẽ",
-    titleEn: "Digital records & drawings",
-    description:
-      "Bản vẽ thiết kế, hồ sơ nghiệm thu, tra cứu nhanh tại công trường.",
-    descriptionEn: "Drawings and handover records, ready on every job site.",
-    link: "Đồng bộ BIM/CAD",
-    linkEn: "BIM/CAD sync",
-  },
-];
-
 const LoginPage = () => {
   const navigation = useNavigate();
   const dispatch = useDispatch();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [authMode, setAuthMode] = useState("login");
+  const [showPassword, setShowPassword] = useState(false);
   const [language, setLanguage] = useState<"vi" | "en">("vi");
   const isVi = language === "vi";
 
@@ -305,35 +271,31 @@ const LoginPage = () => {
   const modeCopy =
     authMode === "register"
       ? {
-          eyebrow: isVi ? "KHỞI TẠO TÀI KHOẢN" : "CREATE AN ACCOUNT",
           title: isVi ? "Đăng ký doanh nghiệp" : "Create your account",
           subtitle: isVi
-            ? "Bắt đầu quản lý dự án trên một nền tảng."
-            : "Start managing projects in one place.",
+            ? "Bắt đầu quản lý dự án và nhân sự trên một nền tảng."
+            : "Start managing projects and field crews in one workspace.",
         }
       : authMode === "forgotpassword"
         ? {
-            eyebrow: isVi ? "KHÔI PHỤC TRUY CẬP" : "RESTORE ACCESS",
             title: isVi ? "Quên mật khẩu?" : "Forgot your password?",
             subtitle: isVi
-              ? "Nhập email để nhận liên kết đặt lại mật khẩu."
-              : "Enter your email to receive a reset link.",
+              ? "Nhập email công vụ để nhận liên kết đặt lại mật khẩu."
+              : "Enter your work email to receive a reset link.",
           }
         : {
-            eyebrow: isVi ? "CỔNG XÁC THỰC AN TOÀN" : "SECURE AUTHENTICATION",
             title: isVi ? "Đăng nhập hệ thống" : "Sign in to your workspace",
             subtitle: isVi
-              ? "Cổng thông tin quản trị & điều hành thi công trực tuyến"
-              : "Your online construction operations portal",
+              ? "Cổng điều hành công trường, công việc & hồ sơ kỹ thuật."
+              : "Your construction operations and field control portal.",
           };
 
   return (
     <main className="login-page">
-      <div className="login-page__shade" />
       <header className="login-header">
         <a className="brand" href="/login" aria-label="ConstructFriendly login">
           <span className="brand__mark">
-            <Building2 size={27} strokeWidth={2.2} />
+            <Building2 size={19} strokeWidth={2.1} />
           </span>
           <span>
             <strong>ConstructFriendly</strong>
@@ -342,10 +304,8 @@ const LoginPage = () => {
         </a>
         <div className="login-header__actions">
           <div className="security-pill">
-            <ShieldCheck size={17} />{" "}
-            {isVi
-              ? "Hệ thống bảo mật TLS 1.3 Enterprise"
-              : "TLS 1.3 Enterprise security"}
+            <ShieldCheck size={14} />{" "}
+            {isVi ? "Kết nối bảo mật TLS 1.3" : "TLS 1.3 secured"}
           </div>
           <div className="language-switch" aria-label="Language">
             <button
@@ -370,284 +330,257 @@ const LoginPage = () => {
 
       <section className="login-content">
         <section className="auth-card" aria-labelledby="auth-title">
-          <div className="auth-card__accent" />
-          <div className="auth-card__heading">
-            <p className="auth-eyebrow">
-              <span />
-              {modeCopy.eyebrow}
-            </p>
-            <h1 id="auth-title">{modeCopy.title}</h1>
-            <p>{modeCopy.subtitle}</p>
+          <div className="auth-card__brand-band">
+            <span className="brand__mark" aria-hidden="true">
+              <Building2 size={20} strokeWidth={2.15} />
+            </span>
+            <div>
+              <strong className="auth-card__brand-name">ConstructFriendly</strong>
+              <span className="auth-card__brand-tag">
+                {isVi ? "Cổng xác thực tài khoản" : "Workspace Sign-In"}
+              </span>
+            </div>
           </div>
 
-          {authMode === "login" && (
-            <form className="auth-form" onSubmit={handleSendCode}>
-              <div className="auth-field">
-                <Label htmlFor="userName">
-                  {isVi ? "Email công vụ" : "Work email"}
-                </Label>
-                <div className="auth-input">
-                  <Mail size={18} />
-                  <Input
-                    id="userName"
-                    name="userName"
-                    type="email"
-                    placeholder="ten.nhanvien@congty.com"
-                    autoComplete="username"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="auth-field">
-                <Label htmlFor="password">
-                  {isVi ? "Mật khẩu" : "Password"}
-                </Label>
-                <div className="auth-input">
-                  <LockKeyhole size={18} />
-                  <Input
-                    id="password"
-                    name="password"
-                    type="password"
-                    placeholder="••••••••"
-                    autoComplete="current-password"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="form-options">
-                <label className="remember">
-                  <Checkbox name="remember" />{" "}
-                  {isVi ? "Ghi nhớ phiên đăng nhập" : "Remember this session"}
-                </label>
+          <div className="auth-card__inner">
+            {authMode !== "forgotpassword" && (
+              <div className="auth-mode-tabs" role="tablist">
                 <button
                   type="button"
-                  className="text-button"
-                  onClick={() => setAuthMode("forgotpassword")}
+                  role="tab"
+                  aria-selected={authMode === "login"}
+                  className={`auth-mode-tab ${authMode === "login" ? "is-active" : ""}`}
+                  onClick={() => setAuthMode("login")}
                 >
-                  {isVi ? "Quên mật khẩu?" : "Forgot password?"}
+                  {isVi ? "Đăng nhập" : "Sign in"}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === "register"}
+                  className={`auth-mode-tab ${authMode === "register" ? "is-active" : ""}`}
+                  onClick={() => setAuthMode("register")}
+                >
+                  {isVi ? "Đăng ký" : "Create account"}
                 </button>
               </div>
-              <Button className="login-submit" type="submit" disabled={loading}>
-                {loading ? (
-                  <Spinner />
-                ) : (
-                  <>
-                    {isVi ? "Đăng nhập hệ thống" : "Sign in to system"}
-                    <LogIn size={19} />
-                  </>
-                )}
-              </Button>
-              <div className="auth-divider">
-                <Separator />
-                <span>
-                  {isVi
-                    ? "Hoặc đăng nhập doanh nghiệp bằng"
-                    : "Or continue with"}
-                </span>
-              </div>
-              {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-                <div
-                  id="google-login-button"
-                  className={`w-full google-login${googleLoading ? " is-loading" : ""}`}
-                  aria-busy={googleLoading}
-                />
-              ) : (
-                <div className="google-placeholder">
-                  Google Workspace{" "}
-                  <span>
-                    {isVi ? "chưa được cấu hình" : "is not configured"}
-                  </span>
-                </div>
-              )}
-              <p className="create-account">
-                {isVi
-                  ? "Chưa có tài khoản doanh nghiệp?"
-                  : "Need an enterprise account?"}{" "}
-                <button type="button" onClick={() => setAuthMode("register")}>
-                  {isVi ? "Đăng ký ngay" : "Create one"}
-                </button>
-              </p>
-            </form>
-          )}
+            )}
 
-          {authMode === "register" && (
-            <form className="auth-form" onSubmit={handleRegisterSubmit}>
-              <div className="auth-field">
-                <Label htmlFor="register-name">
-                  {isVi ? "Họ và tên" : "Full name"}
-                </Label>
-                <div className="auth-input">
-                  <User size={18} />
-                  <Input
-                    id="register-name"
-                    name="name"
-                    placeholder="Nguyen Gia Bao"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="auth-field">
-                <Label htmlFor="register-email">Email</Label>
-                <div className="auth-input">
-                  <Mail size={18} />
-                  <Input
-                    id="register-email"
-                    name="email"
-                    type="email"
-                    placeholder="email@example.com"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="auth-field">
-                <Label htmlFor="register-phone">
-                  {isVi ? "Số điện thoại" : "Phone number"}
-                </Label>
-                <div className="auth-input">
-                  <Phone size={18} />
-                  <Input
-                    id="register-phone"
-                    name="phone"
-                    type="tel"
-                    placeholder="+84 123 456 789"
-                    required
-                  />
-                </div>
-              </div>
-              <Button className="login-submit" type="submit" disabled={loading}>
-                {loading ? (
-                  <Spinner />
-                ) : (
-                  <>
-                    {isVi ? "Tạo tài khoản" : "Create account"}
-                    <ArrowRight size={19} />
-                  </>
-                )}
-              </Button>
-              <button
-                type="button"
-                className="back-button"
-                onClick={() => setAuthMode("login")}
-              >
-                <ArrowLeft size={17} />
-                {isVi ? "Quay lại đăng nhập" : "Back to login"}
-              </button>
-            </form>
-          )}
-
-          {authMode === "forgotpassword" && (
-            <form className="auth-form" onSubmit={resetPassword}>
-              <div className="auth-field">
-                <Label htmlFor="reset-email">Email</Label>
-                <div className="auth-input">
-                  <Mail size={18} />
-                  <Input
-                    id="reset-email"
-                    name="email"
-                    type="email"
-                    placeholder="email@example.com"
-                    required
-                  />
-                </div>
-              </div>
-              <Button className="login-submit" type="submit" disabled={loading}>
-                {loading ? (
-                  <Spinner />
-                ) : (
-                  <>
-                    {isVi ? "Gửi liên kết đặt lại" : "Send reset link"}
-                    <ArrowRight size={19} />
-                  </>
-                )}
-              </Button>
-              <button
-                type="button"
-                className="back-button"
-                onClick={() => setAuthMode("login")}
-              >
-                <ArrowLeft size={17} />
-                {isVi ? "Quay lại đăng nhập" : "Back to login"}
-              </button>
-            </form>
-          )}
-
-          <div className="support-box">
-            <Headphones size={21} />
-            <p>
-              <strong>
-                {isVi ? "Hỗ trợ kỹ sư công trường:" : "Site engineer support:"}
-              </strong>{" "}
-              {isVi ? "Hotline kỹ thuật" : "Technical hotline"}{" "}
-              <a href="tel:19006868">1900 6868</a>{" "}
-              {isVi
-                ? "hoặc liên hệ quản trị hệ thống."
-                : "or contact your system administrator."}
-            </p>
-          </div>
-        </section>
-
-        <section className="hero-panel">
-          <p className="hero-kicker">
-            <Wrench size={16} />
-            {isVi
-              ? "Nền tảng số hóa ngành xây dựng"
-              : "Construction digitalization platform"}
-          </p>
-          <h2>
-            {isVi
-              ? "ConstructFriendly Suite - Quản trị công trường & doanh nghiệp toàn diện"
-              : "ConstructFriendly Suite - Complete site and enterprise control"}
-          </h2>
-          <p className="hero-description">
-            {isVi
-              ? "Giải pháp số hóa toàn diện từ văn phòng đến hiện trường thi công. Kết nối dữ liệu đa dự án, chuẩn hóa quy trình nghiệm thu và kiểm soát chi phí thời gian thực."
-              : "A complete digital solution from head office to the job site. Connect every project, standardize quality control and track costs in real time."}
-          </p>
-
-          <div className="feature-grid">
-            {features.map((feature) => {
-              const Icon = feature.icon;
-              return (
-                <article className="feature-card" key={feature.title}>
-                  <span className="feature-card__icon">
-                    <Icon size={23} />
-                  </span>
-                  <h3>{isVi ? feature.title : feature.titleEn}</h3>
-                  <p>{isVi ? feature.description : feature.descriptionEn}</p>
-                  <span className="feature-card__link">
-                    {isVi ? feature.link : feature.linkEn}
-                    <ArrowRight size={15} />
-                  </span>
-                </article>
-              );
-            })}
-          </div>
-
-          <div className="trust-strip">
-            <div>
-              <span>
-                <Network size={22} />
-              </span>
-              <p>
-                {isVi ? "Mạng lưới tin cậy" : "Trusted network"}
-                <strong>
-                  {isVi
-                    ? "120+ Dự án & Nhà thầu đang tin dùng"
-                    : "Trusted by 120+ projects & contractors"}
-                </strong>
-              </p>
+            <div className="auth-card__heading">
+              <h1 id="auth-title">{modeCopy.title}</h1>
+              <p>{modeCopy.subtitle}</p>
             </div>
-            <div>
-              <span>
-                <Award size={22} />
-              </span>
-              <p>
-                {isVi ? "An toàn dữ liệu" : "Data protection"}
-                <strong>
+
+            {authMode === "login" && (
+              <form className="auth-form" onSubmit={handleSendCode}>
+                <div className="auth-field">
+                  <Label htmlFor="userName">
+                    {isVi ? "Email công vụ" : "Work email"}
+                  </Label>
+                  <div className="auth-input">
+                    <Mail size={16} />
+                    <Input
+                      id="userName"
+                      name="userName"
+                      type="email"
+                      placeholder="ten.nhanvien@congty.com"
+                      autoComplete="username"
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="auth-field">
+                  <Label htmlFor="password">
+                    {isVi ? "Mật khẩu" : "Password"}
+                  </Label>
+                  <div className="auth-input">
+                    <LockKeyhole size={16} />
+                    <Input
+                      id="password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="••••••••"
+                      autoComplete="current-password"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="auth-eye-btn"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword
+                          ? isVi
+                            ? "Ẩn mật khẩu"
+                            : "Hide password"
+                          : isVi
+                            ? "Hiện mật khẩu"
+                            : "Show password"
+                      }
+                    >
+                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </div>
+                <div className="form-options">
+                  <label className="remember">
+                    <Checkbox name="remember" />{" "}
+                    {isVi ? "Ghi nhớ phiên đăng nhập" : "Remember this session"}
+                  </label>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setAuthMode("forgotpassword")}
+                  >
+                    {isVi ? "Quên mật khẩu?" : "Forgot password?"}
+                  </button>
+                </div>
+                <Button className="login-submit" type="submit" disabled={loading}>
+                  {loading ? (
+                    <Spinner />
+                  ) : (
+                    <>
+                      {isVi ? "Đăng nhập" : "Sign in"}
+                      <LogIn size={16} />
+                    </>
+                  )}
+                </Button>
+                <div className="auth-divider">
+                  <Separator />
+                  <span>{isVi ? "Hoặc tiếp tục với" : "Or continue with"}</span>
+                </div>
+                {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
+                  <div
+                    id="google-login-button"
+                    className={`w-full google-login${googleLoading ? " is-loading" : ""}`}
+                    aria-busy={googleLoading}
+                  />
+                ) : (
+                  <div className="google-placeholder">
+                    Google Workspace{" "}
+                    <span>
+                      {isVi ? "chưa được cấu hình" : "is not configured"}
+                    </span>
+                  </div>
+                )}
+                <p className="create-account">
                   {isVi
-                    ? "Tiêu chuẩn bảo mật ISO 27001"
-                    : "ISO 27001 security standard"}
-                </strong>
+                    ? "Chưa có tài khoản doanh nghiệp?"
+                    : "Need an enterprise account?"}{" "}
+                  <button type="button" onClick={() => setAuthMode("register")}>
+                    {isVi ? "Đăng ký ngay" : "Create one"}
+                  </button>
+                </p>
+              </form>
+            )}
+
+            {authMode === "register" && (
+              <form className="auth-form" onSubmit={handleRegisterSubmit}>
+                <div className="auth-field">
+                  <Label htmlFor="register-name">
+                    {isVi ? "Họ và tên" : "Full name"}
+                  </Label>
+                  <div className="auth-input">
+                    <User size={16} />
+                    <Input
+                      id="register-name"
+                      name="name"
+                      placeholder="Nguyen Gia Bao"
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="auth-field">
+                  <Label htmlFor="register-email">Email</Label>
+                  <div className="auth-input">
+                    <Mail size={16} />
+                    <Input
+                      id="register-email"
+                      name="email"
+                      type="email"
+                      placeholder="ky.su@constructfriendly.vn"
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="auth-field">
+                  <Label htmlFor="register-phone">
+                    {isVi ? "Số điện thoại" : "Phone number"}
+                  </Label>
+                  <div className="auth-input">
+                    <Phone size={16} />
+                    <Input
+                      id="register-phone"
+                      name="phone"
+                      type="tel"
+                      placeholder="+84 123 456 789"
+                      required
+                    />
+                  </div>
+                </div>
+                <Button className="login-submit" type="submit" disabled={loading}>
+                  {loading ? (
+                    <Spinner />
+                  ) : (
+                    <>
+                      {isVi ? "Tạo tài khoản" : "Create account"}
+                      <ArrowRight size={16} />
+                    </>
+                  )}
+                </Button>
+                <button
+                  type="button"
+                  className="back-button"
+                  onClick={() => setAuthMode("login")}
+                >
+                  <ArrowLeft size={15} />
+                  {isVi ? "Quay lại đăng nhập" : "Back to login"}
+                </button>
+              </form>
+            )}
+
+            {authMode === "forgotpassword" && (
+              <form className="auth-form" onSubmit={resetPassword}>
+                <div className="auth-field">
+                  <Label htmlFor="reset-email">Email</Label>
+                  <div className="auth-input">
+                    <Mail size={16} />
+                    <Input
+                      id="reset-email"
+                      name="email"
+                      type="email"
+                      placeholder="ky.su@constructfriendly.vn"
+                      required
+                    />
+                  </div>
+                </div>
+                <Button className="login-submit" type="submit" disabled={loading}>
+                  {loading ? (
+                    <Spinner />
+                  ) : (
+                    <>
+                      {isVi ? "Gửi liên kết đặt lại" : "Send reset link"}
+                      <ArrowRight size={16} />
+                    </>
+                  )}
+                </Button>
+                <button
+                  type="button"
+                  className="back-button"
+                  onClick={() => setAuthMode("login")}
+                >
+                  <ArrowLeft size={15} />
+                  {isVi ? "Quay lại đăng nhập" : "Back to login"}
+                </button>
+              </form>
+            )}
+
+            <div className="support-box">
+              <Headphones size={16} />
+              <p>
+                <strong>
+                  {isVi ? "Hỗ trợ kỹ thuật:" : "Technical support:"}
+                </strong>{" "}
+                <a href="tel:19006868">1900 6868</a>
               </p>
             </div>
           </div>
@@ -655,16 +588,11 @@ const LoginPage = () => {
       </section>
 
       <footer className="login-footer">
-        <p>
-          © 2026 ConstructFriendly Corp.{" "}
-          {isVi
-            ? "Nền tảng quản lý dự án & công trường số 1 Việt Nam."
-            : "Enterprise construction management platform."}
-        </p>
+        <p>© 2026 ConstructFriendly</p>
         <nav aria-label="Footer">
-          <a href="#terms">{isVi ? "Điều khoản dịch vụ" : "Terms"}</a>
-          <a href="#privacy">{isVi ? "Bảo mật thông tin" : "Privacy"}</a>
-          <a href="#support">{isVi ? "Trung tâm hỗ trợ" : "Support"}</a>
+          <a href="#terms">{isVi ? "Điều khoản" : "Terms"}</a>
+          <a href="#privacy">{isVi ? "Bảo mật" : "Privacy"}</a>
+          <a href="#support">{isVi ? "Hỗ trợ" : "Support"}</a>
         </nav>
       </footer>
     </main>

@@ -21,7 +21,7 @@ export default function ChatPage() {
   const selectedChat = chats.find((chat) => chat.id === selectedUser) ?? chats[0]
 
   return (
-    <div className="flex h-full overflow-hidden rounded-none border border-slate-200 bg-white shadow-sm md:rounded-3xl">
+    <div className="flex h-[calc(100dvh-5.5rem)] overflow-hidden rounded-none border border-slate-200 bg-white shadow-sm md:h-[calc(100dvh-7rem)] md:rounded-3xl">
       <aside className="flex h-full w-full flex-col border-r border-slate-100 bg-white md:w-80">
         <div className="border-b border-slate-100 p-4">
           <h1 className="mb-4 text-xl font-semibold">Messages</h1>

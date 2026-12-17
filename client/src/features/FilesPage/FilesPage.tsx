@@ -1,33 +1,35 @@
 import {
   ArrowLeft,
-  Bell,
   ChevronRight,
-  Database,
   Download,
+  DraftingCompass,
   ExternalLink,
+  File,
+  FileArchive,
+  FileCode2,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
   Folder,
   FolderOpen,
   FolderPlus,
   Grid2X2,
+  HardDrive,
+  Image as ImageIcon,
   List,
   Loader2,
   Pencil,
+  Presentation,
   RefreshCw,
   Search,
   Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSelector } from "react-redux";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -38,12 +40,33 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { getProjects, type ProjectItem } from "@/features/Project/projectService";
+import {
+  loadAppSettings,
+  parseAllowedExtensions,
+} from "@/features/Settings/settingsService";
+import type { RootState } from "@/redux/store";
+import { AxiosClient } from "@/shared/axios.client";
 import {
   createFolder,
   deleteFile,
   deleteFolder,
   extractFileList,
+  formatFileSize,
   getFile,
   getFileDownloadUrl,
   getFiles,
@@ -53,8 +76,11 @@ import {
   updateFile,
   updateFolder,
   uploadFiles,
+  type FileData,
+  type fileItem,
+  type fileKind,
 } from "./fileService";
-import type { FileData, fileItem, fileKind } from "./fileService";
+import "./FilesPage.css";
 
 interface ApiError {
   response?: {
@@ -66,19 +92,8 @@ interface ApiError {
 
 type ViewMode = "list" | "grid";
 
-const FOLDERS_STORAGE_KEY = "cm_custom_folders_v2";
+const USER_FOLDERS_KEY = "cm_files_user_folders_v1";
 
-const DEFAULT_FOLDERS = [
-  "CAD Drawings",
-  "CAD Drawings/Kiến trúc",
-  "CAD Drawings/Kết cấu",
-  "CAD Drawings/Điện nước M&E",
-  "Hồ sơ pháp lý",
-  "Hồ sơ pháp lý/Giấy phép xây dựng",
-  "Báo cáo PCCC",
-];
-
-// Helper: lấy đường dẫn cha (e.g. "A/B/C" -> "A/B", "A" -> "")
 const getParentPath = (path?: string | null): string => {
   if (!path) return "";
   const parts = path.replace(/\\/g, "/").split("/").filter(Boolean);
@@ -86,253 +101,246 @@ const getParentPath = (path?: string | null): string => {
   return parts.slice(0, -1).join("/");
 };
 
-// Helper: lấy tên hiển thị của folder (phần tử cuối cùng)
 const getFolderName = (path?: string | null): string => {
   if (!path) return "";
   const parts = path.replace(/\\/g, "/").split("/").filter(Boolean);
   return parts[parts.length - 1] || path;
 };
 
-const getStoredFolders = (): string[] => {
+const getStoredUserFolders = (): string[] => {
   try {
-    const raw = localStorage.getItem(FOLDERS_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    const raw = localStorage.getItem(USER_FOLDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string" && x.trim() !== "")
+      : [];
   } catch {
-    //
+    return [];
   }
-  return DEFAULT_FOLDERS;
 };
 
-const saveStoredFolders = (folders: string[]) => {
+const saveStoredUserFolders = (folders: string[]) => {
   try {
-    localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(folders));
+    localStorage.setItem(USER_FOLDERS_KEY, JSON.stringify(folders));
   } catch {
-    //
+    // Ignore storage quota errors
   }
 };
+
+function expandAncestorPaths(paths: Iterable<string>): string[] {
+  const seen = new Set<string>();
+  for (const rawPath of paths) {
+    const clean = normalizeFolderPath(rawPath);
+    if (!clean) continue;
+    const parts = clean.split("/").filter(Boolean);
+    for (let i = 1; i <= parts.length; i += 1) {
+      seen.add(parts.slice(0, i).join("/"));
+    }
+  }
+  return Array.from(seen).sort((a, b) => a.localeCompare(b, "vi"));
+}
 
 interface FileVisualStyle {
   label: string;
   accent: string;
-  foldBg: string;
-  stroke: string;
   tileBg: string;
   tileBorder: string;
+  renderGlyph: (size: number) => React.ReactNode;
 }
 
-const FILE_VISUALS: Record<Exclude<fileKind, "folder">, FileVisualStyle> = {
+const FILE_VISUALS: Record<fileKind, FileVisualStyle> = {
+  folder: {
+    label: "Thư mục",
+    accent: "#b45309",
+    tileBg: "#fef6e4",
+    tileBorder: "#fbd99c",
+    renderGlyph: (size) => (
+      <Folder size={size} strokeWidth={1.85} fill="#fde68a" aria-hidden="true" />
+    ),
+  },
   pdf: {
     label: "PDF",
-    accent: "#dc2626",
-    foldBg: "#fee2e2",
-    stroke: "#fecaca",
-    tileBg: "#fff5f5",
-    tileBorder: "#fed7d7",
+    accent: "#c4242a",
+    tileBg: "#ffedea",
+    tileBorder: "#f5c2be",
+    renderGlyph: (size) => (
+      <FileText size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   drawing: {
     label: "CAD",
-    accent: "#855f1b",
-    foldBg: "#efe0be",
-    stroke: "#e6ce9e",
-    tileBg: "#fcf9f2",
-    tileBorder: "#e6ce9e",
+    accent: "#00766b",
+    tileBg: "#e6f4f2",
+    tileBorder: "#b5ded8",
+    renderGlyph: (size) => (
+      <DraftingCompass size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   image: {
     label: "IMG",
     accent: "#0284c7",
-    foldBg: "#e0f2fe",
-    stroke: "#bae6fd",
     tileBg: "#f0f9ff",
-    tileBorder: "#cce8fa",
+    tileBorder: "#bae6fd",
+    renderGlyph: (size) => (
+      <ImageIcon size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   doc: {
     label: "DOC",
-    accent: "#1d4ed8",
-    foldBg: "#dbeafe",
-    stroke: "#bfdbfe",
-    tileBg: "#eff6ff",
-    tileBorder: "#d2e3fc",
+    accent: "#1b5e7a",
+    tileBg: "#e9f1f5",
+    tileBorder: "#bdd7e3",
+    renderGlyph: (size) => (
+      <FileText size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   sheet: {
     label: "XLS",
-    accent: "#15803d",
-    foldBg: "#dcfce7",
-    stroke: "#bbf7d0",
-    tileBg: "#f0fdf4",
-    tileBorder: "#c8f1d7",
+    accent: "#0d683d",
+    tileBg: "#e6f7ef",
+    tileBorder: "#b7ebd1",
+    renderGlyph: (size) => (
+      <FileSpreadsheet size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   slide: {
     label: "PPT",
-    accent: "#c2410c",
-    foldBg: "#ffedd5",
-    stroke: "#fed7aa",
-    tileBg: "#fff7ed",
-    tileBorder: "#fde0c2",
+    accent: "#b95f3d",
+    tileBg: "#fbeae3",
+    tileBorder: "#f0c2b0",
+    renderGlyph: (size) => (
+      <Presentation size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   archive: {
     label: "ZIP",
     accent: "#925206",
-    foldBg: "#fef3c7",
-    stroke: "#fde68a",
-    tileBg: "#fffbeb",
-    tileBorder: "#fae39c",
+    tileBg: "#fef6e4",
+    tileBorder: "#fde68a",
+    renderGlyph: (size) => (
+      <FileArchive size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   video: {
     label: "VID",
-    accent: "#0f766e",
-    foldBg: "#ccfbf1",
-    stroke: "#99f6e4",
-    tileBg: "#f0fdfa",
-    tileBorder: "#c4f1e9",
+    accent: "#00766b",
+    tileBg: "#e6f4f2",
+    tileBorder: "#b5ded8",
+    renderGlyph: (size) => (
+      <FileVideo size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   code: {
     label: "DATA",
     accent: "#475569",
-    foldBg: "#e2e8f0",
-    stroke: "#cbd5e1",
-    tileBg: "#f8fafc",
-    tileBorder: "#e2e8f0",
+    tileBg: "#f1f4f8",
+    tileBorder: "#d9e1ea",
+    renderGlyph: (size) => (
+      <FileCode2 size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
   other: {
     label: "FILE",
     accent: "#54606b",
-    foldBg: "#e5eaee",
-    stroke: "#d5dce2",
     tileBg: "#f4f6f8",
     tileBorder: "#e3e8ec",
+    renderGlyph: (size) => (
+      <File size={size} strokeWidth={1.85} aria-hidden="true" />
+    ),
   },
 };
 
-const getShortExtLabel = (name?: string | null, fallback?: string): string => {
-  if (!name) return fallback || "FILE";
-  const idx = name.lastIndexOf(".");
-  if (idx === -1) return fallback || "FILE";
-  const ext = name.slice(idx + 1).toUpperCase().replace(/[^A-Z0-9]/g, "");
-  return ext && ext.length <= 4 ? ext : fallback || "FILE";
+const getExtBadgeLabel = (item: Pick<fileItem, "kind" | "name" | "originalName">): string => {
+  const fallback = FILE_VISUALS[item.kind]?.label ?? "FILE";
+  if (item.kind === "folder") return fallback;
+  const source = item.originalName || item.name;
+  const idx = source.lastIndexOf(".");
+  if (idx === -1) return fallback;
+  const ext = source
+    .slice(idx + 1)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  return ext && ext.length <= 4 ? ext : fallback;
 };
 
-const FileIcon = ({
-  kind,
-  fileName,
-  size = 34,
-}: {
-  kind: fileKind;
-  fileName?: string | null;
-  size?: number;
-}) => {
-  if (kind === "folder") {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 40 40"
-        fill="none"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <path
-          d="M5 10.5C5 8.843 6.343 7.5 8 7.5H15.2C16.05 7.5 16.86 7.86 17.43 8.49L19.2 10.5H32C33.657 10.5 35 11.843 35 13.5V29.5C35 31.157 33.657 32.5 32 32.5H8C6.343 32.5 5 31.157 5 29.5V10.5Z"
-          fill="#FDE68A"
-          stroke="#D97706"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M5 14.5C5 13.395 5.895 12.5 7 12.5H33C34.105 12.5 35 13.395 35 14.5V29.5C35 31.157 33.657 32.5 32 32.5H8C6.343 32.5 5 31.157 5 29.5V14.5Z"
-          fill="#FEF3C7"
-          stroke="#D97706"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M12 22.5H28"
-          stroke="#F59E0B"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeOpacity="0.65"
-        />
-      </svg>
-    );
+function useResolvedImageUrl(
+  item?: Pick<fileItem, "id" | "kind" | "name" | "originalName" | "mimeType" | "url"> | null,
+) {
+  const isImage = Boolean(item && isImageFile(item));
+  const itemId = item?.id ?? 0;
+  const directUrl = isImage && item?.url ? getFileDownloadUrl(item.url) : "";
+  const itemKey = `${itemId}:${directUrl}`;
+  const [blobState, setBlobState] = useState<{
+    key: string;
+    url: string;
+    failed: boolean;
+  } | null>(null);
+  const [retryKey, setRetryKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isImage) return;
+    const needsFallback = !directUrl || retryKey === itemKey;
+    if (!needsFallback) return;
+
+    let cancelled = false;
+    let createdUrl = "";
+
+    const resolveFallback = async () => {
+      try {
+        let targetUrl = directUrl;
+        if (!targetUrl && itemId > 0) {
+          const detail = await getFile(itemId);
+          if (detail.data?.url) {
+            targetUrl = getFileDownloadUrl(detail.data.url);
+          }
+        }
+        if (!targetUrl) {
+          if (!cancelled) setBlobState({ key: itemKey, url: "", failed: true });
+          return;
+        }
+        const blobRes = await AxiosClient.init().get<Blob>(targetUrl, {
+          responseType: "blob",
+        });
+        createdUrl = URL.createObjectURL(blobRes.data);
+        if (!cancelled) {
+          setBlobState({ key: itemKey, url: createdUrl, failed: false });
+        } else {
+          URL.revokeObjectURL(createdUrl);
+        }
+      } catch {
+        if (!cancelled) {
+          setBlobState({ key: itemKey, url: "", failed: true });
+        }
+      }
+    };
+
+    void resolveFallback();
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [isImage, itemId, itemKey, directUrl, retryKey]);
+
+  if (!isImage) {
+    return { src: "", failed: true, onError: () => undefined };
   }
 
-  const style = FILE_VISUALS[kind] ?? FILE_VISUALS.other;
-  const badgeText =
-    kind === "drawing" || kind === "doc" || kind === "sheet" || kind === "archive" || kind === "code" || kind === "other"
-      ? getShortExtLabel(fileName, style.label)
-      : style.label;
+  const activeFallback = blobState?.key === itemKey ? blobState : null;
+  if (activeFallback) {
+    return {
+      src: activeFallback.url,
+      failed: activeFallback.failed,
+      onError: () => setBlobState({ key: itemKey, url: "", failed: true }),
+    };
+  }
 
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 40 40"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      {/* Document Sheet Body */}
-      <path
-        d="M9 5.5C9 4.395 9.895 3.5 11 3.5H23.8L32 11.7V34.5C32 35.605 31.105 36.5 30 36.5H11C9.895 36.5 9 35.605 9 34.5V5.5Z"
-        fill="#FFFFFF"
-        stroke={style.stroke}
-        strokeWidth="1.5"
-      />
-      {/* Folded Top-Right Corner */}
-      <path
-        d="M23.5 3.5V10.5C23.5 11.328 24.172 12 25 12H32L23.5 3.5Z"
-        fill={style.foldBg}
-        stroke={style.stroke}
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      {/* Decorative Document Detail */}
-      {kind === "drawing" ? (
-        <path
-          d="M14 14.5H21M14 18.2H26.5M14 14.5V20"
-          stroke={style.accent}
-          strokeOpacity="0.4"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      ) : kind === "sheet" ? (
-        <path
-          d="M14 14H26.5M14 18H26.5M18.5 12V20.5"
-          stroke={style.accent}
-          strokeOpacity="0.4"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-      ) : (
-        <path
-          d="M14 13.5H20.5M14 17.5H26"
-          stroke="#94A3B8"
-          strokeOpacity="0.55"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-        />
-      )}
-      {/* Bottom File Extension Pill */}
-      <rect
-        x="6.5"
-        y="22.5"
-        width="27"
-        height="11.5"
-        rx="3.5"
-        fill={style.accent}
-      />
-      <text
-        x="20"
-        y="30.6"
-        textAnchor="middle"
-        fill="#FFFFFF"
-        fontSize="7.4"
-        fontWeight="700"
-        fontFamily="ui-sans-serif, system-ui, sans-serif"
-        letterSpacing="0.03em"
-      >
-        {badgeText}
-      </text>
-    </svg>
-  );
-};
+  return {
+    src: directUrl,
+    failed: false,
+    onError: () => setRetryKey(itemKey),
+  };
+}
 
 const FileMedia = ({
   item,
@@ -341,241 +349,341 @@ const FileMedia = ({
   item: fileItem;
   variant: "list" | "grid";
 }) => {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const imgUrl = isImageFile(item) ? getFileDownloadUrl(item.url) : "";
-  const showImage = Boolean(imgUrl && failedUrl !== imgUrl);
+  const { src: imgUrl, failed, onError } = useResolvedImageUrl(item);
+  const previewEnabled = loadAppSettings().files.imageThumbnailPreview;
+  const showImage = Boolean(
+    previewEnabled && isImageFile(item) && imgUrl && !failed,
+  );
+  const visual = FILE_VISUALS[item.kind] ?? FILE_VISUALS.other;
 
   if (variant === "list") {
     if (showImage) {
       return (
-        <span className="size-10 shrink-0 overflow-hidden rounded-lg border border-[#e6ce9e] bg-[#fcf9f2]">
+        <span className="fp-thumb-sm">
           <img
             src={imgUrl}
             alt={item.name}
             loading="lazy"
-            onError={() => setFailedUrl(imgUrl)}
-            className="h-full w-full object-cover"
+            onError={onError}
           />
         </span>
       );
     }
     return (
-      <span className="grid size-10 shrink-0 place-items-center">
-        <FileIcon kind={item.kind} fileName={item.originalName || item.name} size={36} />
+      <span
+        className="fp-item-icon"
+        style={{
+          backgroundColor: visual.tileBg,
+          borderColor: visual.tileBorder,
+          color: visual.accent,
+        }}
+      >
+        {visual.renderGlyph(15)}
       </span>
     );
   }
 
   if (showImage) {
     return (
-      <div className="mb-3 aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#e6ce9e] bg-[#fcf9f2]">
+      <div className="fp-card-preview">
         <img
           src={imgUrl}
           alt={item.name}
           loading="lazy"
-          onError={() => setFailedUrl(imgUrl)}
-          className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.02]"
+          onError={onError}
         />
       </div>
     );
   }
 
-  const gridStyle =
-    item.kind === "folder"
-      ? { backgroundColor: "#fffbeb", borderColor: "#fde68a" }
-      : {
-          backgroundColor: FILE_VISUALS[item.kind].tileBg,
-          borderColor: FILE_VISUALS[item.kind].tileBorder,
-        };
-
   return (
     <div
-      className="grid size-13 shrink-0 place-items-center rounded-xl border transition group-hover:brightness-[0.98]"
-      style={gridStyle}
+      className="fp-card-tile"
+      style={{
+        backgroundColor: visual.tileBg,
+        borderColor: visual.tileBorder,
+        color: visual.accent,
+      }}
     >
-      <FileIcon kind={item.kind} fileName={item.originalName || item.name} size={36} />
+      {visual.renderGlyph(18)}
     </div>
   );
 };
 
-const OwnerBadge = ({ item }: { item: fileItem }) => {
-  const badgeTone = {
-    teal: "bg-[#deb975] text-[#1a1409]",
-    amber: "bg-[#ffad20] text-[#704500]",
-    slate: "bg-slate-200 text-slate-600",
-  }[item.ownerTone];
+const FilePreviewStage = ({ item }: { item: fileItem }) => {
+  const { src: resolvedImgUrl, failed, onError } = useResolvedImageUrl(item);
+  const directUrl = getFileDownloadUrl(item.url);
 
+  if (isImageFile(item) && resolvedImgUrl && !failed) {
+    return (
+      <div className="fp-preview-stage is-media">
+        <img
+          src={resolvedImgUrl}
+          alt={item.name}
+          className="fp-preview-img"
+          onError={onError}
+        />
+      </div>
+    );
+  }
+
+  if (item.kind === "pdf" && directUrl) {
+    return (
+      <div className="fp-preview-stage is-media">
+        <iframe
+          src={directUrl}
+          title={item.name}
+          className="fp-preview-pdf"
+        />
+      </div>
+    );
+  }
+
+  const previewVisual = FILE_VISUALS[item.kind] ?? FILE_VISUALS.other;
   return (
-    <div className="flex items-center gap-2.5">
-      <span
-        className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${badgeTone}`}
+    <div className="fp-preview-stage">
+      <div
+        className="fp-preview-icon"
+        style={{
+          backgroundColor: previewVisual.tileBg,
+          borderColor: previewVisual.tileBorder,
+          color: previewVisual.accent,
+        }}
       >
-        {item.initials}
+        {previewVisual.renderGlyph(28)}
+      </div>
+      <span className="mt-3 text-xs opacity-65">
+        Bấm &ldquo;Mở / Tải xuống&rdquo; bên dưới để xem tệp đầy đủ
       </span>
-      <span className="truncate text-[15px] text-[#2c2a2f]">{item.owner}</span>
     </div>
   );
 };
 
 const FilesPage = () => {
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const currentUser = useSelector((state: RootState) => state.users);
+
+  const [viewMode, setViewMode] = useState<ViewMode>(
+    () => loadAppSettings().files.defaultView,
+  );
   const [files, setFiles] = useState<fileItem[]>([]);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
   const [loading, setLoading] = useState<boolean>(false);
   const [uploading, setUploading] = useState<boolean>(false);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [currentFolder, setCurrentFolder] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Modal: Create Folder (Hỗ trợ tạo folder con trong folder cha)
+  // Quick Preview Drawer
+  const [previewItem, setPreviewItem] = useState<fileItem | null>(null);
+
+  // Modal: Create Folder
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState<boolean>(false);
   const [newFolderName, setNewFolderName] = useState<string>("");
   const [creatingFolder, setCreatingFolder] = useState<boolean>(false);
 
-  // Modal: Rename (File or Folder)
+  // Modal: Rename
   const [renameItem, setRenameItem] = useState<fileItem | null>(null);
   const [renameValue, setRenameValue] = useState<string>("");
   const [renaming, setRenaming] = useState<boolean>(false);
 
-  // Modal: Delete confirmation
+  // Modal: Delete
   const [deleteItem, setDeleteItem] = useState<fileItem | null>(null);
   const [deleting, setDeleting] = useState<boolean>(false);
 
-  // Load files from backend API and combine with folders
-  const loadFiles = async (search?: string, ensureFiles: fileItem[] = []) => {
-    setLoading(true);
-    try {
-      const queryTerm = search !== undefined ? search : searchQuery;
-      const cleanQuery = queryTerm.trim() || undefined;
-      const res = await getFiles({
-        search: cleanQuery,
-        page: 1,
-        pageSize: 100,
+  useEffect(() => {
+    const controller = new AbortController();
+    getProjects(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted && Array.isArray(res.data)) {
+          setProjects(res.data);
+        }
+      })
+      .catch(() => {
+        // Ignore silently if project catalog unavailable; selector stays "Tất cả dự án"
       });
+    return () => controller.abort();
+  }, []);
 
-      let serverFiles = extractFileList(res.data);
+  const projectNameById = useMemo(() => {
+    const map = new Map<number, ProjectItem>();
+    for (const p of projects) map.set(p.id, p);
+    return map;
+  }, [projects]);
 
-      // Nếu máy chủ có nhiều hơn 100 tệp, tải thêm các trang còn lại để không sót tệp trong thư mục
-      const totalPages =
-        res.data && typeof res.data === "object" && "totalPages" in res.data
-          ? Number(res.data.totalPages || 1)
-          : 1;
-      if (totalPages > 1) {
-        const extraPages = await Promise.all(
-          Array.from({ length: Math.min(totalPages, 10) - 1 }, (_, i) =>
-            getFiles({
-              search: cleanQuery,
-              page: i + 2,
-              pageSize: 100,
-            }),
-          ),
-        );
-        for (const pageRes of extraPages) {
-          serverFiles = [...serverFiles, ...extractFileList(pageRes.data)];
-        }
-      }
+  const loadFiles = useCallback(
+    async (search?: string, ensureFiles: fileItem[] = []) => {
+      setLoading(true);
+      try {
+        const queryTerm = search !== undefined ? search : searchQuery;
+        const cleanQuery = queryTerm.trim() || undefined;
+        const projectFilterParam =
+          selectedProjectId !== "all" ? Number(selectedProjectId) : undefined;
 
-      // Hợp nhất các tệp vừa tải lên nếu chưa kịp có mặt trong kết quả getFiles
-      if (ensureFiles.length > 0) {
-        const existingIds = new Set(serverFiles.map((f) => f.id));
-        const missing = ensureFiles.filter((f) => !existingIds.has(f.id));
-        if (missing.length > 0) {
-          serverFiles = [...missing, ...serverFiles];
-        }
-      }
-
-      const storedFolderPaths = getStoredFolders();
-
-      // Convert all stored folder paths to fileItem objects
-      const folderItems: fileItem[] = storedFolderPaths
-        .filter((folderPath) => {
-          if (!queryTerm.trim()) return true;
-          return folderPath
-            .toLowerCase()
-            .includes(queryTerm.trim().toLowerCase());
-        })
-        .map((folderPath, idx) => {
-          const displayName = getFolderName(folderPath);
-          const parent = getParentPath(folderPath);
-
-          return {
-            id: -1 * (idx + 1),
-            name: displayName,
-            kind: "folder" as fileKind,
-            owner: "Ban Quản Lý",
-            initials: "BQL",
-            ownerTone: "amber",
-            modified: parent ? `Thư mục con (${parent})` : "Thư mục gốc",
-            size: "-",
-            folder: parent,
-            path: folderPath,
-          };
+        const res = await getFiles({
+          projectId: projectFilterParam,
+          search: cleanQuery,
+          page: 1,
+          pageSize: 100,
         });
 
-      // Combine folders first, then server files
-      setFiles([...folderItems, ...serverFiles]);
-    } catch (err: unknown) {
-      console.error("Error loading files:", err);
-      toast.error("Không thể tải danh sách tệp từ máy chủ");
+        let serverFiles = extractFileList(res.data);
 
-      // Fallback: render at least stored folders
-      const storedFolderPaths = getStoredFolders();
-      const folderItems: fileItem[] = storedFolderPaths.map(
-        (folderPath, idx) => ({
-          id: -1 * (idx + 1),
-          name: getFolderName(folderPath),
-          kind: "folder" as fileKind,
-          owner: "Ban Quản Lý",
-          initials: "BQL",
-          ownerTone: "amber",
-          modified: "Thư mục hệ thống",
-          size: "-",
-          folder: getParentPath(folderPath),
-          path: folderPath,
-        }),
-      );
-      setFiles([...folderItems, ...ensureFiles]);
-    } finally {
-      setLoading(false);
-    }
-  };
+        const totalPages =
+          res.data && typeof res.data === "object" && "totalPages" in res.data
+            ? Number(res.data.totalPages || 1)
+            : 1;
+        if (totalPages > 1) {
+          const extraPages = await Promise.all(
+            Array.from({ length: Math.min(totalPages, 10) - 1 }, (_, i) =>
+              getFiles({
+                projectId: projectFilterParam,
+                search: cleanQuery,
+                page: i + 2,
+                pageSize: 100,
+              }),
+            ),
+          );
+          for (const pageRes of extraPages) {
+            serverFiles = [...serverFiles, ...extractFileList(pageRes.data)];
+          }
+        }
+
+        if (ensureFiles.length > 0) {
+          const existingIds = new Set(serverFiles.map((f) => f.id));
+          const missing = ensureFiles.filter((f) => !existingIds.has(f.id));
+          if (missing.length > 0) {
+            serverFiles = [...missing, ...serverFiles];
+          }
+        }
+
+        // Only expand folders actually found in backend URLs/folders + user-created empty folders (no fake defaults)
+        const serverFolders = serverFiles
+          .map((f) => f.folder)
+          .filter((folder): folder is string => Boolean(folder));
+        const userFolders = getStoredUserFolders();
+        const combinedFolderPaths = expandAncestorPaths([
+          ...serverFolders,
+          ...userFolders,
+        ]);
+
+        const folderItems: fileItem[] = combinedFolderPaths
+          .filter((folderPath) => {
+            if (!queryTerm.trim()) return true;
+            return folderPath
+              .toLowerCase()
+              .includes(queryTerm.trim().toLowerCase());
+          })
+          .map((folderPath, idx) => {
+            const parent = getParentPath(folderPath);
+            return {
+              id: -1 * (idx + 1),
+              name: getFolderName(folderPath),
+              kind: "folder" as fileKind,
+              owner: currentUser?.name || "-",
+              initials: currentUser?.name
+                ? currentUser.name
+                    .split(" ")
+                    .filter(Boolean)
+                    .map((w) => w[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()
+                : "TM",
+              ownerTone: "amber",
+              modified: parent ? `Thư mục con (${parent})` : "Thư mục",
+              size: "-",
+              rawSize: 0,
+              folder: parent,
+              path: folderPath,
+            };
+          });
+
+        setFiles([...folderItems, ...serverFiles]);
+      } catch (err: unknown) {
+        console.error("Error loading files:", err);
+        toast.error("Không thể tải danh sách tệp từ máy chủ");
+        setFiles(ensureFiles);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [searchQuery, selectedProjectId, currentUser?.name],
+  );
 
   useEffect(() => {
-    const initialLoad = () => {
-      loadFiles();
-    };
-    initialLoad();
-  }, [searchQuery]);
+    void loadFiles();
+  }, [loadFiles]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    loadFiles(searchQuery);
-  };
-
-  const handleClearSearch = () => {
-    setSearchQuery("");
-    loadFiles("");
+  const resolveOwnerDisplay = (item: fileItem): { name: string; initials: string } => {
+    if (
+      item.uploadedBy &&
+      currentUser?.id &&
+      item.uploadedBy === currentUser.id &&
+      currentUser.name
+    ) {
+      const initials =
+        currentUser.name
+          .split(" ")
+          .filter(Boolean)
+          .map((w) => w[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase() || "TV";
+      return { name: currentUser.name, initials };
+    }
+    return { name: item.owner, initials: item.initials };
   };
 
   const openFilePicker = () => fileInputRef.current?.click();
 
-  // API: createFile / uploadFiles vào folder hiện tại
-  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(event.target.files ?? []);
-    event.target.value = "";
+  const processUpload = async (selectedFiles: File[]) => {
     if (!selectedFiles.length) return;
 
+    const filesSettings = loadAppSettings().files;
+    const maxBytes = filesSettings.maxUploadSizeMb * 1024 * 1024;
+    const allowedExts = parseAllowedExtensions(filesSettings.allowedExtensions);
+
+    for (const file of selectedFiles) {
+      if (file.size > maxBytes) {
+        toast.error(
+          `Tệp "${file.name}" vượt quá giới hạn ${filesSettings.maxUploadSizeMb} MB trong Cài đặt.`,
+        );
+        return;
+      }
+      if (allowedExts.length > 0) {
+        const lowerName = file.name.toLowerCase();
+        const dotIdx = lowerName.lastIndexOf(".");
+        const ext = dotIdx >= 0 ? lowerName.slice(dotIdx) : "";
+        if (!ext || !allowedExts.includes(ext)) {
+          toast.error(
+            `Định dạng "${ext || "không xác định"}" của tệp "${file.name}" không nằm trong danh sách cho phép.`,
+          );
+          return;
+        }
+      }
+    }
+
     const targetFolder = normalizeFolderPath(currentFolder);
+    const uploadProjectId =
+      selectedProjectId !== "all"
+        ? Number(selectedProjectId)
+        : (projects[0]?.id ?? 1);
+
     setUploading(true);
     const toastId = toast.loading(
-      `Đang tải lên ${selectedFiles.length} tệp vào ${targetFolder ? `"${getFolderName(targetFolder)}"` : "thư mục gốc"}...`,
+      `Đang tải lên ${selectedFiles.length} tệp vào ${
+        targetFolder ? `"${getFolderName(targetFolder)}"` : "Kho tài liệu"
+      }...`,
     );
+
     try {
       const responses = await uploadFiles(selectedFiles, {
-        projectId: 1,
+        projectId: uploadProjectId,
         folder: targetFolder || undefined,
       });
 
-      // Chuẩn hóa các bản ghi vừa tạo từ phản hồi của server, bảo đảm gán đúng targetFolder
       const createdItems: fileItem[] = responses
         .map((res): fileItem | null => {
           const payload = (
@@ -595,11 +703,10 @@ const FilesPage = () => {
         })
         .filter((x): x is fileItem => x !== null);
 
-      toast.success(`Đã tải lên ${selectedFiles.length} tệp thành công!`, {
+      toast.success(`Đã tải lên ${selectedFiles.length} tệp thành công`, {
         id: toastId,
       });
 
-      // Nếu đang có từ khóa tìm kiếm khác với tên file vừa tải, xóa lọc để thấy ngay file vừa tải lên
       if (searchQuery.trim()) {
         setSearchQuery("");
         await loadFiles("", createdItems);
@@ -608,9 +715,7 @@ const FilesPage = () => {
       }
     } catch (err: unknown) {
       console.error("Upload error:", err);
-      const errorMessage = (
-        err as { response?: { data?: { message?: string } } }
-      )?.response?.data?.message;
+      const errorMessage = (err as ApiError)?.response?.data?.message;
       toast.error(errorMessage || "Tải lên tệp thất bại. Vui lòng thử lại.", {
         id: toastId,
       });
@@ -619,13 +724,21 @@ const FilesPage = () => {
     }
   };
 
-  // Trigger Open Create Folder Dialog (cho cả folder cha hoặc con)
-  const handleOpenCreateFolder = () => {
-    setNewFolderName("");
-    setIsCreateFolderOpen(true);
+  const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    void processUpload(selectedFiles);
   };
 
-  // Submit Create Folder (Hỗ trợ tạo folder con lồng nhau)
+  const handleDropFiles = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const dropped = Array.from(event.dataTransfer.files ?? []);
+    if (dropped.length > 0) {
+      void processUpload(dropped);
+    }
+  };
+
   const submitCreateFolder = async (e: React.FormEvent) => {
     e.preventDefault();
     const subName = newFolderName.trim().replace(/[\\/:*?"<>|]/g, "_");
@@ -634,44 +747,26 @@ const FilesPage = () => {
       return;
     }
 
-    // Đường dẫn đầy đủ của folder mới:
-    // Nếu đang ở root: "Tên thư mục"
-    // Nếu đang ở trong folder cha: "Cha/Con"
     const fullPath = currentFolder ? `${currentFolder}/${subName}` : subName;
 
     setCreatingFolder(true);
-    const toastId = toast.loading(
-      currentFolder
-        ? `Đang tạo thư mục con "${subName}" trong "${getFolderName(currentFolder)}"...`
-        : `Đang tạo thư mục "${subName}"...`,
-    );
+    const toastId = toast.loading(`Đang tạo thư mục "${subName}"...`);
     try {
-      // 1. Gọi API NestJS FileService createFolder với fullPath
       await createFolder(fullPath);
-
-      // 2. Lưu vào danh sách folder
-      const current = getStoredFolders();
+      const current = getStoredUserFolders();
       if (!current.includes(fullPath)) {
-        saveStoredFolders([fullPath, ...current]);
+        saveStoredUserFolders([fullPath, ...current]);
       }
-
-      toast.success(
-        currentFolder
-          ? `Đã tạo thư mục con "${subName}" thành công!`
-          : `Đã tạo thư mục "${subName}" thành công!`,
-        { id: toastId },
-      );
+      toast.success(`Đã tạo thư mục "${subName}"`, { id: toastId });
       setIsCreateFolderOpen(false);
       setNewFolderName("");
       await loadFiles();
-    } catch (err: unknown) {
-      console.error("Create folder error:", err);
-      // Fallback: lưu cục bộ để giao diện luôn hiển thị đầy đủ
-      const current = getStoredFolders();
+    } catch {
+      const current = getStoredUserFolders();
       if (!current.includes(fullPath)) {
-        saveStoredFolders([fullPath, ...current]);
+        saveStoredUserFolders([fullPath, ...current]);
       }
-      toast.success(`Đã tạo thư mục "${subName}"!`, { id: toastId });
+      toast.success(`Đã tạo thư mục "${subName}"`, { id: toastId });
       setIsCreateFolderOpen(false);
       setNewFolderName("");
       await loadFiles();
@@ -680,13 +775,6 @@ const FilesPage = () => {
     }
   };
 
-  // Trigger Open Rename Modal
-  const handleOpenRename = (item: fileItem) => {
-    setRenameItem(item);
-    setRenameValue(item.name);
-  };
-
-  // Submit Rename Action (Đổi tên tệp hoặc thư mục con/cha)
   const submitRename = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!renameItem) return;
@@ -706,15 +794,13 @@ const FilesPage = () => {
     const toastId = toast.loading("Đang cập nhật tên...");
     try {
       if (isFolder) {
-        // 1. Gọi backend updateFolder
         try {
           await updateFolder(oldPath, newPath);
-        } catch (backendErr) {
-          console.warn("update failed", backendErr);
+        } catch {
+          // Local folder rename fallback continues
         }
 
-        // 2. Cập nhật stored folders: đổi cả path này và tất cả các folder con bên trong nó
-        const current = getStoredFolders();
+        const current = getStoredUserFolders();
         const updated = current.map((f) => {
           if (f === oldPath) return newPath;
           if (f.startsWith(oldPath + "/")) {
@@ -722,9 +808,8 @@ const FilesPage = () => {
           }
           return f;
         });
-        saveStoredFolders(updated);
+        saveStoredUserFolders(updated);
 
-        // 2b. Cập nhật đường dẫn /uploads/... cho các tệp nằm trong thư mục vừa đổi tên
         const affectedFiles = files.filter((f) => {
           if (f.kind === "folder" || !f.url) return false;
           const folder = normalizeFolderPath(f.folder);
@@ -742,7 +827,6 @@ const FilesPage = () => {
           }),
         );
 
-        // 3. Nếu đang đứng trong folder vừa đổi tên, cập nhật currentFolder
         if (currentFolder === oldPath) {
           setCurrentFolder(newPath);
         } else if (currentFolder.startsWith(oldPath + "/")) {
@@ -751,7 +835,6 @@ const FilesPage = () => {
 
         toast.success(`Đã đổi tên thư mục thành "${newName}"`, { id: toastId });
       } else {
-        // Gọi backend updateFile
         await updateFile(renameItem.id, {
           fileName: newName,
           originalName: newName,
@@ -759,11 +842,13 @@ const FilesPage = () => {
         toast.success(`Đã đổi tên tệp thành "${newName}"`, { id: toastId });
       }
 
+      if (previewItem?.id === renameItem.id) {
+        setPreviewItem((prev) => (prev ? { ...prev, name: newName } : null));
+      }
       setRenameItem(null);
       setRenameValue("");
       await loadFiles();
     } catch (err: unknown) {
-      console.error("Rename error:", err);
       const errorMessages = err as ApiError;
       toast.error(
         errorMessages?.response?.data?.message ||
@@ -775,12 +860,6 @@ const FilesPage = () => {
     }
   };
 
-  // Trigger Open Delete Modal
-  const handleOpenDelete = (item: fileItem) => {
-    setDeleteItem(item);
-  };
-
-  // Submit Delete Action (Xóa tệp hoặc thư mục và toàn bộ thư mục con)
   const submitDelete = async () => {
     if (!deleteItem) return;
 
@@ -791,24 +870,19 @@ const FilesPage = () => {
     const toastId = toast.loading("Đang xóa...");
     try {
       if (isFolder) {
-        // 1. Gọi backend deleteFolder
         try {
           await deleteFolder(targetPath);
-        } catch (backendErr) {
-          console.warn(
-            "Backend deleteFolder failed, removing locally",
-            backendErr,
-          );
+        } catch {
+          // Proceed with cleanup even if folder only tracked locally
         }
 
-        // 2. Xóa khỏi stored folders (xóa cả targetPath và các con của nó)
-        const current = getStoredFolders();
-        const updated = current.filter(
-          (f) => f !== targetPath && !f.startsWith(targetPath + "/"),
+        const current = getStoredUserFolders();
+        saveStoredUserFolders(
+          current.filter(
+            (f) => f !== targetPath && !f.startsWith(targetPath + "/"),
+          ),
         );
-        saveStoredFolders(updated);
 
-        // 3. Nếu đang đứng bên trong folder bị xóa, quay về folder cha
         if (
           currentFolder === targetPath ||
           currentFolder.startsWith(targetPath + "/")
@@ -818,15 +892,16 @@ const FilesPage = () => {
 
         toast.success(`Đã xóa thư mục "${deleteItem.name}"`, { id: toastId });
       } else {
-        // Gọi backend deleteFile
         await deleteFile(deleteItem.id);
         toast.success(`Đã xóa tệp "${deleteItem.name}"`, { id: toastId });
       }
 
+      if (previewItem?.id === deleteItem.id) {
+        setPreviewItem(null);
+      }
       setDeleteItem(null);
       await loadFiles();
     } catch (err: unknown) {
-      console.error("Delete error:", err);
       const error = err as ApiError;
       toast.error(
         error?.response?.data?.message || "Xóa thất bại. Vui lòng thử lại.",
@@ -837,16 +912,9 @@ const FilesPage = () => {
     }
   };
 
-  // Click mở folder hoặc xem/tải tệp
-  const handleDownloadOrView = async (item: fileItem) => {
-    if (item.kind === "folder") {
-      // Mở thư mục con (chuyển currentFolder sang đường dẫn đầy đủ của folder đó)
-      setCurrentFolder(item.path || item.name);
-      return;
-    }
-
+  const handleOpenExternal = async (item: fileItem) => {
     if (item.url) {
-      window.open(getFileDownloadUrl(item.url), "_blank");
+      window.open(getFileDownloadUrl(item.url), "_blank", "noopener,noreferrer");
       return;
     }
 
@@ -854,62 +922,74 @@ const FilesPage = () => {
       const res = await getFile(item.id);
       const fileData = res.data;
       if (fileData?.url) {
-        window.open(getFileDownloadUrl(fileData.url), "_blank");
+        window.open(
+          getFileDownloadUrl(fileData.url),
+          "_blank",
+          "noopener,noreferrer",
+        );
       } else {
-        toast.info("Tệp không có đường dẫn xem trực tiếp");
+        toast.info("Tệp không có đường dẫn tải trực tiếp");
       }
     } catch {
-      toast.error("Không thể lấy thông tin tệp");
+      toast.error("Không thể lấy đường dẫn tệp");
     }
   };
 
-  // Tính toán các mục hiển thị dựa theo folder hiện tại
+  const handleRowClick = (item: fileItem) => {
+    if (item.kind === "folder") {
+      setCurrentFolder(item.path || item.name);
+      return;
+    }
+    setPreviewItem(item);
+  };
+
+  // Real items inside current folder scope
   const displayedFiles = useMemo(() => {
     const activeFolder = normalizeFolderPath(currentFolder);
 
-    // Nếu đang tìm kiếm, hiển thị tất cả các mục khớp từ khóa ở mọi cấp
-    if (searchQuery.trim()) {
-      return files;
-    }
+    const list = searchQuery.trim()
+      ? files
+      : files.filter((item) => {
+          if (item.kind === "folder") {
+            return getParentPath(item.path || item.name) === activeFolder;
+          }
+          const itemFolder = normalizeFolderPath(item.folder);
+          if (!activeFolder) return !itemFolder;
+          return itemFolder === activeFolder;
+        });
 
-    return files
-      .filter((item) => {
-        if (item.kind === "folder") {
-          // Folder con: chỉ hiển thị folder có parentPath trùng với activeFolder
-          const folderParent = getParentPath(item.path || item.name);
-          return folderParent === activeFolder;
-        }
-
-        // Tệp tin:
-        // Nếu ở root: hiển thị tệp không có folder ("" / "/")
-        // Nếu ở trong folder: hiển thị tệp có folder === activeFolder
-        const itemFolder = normalizeFolderPath(item.folder);
-        if (!activeFolder) {
-          return !itemFolder;
-        }
-        return itemFolder === activeFolder;
-      })
-      .map((item) => {
-        // Tính toán số lượng mục bên trong folder để hiển thị trực quan
-        if (item.kind === "folder") {
-          const folderPath = normalizeFolderPath(item.path || item.name);
-          const subCount = files.filter((f) => {
-            if (f.kind === "folder") {
-              return getParentPath(f.path || f.name) === folderPath;
-            }
-            return normalizeFolderPath(f.folder) === folderPath;
-          }).length;
-
-          return {
-            ...item,
-            size: subCount > 0 ? `${subCount} mục` : "Trống",
-          };
-        }
-        return item;
-      });
+    return list.map((item) => {
+      if (item.kind === "folder") {
+        const folderPath = normalizeFolderPath(item.path || item.name);
+        const subCount = files.filter((f) => {
+          if (f.kind === "folder") {
+            return getParentPath(f.path || f.name) === folderPath;
+          }
+          return normalizeFolderPath(f.folder) === folderPath;
+        }).length;
+        return {
+          ...item,
+          size: subCount > 0 ? `${subCount} mục` : "Trống",
+        };
+      }
+      return item;
+    });
   }, [files, currentFolder, searchQuery]);
 
-  // Phân tích các phân đoạn breadcrumb từ currentFolder (e.g. "CAD Drawings/Kiến trúc/Tầng 1")
+  // Real storage stats calculated solely from loaded files
+  const stats = useMemo(() => {
+    const realFilesOnly = files.filter((f) => f.kind !== "folder");
+    const totalBytes = realFilesOnly.reduce(
+      (sum, f) => sum + (f.rawSize ?? 0),
+      0,
+    );
+
+    return {
+      totalServerFiles: realFilesOnly.length,
+      totalBytes,
+    };
+  }, [files]);
+
   const breadcrumbSegments = useMemo(() => {
     if (!currentFolder) return [];
     const parts = currentFolder.split("/").filter(Boolean);
@@ -920,8 +1000,16 @@ const FilesPage = () => {
     }));
   }, [currentFolder]);
 
+  const selectedProjectLabel =
+    selectedProjectId === "all"
+      ? "Tất cả dự án"
+      : (projectNameById.get(Number(selectedProjectId))?.name ?? "Tất cả dự án");
+
+  const rootCrumbLabel =
+    selectedProjectId === "all" ? "Kho tài liệu" : selectedProjectLabel;
+
   return (
-    <main className="min-h-full bg-[#faf8f4] pb-10 text-left text-[#242229]">
+    <div className="fp-root" aria-label="Quản lý hồ sơ và bản vẽ">
       <input
         ref={fileInputRef}
         type="file"
@@ -931,59 +1019,80 @@ const FilesPage = () => {
       />
 
       {/* Page Header */}
-      <section className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-        <div>
-          <h1 className="text-[28px] font-bold leading-tight tracking-[-0.7px] text-[#1d1b22] md:text-[36px]">
-            Quản lý Hồ sơ &amp; Bản vẽ
-          </h1>
-          <p className="mt-1 text-[14px] text-[#55515a] md:text-[16px]">
-            Hệ thống lưu trữ và kiểm soát tài liệu kỹ thuật tập trung theo phân
-            cấp thư mục.
+      <header className="fp-header">
+        <div className="fp-header-copy">
+          <h1 className="fp-h1">Hồ sơ &amp; Bản vẽ</h1>
+          <p className="fp-subtitle">
+            Lưu trữ tập trung bản vẽ kỹ thuật, tài liệu pháp lý và hình ảnh hiện
+            trường theo dữ liệu dự án thực tế.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
+        <div className="fp-header-actions">
+          <button
             type="button"
-            variant="ghost"
+            className="fp-btn fp-btn-secondary"
+            onClick={() => {
+              setNewFolderName("");
+              setIsCreateFolderOpen(true);
+            }}
+          >
+            <FolderPlus size={16} />
+            {currentFolder ? "Tạo thư mục con" : "Thư mục mới"}
+          </button>
+
+          <button
+            type="button"
             disabled={uploading}
+            className="fp-btn fp-btn-primary"
             onClick={openFilePicker}
-            className="h-11 rounded-xl px-4 text-[14px] font-semibold text-[#855f1b] hover:bg-[#f6ebd5] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
           >
             {uploading ? (
-              <Loader2 size={20} className="animate-spin text-[#855f1b]" />
+              <Loader2 size={16} className="animate-spin" />
             ) : (
-              <UploadCloud size={20} />
+              <UploadCloud size={16} />
             )}
-            {uploading ? "Đang tải lên..." : "Tải lên tệp"}
-          </Button>
-          <Button
-            type="button"
-            onClick={handleOpenCreateFolder}
-            className="h-11 rounded-xl bg-[#deb975] px-4 text-[14px] font-semibold text-[#1a1409] shadow-[0_4px_10px_rgba(184,141,62,0.2)] hover:bg-[#cfa65a] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
-          >
-            <FolderPlus size={20} />
-            {currentFolder ? "Tạo thư mục con" : "Thư mục mới"}
-          </Button>
+            {uploading ? "Đang tải lên..." : "Tải tệp lên"}
+          </button>
         </div>
-      </section>
+      </header>
 
-      {/* Main File Management Box */}
-      <section className="overflow-hidden rounded-[16px] border border-[#e6dfd1] bg-white shadow-[0_8px_24px_rgba(47,35,17,0.035)]">
-        {/* Navigation & Controls Bar */}
-        <div className="flex min-h-[72px] flex-col justify-between gap-4 border-b border-[#efe8d8] px-5 py-3 sm:flex-row sm:items-center">
-          {/* Breadcrumb Path Đa Cấp Hỗ Trợ Folder Con */}
-          <nav
-            aria-label="Đường dẫn thư mục"
-            className="flex min-w-0 flex-wrap items-center gap-1.5 text-[14px]"
-          >
-            {/* Nút quay lại cấp cha nhanh */}
+      {/* Main Workspace Framed Sheet (with Drag & Drop) */}
+      <section
+        className={`fp-sheet ${isDragging ? "is-drag-active" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDragging) setIsDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setIsDragging(false);
+          }
+        }}
+        onDrop={handleDropFiles}
+      >
+        {isDragging && (
+          <div className="fp-drop-banner">
+            <UploadCloud size={16} />
+            <span>
+              Thả tệp vào đây để tải lên{" "}
+              {currentFolder
+                ? `"${getFolderName(currentFolder)}"`
+                : rootCrumbLabel}
+            </span>
+          </div>
+        )}
+
+        {/* Row 1: Breadcrumb + Real Project Filter + Real Storage Summary */}
+        <div className="fp-nav-bar">
+          <nav aria-label="Đường dẫn thư mục" className="fp-breadcrumbs">
             {currentFolder && (
               <button
                 type="button"
-                title="Lên thư mục cha"
+                title="Quay lại thư mục cha"
+                aria-label="Quay lại thư mục cha"
                 onClick={() => setCurrentFolder(getParentPath(currentFolder))}
-                className="mr-1 grid size-7 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 hover:text-[#855f1b]"
+                className="fp-crumb-back"
               >
                 <ArrowLeft size={14} />
               </button>
@@ -992,271 +1101,406 @@ const FilesPage = () => {
             <button
               type="button"
               onClick={() => setCurrentFolder("")}
-              className="shrink-0 bg-transparent p-0 font-medium text-[#3d3a41] hover:text-[#855f1b] focus:outline-none"
+              className={`fp-crumb-btn ${!currentFolder ? "is-current" : ""}`}
             >
-              Dự án
-            </button>
-            <ChevronRight size={14} className="shrink-0 text-slate-400" />
-            <button
-              type="button"
-              onClick={() => setCurrentFolder("")}
-              className={`shrink-0 bg-transparent p-0 font-medium ${
-                !currentFolder
-                  ? "font-semibold text-[#855f1b]"
-                  : "text-[#3d3a41] hover:text-[#855f1b]"
-              } focus:outline-none`}
-            >
-              Aqua City
+              <FolderOpen size={15} />
+              <span>{rootCrumbLabel}</span>
             </button>
 
-            {/* Các phân đoạn folder con */}
-            {breadcrumbSegments.map((segment) => (
-              <React.Fragment key={segment.path}>
-                <ChevronRight size={14} className="shrink-0 text-slate-400" />
-                {segment.isLast ? (
-                  <span className="flex items-center gap-1.5 truncate font-bold text-[#855f1b]">
-                    <FolderOpen size={16} className="shrink-0 text-[#855f1b]" />
-                    {segment.name}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setCurrentFolder(segment.path)}
-                    className="shrink-0 bg-transparent p-0 font-medium text-[#3d3a41] hover:text-[#855f1b] focus:outline-none"
-                  >
-                    {segment.name}
-                  </button>
-                )}
+            {breadcrumbSegments.map((seg) => (
+              <React.Fragment key={seg.path}>
+                <ChevronRight size={14} className="shrink-0 opacity-45" />
+                <button
+                  type="button"
+                  onClick={() => setCurrentFolder(seg.path)}
+                  className={`fp-crumb-btn ${seg.isLast ? "is-current" : ""}`}
+                >
+                  {seg.name}
+                </button>
               </React.Fragment>
             ))}
           </nav>
 
-          {/* Search, Refresh & View Switcher */}
-          <div className="flex flex-wrap items-center gap-2.5 sm:self-auto">
-            {/* Search Input */}
-            <form
-              onSubmit={handleSearchSubmit}
-              className="relative flex items-center"
-            >
-              <Search
-                size={16}
-                className="pointer-events-none absolute left-3 text-slate-400"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm tệp hoặc bản vẽ..."
-                className="h-9 w-44 rounded-xl border border-slate-200 bg-[#fcf9f2] pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 transition focus:border-[#b88d3e] focus:bg-white focus:outline-none sm:w-56"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={handleClearSearch}
-                  className="absolute right-2 text-slate-400 hover:text-slate-600"
+          <div className="fp-nav-meta">
+            {projects.length > 0 && (
+              <Select
+                value={selectedProjectId}
+                onValueChange={(v) => {
+                  if (v) {
+                    setSelectedProjectId(v);
+                    setCurrentFolder("");
+                  }
+                }}
+              >
+                <SelectTrigger
+                  className="fp-select-trigger"
+                  aria-label="Lọc theo dự án"
                 >
-                  <X size={14} />
-                </button>
-              )}
-            </form>
+                  <SelectValue>{selectedProjectLabel}</SelectValue>
+                </SelectTrigger>
+                <SelectContent
+                  className="fp-select-menu"
+                  align="end"
+                  alignItemWithTrigger={false}
+                  sideOffset={6}
+                >
+                  <SelectItem className="fp-select-item" value="all">
+                    Tất cả dự án
+                  </SelectItem>
+                  {projects.map((p) => (
+                    <SelectItem
+                      key={p.id}
+                      className="fp-select-item"
+                      value={String(p.id)}
+                    >
+                      {p.projectCode} · {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
 
-            {/* Refresh Button */}
+            <div
+              className="fp-stat-chip fp-num"
+              title="Thống kê thực tế từ các tệp đã tải"
+            >
+              <HardDrive size={14} aria-hidden="true" />
+              <span>
+                <strong>{stats.totalServerFiles}</strong> tệp ·{" "}
+                <strong>
+                  {stats.totalBytes > 0
+                    ? formatFileSize(stats.totalBytes)
+                    : "0 B"}
+                </strong>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Search, Refresh, View Toggle */}
+        <div className="fp-toolbar">
+          <form
+            className="fp-search-wrap"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void loadFiles(searchQuery);
+            }}
+          >
+            <Search size={15} className="fp-search-icon" aria-hidden="true" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm tên tệp hoặc thư mục..."
+              className="fp-search-input"
+              aria-label="Tìm kiếm tài liệu"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="fp-search-clear"
+                onClick={() => setSearchQuery("")}
+                aria-label="Xóa từ khóa"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </form>
+
+          <div className="fp-toolbar-right">
+            <span className="fp-count-label fp-num">
+              {displayedFiles.length} mục
+            </span>
+
             <button
               type="button"
-              aria-label="Tải lại danh sách"
-              title="Làm mới"
-              onClick={() => loadFiles()}
-              className="grid size-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50 hover:text-[#855f1b] focus:outline-none"
+              className="fp-icon-btn"
+              onClick={() => void loadFiles()}
+              title="Làm mới danh sách"
+              aria-label="Làm mới danh sách"
             >
               <RefreshCw
-                size={16}
-                className={loading ? "animate-spin text-[#855f1b]" : ""}
+                size={15}
+                className={loading ? "animate-spin" : ""}
               />
             </button>
 
-            {/* View Mode Toggle */}
-            <div className="flex overflow-hidden rounded-xl border border-[#e6ce9e] bg-white">
+            <div
+              className="fp-view-switch"
+              role="group"
+              aria-label="Kiểu hiển thị"
+            >
               <button
                 type="button"
                 aria-label="Xem dạng danh sách"
                 aria-pressed={viewMode === "list"}
                 onClick={() => setViewMode("list")}
-                className={`grid size-9 place-items-center rounded-none p-0 transition focus:outline-none ${
-                  viewMode === "list"
-                    ? "bg-[#f6ebd5] text-[#855f1b]"
-                    : "bg-white text-[#242229] hover:bg-slate-50"
-                }`}
+                className={`fp-view-btn ${viewMode === "list" ? "is-active" : ""}`}
               >
-                <List size={18} />
+                <List size={15} />
               </button>
               <button
                 type="button"
                 aria-label="Xem dạng lưới"
                 aria-pressed={viewMode === "grid"}
                 onClick={() => setViewMode("grid")}
-                className={`grid size-9 place-items-center rounded-none border-l border-[#e6ce9e] p-0 transition focus:outline-none ${
-                  viewMode === "grid"
-                    ? "bg-[#f6ebd5] text-[#855f1b]"
-                    : "bg-white text-[#242229] hover:bg-slate-50"
-                }`}
+                className={`fp-view-btn ${viewMode === "grid" ? "is-active" : ""}`}
               >
-                <Grid2X2 size={17} />
+                <Grid2X2 size={15} />
               </button>
             </div>
           </div>
         </div>
 
-        {/* Content Area */}
+        {/* Content Body */}
         {loading && displayedFiles.length === 0 ? (
-          <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 text-slate-500">
-            <Loader2 size={32} className="animate-spin text-[#855f1b]" />
-            <p className="text-sm font-medium">
-              Đang tải danh sách tài liệu...
-            </p>
+          <div className="fp-state-box">
+            <Loader2 size={28} className="animate-spin opacity-60" />
+            <p className="fp-state-title">Đang tải danh sách tài liệu...</p>
           </div>
         ) : displayedFiles.length === 0 ? (
-          <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 px-4 py-12 text-center text-slate-500">
-            <div className="grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-400">
-              <FolderPlus size={28} />
+          <div className="fp-state-box">
+            <div className="fp-state-icon" aria-hidden="true">
+              <FolderPlus size={24} />
             </div>
-            <p className="text-base font-semibold text-slate-700">
-              {currentFolder
-                ? `Thư mục "${getFolderName(currentFolder)}" hiện chưa có mục nào`
-                : "Chưa có tài liệu nào"}
-            </p>
-            <p className="max-w-sm text-xs text-slate-500">
+            <p className="fp-state-title">
               {searchQuery
-                ? `Không tìm thấy kết quả phù hợp với từ khóa "${searchQuery}".`
+                ? `Không tìm thấy mục khớp "${searchQuery}"`
                 : currentFolder
-                  ? "Bạn có thể tạo thư mục con hoặc tải tệp trực tiếp vào thư mục này."
-                  : "Bắt đầu tải lên bản vẽ hoặc tạo thư mục để quản lý hồ sơ công trình."}
+                  ? `Thư mục "${getFolderName(currentFolder)}" chưa có tài liệu`
+                  : "Chưa có tài liệu hoặc thư mục nào"}
             </p>
-            <div className="mt-2 flex flex-wrap justify-center gap-3">
+            <p className="fp-state-desc">
+              Kéo thả tệp vào đây, tải tài liệu lên từ máy tính hoặc tạo thư mục
+              mới để bắt đầu lưu trữ.
+            </p>
+            <div className="fp-state-actions">
               {currentFolder && (
-                <Button
+                <button
                   type="button"
-                  variant="outline"
+                  className="fp-btn fp-btn-secondary fp-btn-sm"
                   onClick={() => setCurrentFolder(getParentPath(currentFolder))}
-                  className="h-9 gap-1.5 rounded-lg border-slate-200 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  <ArrowLeft size={14} /> Quay lại cấp trước
-                </Button>
+                  <ArrowLeft size={14} />
+                  Quay lại cấp trước
+                </button>
               )}
-              <Button
+              <button
                 type="button"
+                className="fp-btn fp-btn-primary fp-btn-sm"
                 onClick={openFilePicker}
-                className="h-9 gap-1.5 rounded-lg bg-[#deb975] px-3.5 text-xs font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
               >
-                <UploadCloud size={16} /> Tải tệp lên đây
-              </Button>
-              <Button
+                <UploadCloud size={15} />
+                Tải tệp lên đây
+              </button>
+              <button
                 type="button"
-                variant="outline"
-                onClick={handleOpenCreateFolder}
-                className="h-9 gap-1.5 rounded-lg border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="fp-btn fp-btn-secondary fp-btn-sm"
+                onClick={() => {
+                  setNewFolderName("");
+                  setIsCreateFolderOpen(true);
+                }}
               >
-                <FolderPlus size={16} /> Tạo thư mục con
-              </Button>
+                <FolderPlus size={15} />
+                {currentFolder ? "Tạo thư mục con" : "Thư mục mới"}
+              </button>
             </div>
           </div>
         ) : viewMode === "list" ? (
-          /* List View */
-          <div className="overflow-x-auto">
-            <div className="min-w-[780px]">
-              <div className="grid grid-cols-[minmax(280px,2fr)_minmax(140px,1fr)_minmax(130px,0.9fr)_minmax(100px,0.7fr)_minmax(110px,0.8fr)] bg-[#fcf9f2] px-5 py-3 text-[12px] font-bold uppercase tracking-[0.05em] text-[#4d4855]">
-                <span>Tên tài liệu / Thư mục</span>
-                <span>Chủ sở hữu</span>
-                <span>Vị trí / Ngày sửa</span>
-                <span>Kích thước / Số mục</span>
-                <span className="text-right">Thao tác</span>
-              </div>
+          <>
+            <div className="fp-table-wrap fp-desktop-table">
+              <table className="fp-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Tên tài liệu / Thư mục</th>
+                    <th scope="col">Người tải</th>
+                    <th scope="col" className="is-num">
+                      Kích thước
+                    </th>
+                    <th scope="col" className="is-num">
+                      Ngày cập nhật
+                    </th>
+                    <th scope="col" className="is-num">
+                      Thao tác
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayedFiles.map((item) => {
+                    const ownerInfo = resolveOwnerDisplay(item);
+                    const projectInfo = item.projectId
+                      ? projectNameById.get(item.projectId)
+                      : undefined;
+                    const avatarClass =
+                      item.ownerTone === "amber"
+                        ? "is-amber"
+                        : item.ownerTone === "slate"
+                          ? "is-slate"
+                          : "is-teal";
 
+                    return (
+                      <tr
+                        key={`${item.kind}-${item.id}-${item.path || item.name}`}
+                        onClick={() => handleRowClick(item)}
+                      >
+                        <td>
+                          <div className="fp-item-cell">
+                            <FileMedia item={item} variant="list" />
+                            <div className="fp-item-copy">
+                              <span className="fp-item-name" title={item.name}>
+                                {item.name}
+                              </span>
+                              {(projectInfo || (searchQuery && item.folder)) && (
+                                <div className="fp-item-sub">
+                                  {projectInfo && selectedProjectId === "all" && (
+                                    <span className="fp-tag is-teal fp-mono">
+                                      {projectInfo.projectCode}
+                                    </span>
+                                  )}
+                                  {searchQuery && item.folder && (
+                                    <span className="fp-tag">
+                                      <Folder size={10} />
+                                      {item.folder}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className="fp-owner-cell">
+                            <span className={`fp-avatar ${avatarClass}`}>
+                              {ownerInfo.initials}
+                            </span>
+                            <span>{ownerInfo.name}</span>
+                          </div>
+                        </td>
+
+                        <td className="is-num fp-num">{item.size}</td>
+                        <td className="is-num fp-num">{item.modified}</td>
+
+                        <td
+                          className="is-num"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="fp-row-actions">
+                            <button
+                              type="button"
+                              className="fp-icon-btn"
+                              title={
+                                item.kind === "folder"
+                                  ? "Mở thư mục"
+                                  : "Tải xuống / Mở"
+                              }
+                              onClick={() =>
+                                item.kind === "folder"
+                                  ? handleRowClick(item)
+                                  : void handleOpenExternal(item)
+                              }
+                            >
+                              {item.kind === "folder" ? (
+                                <ExternalLink size={15} />
+                              ) : (
+                                <Download size={15} />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="fp-icon-btn"
+                              title="Đổi tên"
+                              onClick={() => {
+                                setRenameItem(item);
+                                setRenameValue(item.name);
+                              }}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="fp-icon-btn is-danger"
+                              title="Xóa"
+                              onClick={() => setDeleteItem(item)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Clean List (< 860px) */}
+            <div className="fp-mobile-list">
               {displayedFiles.map((item) => (
                 <div
-                  key={item.id}
-                  className="group grid min-h-[66px] grid-cols-[minmax(280px,2fr)_minmax(140px,1fr)_minmax(130px,0.9fr)_minmax(100px,0.7fr)_minmax(110px,0.8fr)] items-center border-t border-[#efe8d8] px-5 text-[14px] first:border-t-0 hover:bg-[#fcf9f2]"
+                  className="fp-mobile-row"
+                  key={`mob-${item.kind}-${item.id}-${item.path || item.name}`}
+                  onClick={() => handleRowClick(item)}
                 >
-                  {/* Name & Preview/Icon */}
-                  <div
-                    className="flex min-w-0 cursor-pointer items-center gap-3 pr-2"
-                    onClick={() => handleDownloadOrView(item)}
-                  >
+                  <div className="fp-item-cell" style={{ minWidth: 0, flex: 1 }}>
                     <FileMedia item={item} variant="list" />
-                    <div className="min-w-0 flex-1 truncate">
-                      <span className="truncate font-semibold text-[#26242a] group-hover:text-[#855f1b]">
-                        {item.name}
-                      </span>
-                      {searchQuery && item.folder && (
-                        <span className="ml-2 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-                          {item.folder}
-                        </span>
-                      )}
+                    <div className="fp-item-copy">
+                      <span className="fp-item-name">{item.name}</span>
+                      <div className="fp-item-sub fp-num">
+                        <span>{item.size}</span>
+                        <span>·</span>
+                        <span>{item.modified}</span>
+                      </div>
                     </div>
                   </div>
-
-                  {/* Owner */}
-                  <OwnerBadge item={item} />
-
-                  {/* Date / Position */}
-                  <span className="text-[#55515a] text-xs">
-                    {item.modified}
-                  </span>
-
-                  {/* Size / Item count */}
-                  <span className="text-[#55515a] font-medium text-xs">
-                    {item.size}
-                  </span>
-
-                  {/* Action Buttons */}
-                  <div className="flex items-center justify-end gap-1">
+                  <div
+                    className="fp-row-actions"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <button
                       type="button"
-                      title={
-                        item.kind === "folder" ? "Mở thư mục" : "Xem / Tải về"
-                      }
-                      onClick={() => handleDownloadOrView(item)}
-                      className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#855f1b]"
+                      className="fp-icon-btn"
+                      aria-label="Đổi tên"
+                      onClick={() => {
+                        setRenameItem(item);
+                        setRenameValue(item.name);
+                      }}
                     >
-                      {item.kind === "folder" ? (
-                        <ExternalLink size={16} />
-                      ) : (
-                        <Download size={16} />
-                      )}
+                      <Pencil size={14} />
                     </button>
                     <button
                       type="button"
-                      title="Đổi tên"
-                      onClick={() => handleOpenRename(item)}
-                      className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#855f1b]"
+                      className="fp-icon-btn is-danger"
+                      aria-label="Xóa"
+                      onClick={() => setDeleteItem(item)}
                     >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      title="Xóa"
-                      onClick={() => handleOpenDelete(item)}
-                      className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 size={15} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
               ))}
             </div>
-          </div>
+          </>
         ) : (
           /* Grid View */
-          <div className="grid gap-4 border-t border-[#efe8d8] p-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="fp-grid">
             {displayedFiles.map((item) => {
-              const hasImagePreview =
-                isImageFile(item) && Boolean(getFileDownloadUrl(item.url));
-              const actionButtons = (
-                <div className="flex shrink-0 items-center gap-1">
+              const hasImagePreview = isImageFile(item);
+              const ownerInfo = resolveOwnerDisplay(item);
+              const actions = (
+                <div
+                  className="fp-row-actions"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <button
                     type="button"
+                    className="fp-icon-btn"
                     title={item.kind === "folder" ? "Mở" : "Tải về"}
-                    onClick={() => handleDownloadOrView(item)}
-                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#855f1b]"
+                    onClick={() =>
+                      item.kind === "folder"
+                        ? handleRowClick(item)
+                        : void handleOpenExternal(item)
+                    }
                   >
                     {item.kind === "folder" ? (
                       <ExternalLink size={14} />
@@ -1266,17 +1510,20 @@ const FilesPage = () => {
                   </button>
                   <button
                     type="button"
+                    className="fp-icon-btn"
                     title="Đổi tên"
-                    onClick={() => handleOpenRename(item)}
-                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#855f1b]"
+                    onClick={() => {
+                      setRenameItem(item);
+                      setRenameValue(item.name);
+                    }}
                   >
                     <Pencil size={14} />
                   </button>
                   <button
                     type="button"
+                    className="fp-icon-btn is-danger"
                     title="Xóa"
-                    onClick={() => handleOpenDelete(item)}
-                    className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    onClick={() => setDeleteItem(item)}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -1285,66 +1532,51 @@ const FilesPage = () => {
 
               return (
                 <article
-                  key={item.id}
-                  className="group relative flex flex-col justify-between rounded-2xl border border-[#e6dfd1] bg-white p-4 transition hover:border-[#b88d3e] hover:shadow-[0_8px_22px_rgba(47,35,17,0.08)]"
+                  key={`grid-${item.kind}-${item.id}-${item.path || item.name}`}
+                  className="fp-card"
+                  onClick={() => handleRowClick(item)}
                 >
-                  <div>
-                    {hasImagePreview ? (
-                      <>
-                        <div
-                          className="cursor-pointer"
-                          onClick={() => handleDownloadOrView(item)}
-                        >
-                          <FileMedia item={item} variant="grid" />
-                        </div>
-                        <div className="flex items-start justify-between gap-2">
-                          <h3
-                            className="min-w-0 flex-1 cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#855f1b]"
-                            onClick={() => handleDownloadOrView(item)}
-                          >
-                            {item.name}
-                          </h3>
-                          {actionButtons}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="mb-4 flex items-start justify-between gap-3">
-                          <div
-                            className="cursor-pointer"
-                            onClick={() => handleDownloadOrView(item)}
-                          >
-                            <FileMedia item={item} variant="grid" />
-                          </div>
-                          {actionButtons}
-                        </div>
-
-                        <h3
-                          className="cursor-pointer truncate text-[15px] font-semibold text-[#26242a] group-hover:text-[#855f1b]"
-                          onClick={() => handleDownloadOrView(item)}
-                        >
+                  {hasImagePreview ? (
+                    <>
+                      <FileMedia item={item} variant="grid" />
+                      <div className="fp-card-top">
+                        <h3 className="fp-card-title" title={item.name}>
                           {item.name}
                         </h3>
-                      </>
-                    )}
+                        {actions}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="fp-card-top">
+                        <div className="flex items-center gap-2">
+                          <FileMedia item={item} variant="grid" />
+                          <span className="fp-tag fp-mono">
+                            {getExtBadgeLabel(item)}
+                          </span>
+                        </div>
+                        {actions}
+                      </div>
+                      <h3 className="fp-card-title" title={item.name}>
+                        {item.name}
+                      </h3>
+                    </>
+                  )}
 
-                    {searchQuery && item.folder && (
-                      <p className="mt-1 truncate text-[11px] text-slate-400">
-                        📁 {item.folder}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                    <OwnerBadge item={item} />
-                    <div className="text-right">
-                      <span className="block text-[11px] font-medium text-slate-600">
-                        {item.size}
-                      </span>
-                      <span className="block text-[10px] text-slate-400">
-                        {item.modified}
+                  {searchQuery && item.folder && (
+                    <div className="fp-item-sub">
+                      <span className="fp-tag">
+                        <Folder size={10} />
+                        {item.folder}
                       </span>
                     </div>
+                  )}
+
+                  <div className="fp-card-foot fp-num">
+                    <span className="truncate">{ownerInfo.name}</span>
+                    <span>
+                      {item.size} · {item.modified}
+                    </span>
                   </div>
                 </article>
               );
@@ -1353,46 +1585,97 @@ const FilesPage = () => {
         )}
       </section>
 
-      {/* Info / Quick Widget Section */}
-      <section className="mt-7 grid gap-6 xl:grid-cols-2">
-        <article className="rounded-[16px] border border-[#a25a00] border-l-[4px] bg-white px-5 py-4 shadow-[0_9px_25px_rgba(80,50,20,0.04)]">
-          <h2 className="flex items-center gap-2 text-[14px] font-semibold uppercase tracking-[0.06em] text-[#885300]">
-            <Bell size={16} /> Cần hành động
-          </h2>
-          <button
-            type="button"
-            className="mt-3 flex min-h-10 w-full items-center gap-3 rounded-xl border border-[#f0d8bc] bg-[#fff5e9] px-3 py-2 text-left text-[15px] font-normal text-[#2b282c] transition hover:bg-[#ffedd7] focus:outline-none"
-          >
-            <Bell size={15} className="shrink-0 text-[#9a630f]" />
-            <span className="truncate">Phê duyệt Báo cáo PCCC</span>
-          </button>
-        </article>
+      {/* Slide-Over File Preview Sheet */}
+      <Sheet
+        open={Boolean(previewItem)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewItem(null);
+        }}
+      >
+        <SheetContent side="right" className="fp-drawer-sheet">
+          {previewItem && (
+            <>
+              <SheetHeader className="fp-drawer-head">
+                <span className="fp-tag is-teal fp-mono w-fit">
+                  {getExtBadgeLabel(previewItem)}
+                </span>
+                <SheetTitle className="fp-drawer-title">
+                  {previewItem.name}
+                </SheetTitle>
+                <SheetDescription>
+                  {previewItem.folder
+                    ? `Thư mục: ${previewItem.folder}`
+                    : "Nằm ở thư mục gốc"}
+                </SheetDescription>
+              </SheetHeader>
 
-        <article className="rounded-[16px] border border-[#a63218] border-l-[4px] bg-white px-5 py-4 shadow-[0_9px_25px_rgba(80,40,20,0.04)]">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="flex items-center gap-2 text-[14px] font-semibold uppercase tracking-[0.06em] text-[#a12f17]">
-              <Database size={16} /> Dung lượng
-            </h2>
-            <span className="text-[11px] tracking-[0.08em] text-[#a34c37]">
-              {files.length > 0 ? `${files.length} mục đã lưu` : "75% đã dùng"}
-            </span>
-          </div>
-          <div
-            className="mt-4 h-[7px] overflow-hidden rounded-full bg-[#e7e5ef]"
-            role="progressbar"
-            aria-label="Dung lượng đã sử dụng"
-            aria-valuenow={75}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className="h-full w-3/4 bg-[#9c3f20]" />
-          </div>
-        </article>
-      </section>
+              <div className="fp-drawer-body">
+                <FilePreviewStage item={previewItem} />
 
-      {/* ==================== DIALOGS ==================== */}
+                <div className="fp-spec-grid">
+                  <div className="fp-spec-box">
+                    <small>Kích thước</small>
+                    <strong className="fp-num">{previewItem.size}</strong>
+                  </div>
+                  <div className="fp-spec-box">
+                    <small>Cập nhật</small>
+                    <strong className="fp-num">{previewItem.modified}</strong>
+                  </div>
+                  <div className="fp-spec-box">
+                    <small>Dự án</small>
+                    <strong>
+                      {previewItem.projectId &&
+                      projectNameById.get(previewItem.projectId)
+                        ? `${projectNameById.get(previewItem.projectId)?.projectCode} · ${projectNameById.get(previewItem.projectId)?.name}`
+                        : previewItem.projectId
+                          ? `Dự án #${previewItem.projectId}`
+                          : "-"}
+                    </strong>
+                  </div>
+                  <div className="fp-spec-box">
+                    <small>Người tải lên</small>
+                    <strong>{resolveOwnerDisplay(previewItem).name}</strong>
+                  </div>
+                </div>
+              </div>
 
-      {/* 1. Modal Tạo Thư Mục Mới / Thư Mục Con */}
+              <div className="fp-drawer-foot">
+                <button
+                  type="button"
+                  className="fp-btn fp-btn-primary fp-btn-sm"
+                  onClick={() => void handleOpenExternal(previewItem)}
+                >
+                  <Download size={14} />
+                  Mở / Tải xuống
+                </button>
+                <div className="fp-row-actions">
+                  <button
+                    type="button"
+                    className="fp-btn fp-btn-secondary fp-btn-sm"
+                    onClick={() => {
+                      setRenameItem(previewItem);
+                      setRenameValue(previewItem.name);
+                    }}
+                  >
+                    <Pencil size={14} />
+                    Đổi tên
+                  </button>
+                  <button
+                    type="button"
+                    className="fp-btn fp-btn-danger fp-btn-sm"
+                    onClick={() => setDeleteItem(previewItem)}
+                  >
+                    <Trash2 size={14} />
+                    Xóa
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Modal 1: Create Folder */}
       <Dialog
         open={isCreateFolderOpen}
         onOpenChange={(open) => {
@@ -1411,8 +1694,8 @@ const FilesPage = () => {
             </DialogTitle>
             <DialogDescription>
               {currentFolder
-                ? `Vị trí: Aqua City / ${currentFolder.replace(/\//g, " / ")}`
-                : "Thư mục sẽ được tạo tại thư mục gốc của dự án."}
+                ? `Vị trí: ${rootCrumbLabel} / ${currentFolder.replace(/\//g, " / ")}`
+                : "Thư mục dùng để phân loại tài liệu trong kho lưu trữ."}
             </DialogDescription>
           </DialogHeader>
 
@@ -1424,16 +1707,15 @@ const FilesPage = () => {
               <div className="grid gap-1.5">
                 <label
                   htmlFor="folder-name-input"
-                  className="text-[13px] font-medium text-[#131416]"
+                  className="text-[13px] font-medium text-[#111820]"
                 >
-                  Tên thư mục {currentFolder ? "con" : ""}{" "}
-                  <span className="text-[#c4242a]">*</span>
+                  Tên thư mục <span className="text-[#c4242a]">*</span>
                 </label>
                 <div className="relative flex items-center">
                   <Folder
                     size={15}
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-3 text-[#5d5f60]"
+                    className="pointer-events-none absolute left-3 opacity-60"
                   />
                   <Input
                     id="folder-name-input"
@@ -1442,55 +1724,49 @@ const FilesPage = () => {
                     onChange={(e) => setNewFolderName(e.target.value)}
                     placeholder={
                       currentFolder
-                        ? "VD: Bản vẽ tầng 1, Chi tiết thi công..."
-                        : "VD: CAD Drawings, Hồ sơ hoàn công..."
+                        ? "VD: Bản vẽ tầng 1, Hồ sơ nghiệm thu..."
+                        : "VD: Bản vẽ kết cấu, Nhật ký công trình..."
                     }
-                    className="h-[38px] rounded-[6px] border-[#cdced1] bg-white pl-9 pr-3 text-[14px] text-[#131416] placeholder:text-[#6b6b6b] focus-visible:border-[#b88d3e] focus-visible:ring-[#b88d3e]/20"
+                    className="h-[38px] rounded-[8px] border-[#cad5db] bg-white pl-9 pr-3 text-[14px] text-[#111820] focus-visible:border-[#00766b]"
                   />
                 </div>
-                <p className="text-[12px] text-[#5d5f60]">
-                  {currentFolder
-                    ? `Đường dẫn: ${currentFolder}/${newFolderName.trim() || "..."}`
-                    : "Thư mục dùng để lưu trữ và phân loại hồ sơ công trình."}
-                </p>
               </div>
             </DialogBody>
 
             <DialogFooter>
-              <Button
+              <button
                 type="button"
-                variant="outline"
+                className="fp-btn fp-btn-secondary fp-btn-sm"
                 onClick={() => {
                   setIsCreateFolderOpen(false);
                   setNewFolderName("");
                 }}
-                className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
               >
                 Hủy
-              </Button>
-              <Button
+              </button>
+              <button
                 type="submit"
                 disabled={!newFolderName.trim() || creatingFolder}
-                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
+                className="fp-btn fp-btn-primary fp-btn-sm"
               >
                 {creatingFolder ? (
                   <>
-                    <Loader2 size={15} className="mr-1.5 animate-spin" />
+                    <Loader2 size={14} className="animate-spin" />
                     Đang tạo...
                   </>
                 ) : (
                   <>
-                    <FolderPlus size={15} className="mr-1.5" />
+                    <FolderPlus size={14} />
                     {currentFolder ? "Tạo thư mục con" : "Tạo thư mục"}
                   </>
                 )}
-              </Button>
+              </button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* 2. Modal Đổi Tên */}
+      {/* Modal 2: Rename */}
       <Dialog
         open={Boolean(renameItem)}
         onOpenChange={(open) => {
@@ -1514,14 +1790,11 @@ const FilesPage = () => {
             </DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={submitRename}
-            className="flex min-h-0 flex-1 flex-col"
-          >
+          <form onSubmit={submitRename} className="flex min-h-0 flex-1 flex-col">
             <DialogBody className="grid gap-1.5">
               <label
                 htmlFor="rename-input"
-                className="text-[13px] font-medium text-[#131416]"
+                className="text-[13px] font-medium text-[#111820]"
               >
                 Tên mới <span className="text-[#c4242a]">*</span>
               </label>
@@ -1530,46 +1803,38 @@ const FilesPage = () => {
                 autoFocus
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
-                className="h-[38px] rounded-[6px] border-[#cdced1] bg-white px-3 text-[14px] text-[#131416] placeholder:text-[#6b6b6b] focus-visible:border-[#b88d3e] focus-visible:ring-[#b88d3e]/20"
+                className="h-[38px] rounded-[8px] border-[#cad5db] bg-white px-3 text-[14px] text-[#111820] focus-visible:border-[#00766b]"
               />
             </DialogBody>
 
             <DialogFooter>
-              <Button
+              <button
                 type="button"
-                variant="outline"
+                className="fp-btn fp-btn-secondary fp-btn-sm"
                 onClick={() => {
                   setRenameItem(null);
                   setRenameValue("");
                 }}
-                className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
               >
                 Hủy
-              </Button>
-              <Button
+              </button>
+              <button
                 type="submit"
                 disabled={
                   !renameValue.trim() ||
                   renameValue.trim() === renameItem?.name ||
                   renaming
                 }
-                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
+                className="fp-btn fp-btn-primary fp-btn-sm"
               >
-                {renaming ? (
-                  <>
-                    <Loader2 size={15} className="mr-1.5 animate-spin" />
-                    Đang lưu...
-                  </>
-                ) : (
-                  "Lưu thay đổi"
-                )}
-              </Button>
+                {renaming ? "Đang lưu..." : "Lưu thay đổi"}
+              </button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* 3. Modal Xác Nhận Xóa */}
+      {/* Modal 3: Delete Confirmation */}
       <Dialog
         open={Boolean(deleteItem)}
         onOpenChange={(open) => {
@@ -1587,50 +1852,39 @@ const FilesPage = () => {
           </DialogHeader>
 
           <DialogBody className="grid gap-3">
-            <p className="text-[13.5px] leading-[1.5] text-[#131416]">
+            <p className="text-[13.5px] leading-[1.5]">
               Bạn có chắc chắn muốn xóa{" "}
               {deleteItem?.kind === "folder" ? "thư mục" : "tệp"}{" "}
-              <strong className="font-semibold text-[#131416]">
-                &ldquo;{deleteItem?.name}&rdquo;
-              </strong>{" "}
-              không?
+              <strong>&ldquo;{deleteItem?.name}&rdquo;</strong> không?
             </p>
             {deleteItem?.kind === "folder" && (
-              <p className="rounded-[6px] border border-[#f5c2be] bg-[#ffedea] px-3 py-2 text-[12.5px] leading-[1.45] text-[#831c1e]">
-                Lưu ý: Tất cả các thư mục con và tệp tin bên trong thư mục này
-                cũng sẽ bị xóa vĩnh viễn.
+              <p className="rounded-[8px] border border-[#f5c2be] bg-[#ffedea] px-3 py-2 text-[12.5px] leading-[1.45] text-[#831c1e]">
+                Lưu ý: Tất cả thư mục con và tệp tin bên trong thư mục này cũng
+                sẽ bị xóa vĩnh viễn.
               </p>
             )}
           </DialogBody>
 
           <DialogFooter>
-            <Button
+            <button
               type="button"
-              variant="outline"
+              className="fp-btn fp-btn-secondary fp-btn-sm"
               onClick={() => setDeleteItem(null)}
-              className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
             >
               Hủy bỏ
-            </Button>
-            <Button
+            </button>
+            <button
               type="button"
-              onClick={submitDelete}
               disabled={deleting}
-              className="h-9 rounded-[6px] bg-[#c4242a] px-4 text-[13.5px] font-medium text-white hover:bg-[#a61d22]"
+              className="fp-btn fp-btn-danger fp-btn-sm"
+              onClick={() => void submitDelete()}
             >
-              {deleting ? (
-                <>
-                  <Loader2 size={15} className="mr-1.5 animate-spin" />
-                  Đang xóa...
-                </>
-              ) : (
-                "Xác nhận xóa"
-              )}
-            </Button>
+              {deleting ? "Đang xóa..." : "Xác nhận xóa"}
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </div>
   );
 };
 

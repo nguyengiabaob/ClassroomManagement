@@ -71,6 +71,7 @@ import {
   CATEGORY_OPTIONS,
   compressImageFile,
   DEFAULT_TASKS,
+  deriveProgressForStatus,
   deriveStatusFromProgress,
   findParentTask,
   findTaskInProjectStorage,
@@ -98,6 +99,7 @@ import {
   type TaskMaterialRow,
   type TaskPhotoEvidence,
 } from "./detailTaskData";
+import { TaskStatusDialog } from "./TaskStatusDialog";
 import "./detailTask.css";
 
 export type {
@@ -421,6 +423,10 @@ export function DetailTask({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const docInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [statusDialogTarget, setStatusDialogTarget] = useState<{
+    kind: "main" | "subtask";
+    task: ProjectTask;
+  } | null>(null);
   const [isSubtaskOpen, setIsSubtaskOpen] = useState(false);
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const [subtaskPriority, setSubtaskPriority] =
@@ -610,14 +616,7 @@ export function DetailTask({
     subtask: ProjectTask,
     nextStatus: TaskStatus,
   ) => {
-    const nextProgress =
-      nextStatus === "Hoàn thành"
-        ? 100
-        : nextStatus === "Cần làm"
-          ? 0
-          : nextStatus === "Chờ nghiệm thu"
-            ? 80
-            : Math.max(25, subtask.progress === 100 ? 50 : subtask.progress);
+    const nextProgress = deriveProgressForStatus(nextStatus, subtask.progress);
     const updated: ProjectTask = {
       ...subtask,
       status: nextStatus,
@@ -629,6 +628,23 @@ export function DetailTask({
     setSubtasks((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item)),
     );
+  };
+
+  const handleConfirmStatusDialog = (nextStatus: TaskStatus) => {
+    if (!statusDialogTarget) return;
+    if (statusDialogTarget.kind === "main") {
+      persistTaskChange({
+        ...currentTask,
+        status: nextStatus,
+        progress: deriveProgressForStatus(nextStatus, currentTask.progress),
+      });
+    } else {
+      handleUpdateSubtaskStatus(statusDialogTarget.task, nextStatus);
+    }
+    toast.success(
+      `Đã chuyển ${statusDialogTarget.task.code} sang "${nextStatus}"`,
+    );
+    setStatusDialogTarget(null);
   };
 
   const handleDeleteSubtask = (subtaskId: number, code: string) => {
@@ -1129,7 +1145,15 @@ export function DetailTask({
 
         {/* Status & Deadline Signal */}
         <div className="td-signal-bar td-num">
-          <span className={`td-pill ${getStatusPillClass(currentTask.status)}`}>
+          <button
+            type="button"
+            onClick={() =>
+              setStatusDialogTarget({ kind: "main", task: currentTask })
+            }
+            className={`td-pill td-pill-interactive ${getStatusPillClass(currentTask.status)}`}
+            title="Nhấn để cập nhật trạng thái"
+            aria-label={`Cập nhật trạng thái ${currentTask.code}: ${currentTask.status}`}
+          >
             <span
               className="td-dot"
               style={{
@@ -1137,7 +1161,7 @@ export function DetailTask({
               }}
             />
             {currentTask.status}
-          </span>
+          </button>
 
           <span className={`td-due-tag ${dueToneClass}`}>
             <CalendarDays size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -1259,20 +1283,6 @@ export function DetailTask({
                           className={`td-sub-row group ${subDone ? "is-done" : ""}`}
                         >
                           <div className="td-sub-main">
-                            <button
-                              type="button"
-                              className={`td-sub-check ${subDone ? "is-checked" : ""}`}
-                              onClick={() =>
-                                handleUpdateSubtaskStatus(
-                                  sub,
-                                  subDone ? "Cần làm" : "Hoàn thành",
-                                )
-                              }
-                              aria-label={`Đánh dấu hoàn thành ${sub.code}`}
-                            >
-                              {subDone && <Check size={11} strokeWidth={2.7} />}
-                            </button>
-
                             <Link
                               to={`/tasks/${sub.code}`}
                               state={{
@@ -1337,17 +1347,29 @@ export function DetailTask({
                               {formatShortDateVi(sub.dueDate)}
                             </span>
 
-                            <FieldSelect
-                              value={sub.status}
-                              options={STATUS_OPTIONS}
-                              dotColor={getStatusDotColor}
-                              size="xs"
-                              ariaLabel={`Trạng thái ${sub.code}`}
-                              className={`td-pill-trigger ${getStatusPillClass(sub.status)}`}
-                              onChange={(val) =>
-                                handleUpdateSubtaskStatus(sub, val)
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setStatusDialogTarget({
+                                  kind: "subtask",
+                                  task: sub,
+                                })
                               }
-                            />
+                              className={`td-pill td-pill-interactive ${getStatusPillClass(sub.status)}`}
+                              title="Nhấn để cập nhật trạng thái"
+                              aria-label={`Cập nhật trạng thái ${sub.code}: ${sub.status}`}
+                            >
+                              <span
+                                className="td-dot"
+                                style={{
+                                  backgroundColor: getStatusDotColor(
+                                    sub.status,
+                                  ),
+                                }}
+                                aria-hidden="true"
+                              />
+                              {sub.status}
+                            </button>
 
                             <Link
                               to={`/tasks/${sub.code}`}
@@ -1824,18 +1846,15 @@ export function DetailTask({
                   options={STATUS_OPTIONS}
                   dotColor={getStatusDotColor}
                   size="xs"
+                  className="w-full bg-white data-[size=xs]:h-[22px] data-[size=xs]:px-2 data-[size=xs]:text-[10px] data-[size=xs]:[&_svg]:size-3"
                   onChange={(next) =>
                     persistTaskChange({
                       ...currentTask,
                       status: next,
-                      progress:
-                        next === "Hoàn thành"
-                          ? 100
-                          : next === "Cần làm"
-                            ? 0
-                            : currentTask.progress === 100
-                              ? 75
-                              : currentTask.progress,
+                      progress: deriveProgressForStatus(
+                        next,
+                        currentTask.progress,
+                      ),
                     })
                   }
                 />
@@ -2473,6 +2492,12 @@ export function DetailTask({
           </div>
         </div>
       )}
+
+      <TaskStatusDialog
+        task={statusDialogTarget?.task ?? null}
+        onOpenChange={(open) => !open && setStatusDialogTarget(null)}
+        onConfirm={handleConfirmStatusDialog}
+      />
     </section>
   );
 }

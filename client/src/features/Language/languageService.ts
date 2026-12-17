@@ -154,8 +154,6 @@ const catalogs: Record<string, LanguageCatalog> = {
     "Thông báo": "Notifications",
     "thông báo mới": "new notifications",
     "Cài đặt ngôn ngữ": "Language settings",
-    "Skipli Classroom Management System ©2024":
-      "Skipli Classroom Management System ©2024",
     "Ngôn ngữ": "Language",
     "Ngôn ngữ giao diện": "Interface language",
     "Tiếng Việt": "Vietnamese",

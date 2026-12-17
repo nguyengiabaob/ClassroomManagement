@@ -10,7 +10,7 @@ import {
   Plus,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useSelector } from "react-redux";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -24,6 +24,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { CreateTaskDialog } from "@/features/Task/CreateTaskDialog";
+import type { TaskWithProject } from "@/features/Task/detailTaskData";
 import type { RootState } from "../../redux/store";
 
 type Project = {
@@ -170,7 +172,31 @@ const MetricCard = ({
 const InstructorDashboardPage = () => {
   const user = useSelector((state: RootState) => state.users);
   const firstName = user?.name?.trim().split(/\s+/).at(-1) || "Quân";
-  console.log("dsadasd", user);
+  const [tasks, setTasks] = useState<UpcomingTask[]>(() => upcomingTasks);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+
+  const handleTaskCreated = (created: TaskWithProject) => {
+    const [, mm = "11", dd = "10"] = (created.dueDate || "").split("-");
+    const monthNum = Number(mm);
+    const tone: UpcomingTask["tone"] =
+      created.priority === "Cao"
+        ? "rust"
+        : created.priority === "Trung bình"
+          ? "amber"
+          : "green";
+
+    setTasks((prev) => [
+      {
+        month: Number.isFinite(monthNum) && monthNum > 0 ? `T${monthNum}` : "T11",
+        day: dd || "10",
+        title: `${created.code} · ${created.title}`,
+        detail: `${created.assignee} · ${created.projectName}`,
+        label: `Ưu tiên ${created.priority.toLowerCase()}`,
+        tone,
+      },
+      ...prev,
+    ]);
+  };
 
   return (
     <main className="min-h-screen w-full bg-[#f7f7f4] text-slate-900">
@@ -359,7 +385,7 @@ const InstructorDashboardPage = () => {
               <div>
                 <h2 className="text-xl font-bold">Công việc sắp tới</h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  3 công việc hôm nay
+                  {tasks.length} công việc hôm nay
                 </p>
               </div>
               <Button
@@ -373,10 +399,10 @@ const InstructorDashboardPage = () => {
             </div>
 
             <Card className="gap-0 overflow-hidden rounded-2xl border-slate-200/80 py-0 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
-              {upcomingTasks.map((task, index) => (
+              {tasks.map((task, index) => (
                 <div
-                  key={`${task.title}-${task.day}`}
-                  className={`flex gap-4 p-4 ${index !== upcomingTasks.length - 1 ? "border-b border-slate-100" : ""}`}
+                  key={`${task.title}-${task.day}-${index}`}
+                  className={`flex gap-4 p-4 ${index !== tasks.length - 1 ? "border-b border-slate-100" : ""}`}
                 >
                   <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#f6ebd5] text-center text-[#855f1b]">
                     <div className="leading-none">
@@ -405,6 +431,7 @@ const InstructorDashboardPage = () => {
             <Button
               type="button"
               variant="outline"
+              onClick={() => setIsCreateOpen(true)}
               className="mt-4 h-14 w-full border-2 border-dashed border-slate-300 bg-transparent text-slate-600 hover:border-[#b88d3e] hover:bg-white hover:text-[#855f1b]"
             >
               <Plus /> Thêm công việc
@@ -433,6 +460,12 @@ const InstructorDashboardPage = () => {
           </aside>
         </section>
       </div>
+
+      <CreateTaskDialog
+        open={isCreateOpen}
+        onOpenChange={setIsCreateOpen}
+        onCreated={handleTaskCreated}
+      />
     </main>
   );
 };

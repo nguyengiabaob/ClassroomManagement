@@ -41,6 +41,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { loadAppSettings } from "@/features/Settings/settingsService";
 import type { ProjectItem } from "@/features/Project/projectService";
 import {
   MATERIAL_CATEGORIES,
@@ -194,7 +195,9 @@ export default function MaterialsPage({
   );
 
   const [activeTab, setActiveTab] = useState<MaterialTab>("all");
-  const [inventoryView, setInventoryView] = useState<InventoryView>("table");
+  const [inventoryView, setInventoryView] = useState<InventoryView>(
+    () => loadAppSettings().materials.defaultView,
+  );
   const [categoryFilter, setCategoryFilter] = useState<"all" | MaterialCategory>(
     "all",
   );
@@ -227,9 +230,12 @@ export default function MaterialsPage({
   const [editingItem, setEditingItem] = useState<MaterialItem | null>(null);
   const [formCode, setFormCode] = useState("");
   const [formName, setFormName] = useState("");
-  const [formCategory, setFormCategory] =
-    useState<MaterialCategory>("Cốt thép & Kết cấu");
-  const [formUnit, setFormUnit] = useState("Tấn");
+  const [formCategory, setFormCategory] = useState<MaterialCategory>(
+    () => loadAppSettings().materials.defaultCategory,
+  );
+  const [formUnit, setFormUnit] = useState(
+    () => loadAppSettings().materials.defaultUnit,
+  );
   const [formProjectCode, setFormProjectCode] = useState(
     project?.projectCode ?? "HZ-2026",
   );
@@ -239,7 +245,9 @@ export default function MaterialsPage({
   const [formSupplier, setFormSupplier] = useState("");
   const [formZone, setFormZone] = useState("");
   const [formEtaDate, setFormEtaDate] = useState("");
-  const [formCocqVerified, setFormCocqVerified] = useState(true);
+  const [formCocqVerified, setFormCocqVerified] = useState(
+    () => loadAppSettings().materials.requireCocqByDefault,
+  );
   const [formError, setFormError] = useState("");
 
   // Delete Confirmation Dialog
@@ -629,11 +637,12 @@ export default function MaterialsPage({
   };
 
   const openCreateModal = () => {
+    const matSettings = loadAppSettings().materials;
     setEditingItem(null);
     setFormCode("");
     setFormName("");
-    setFormCategory("Cốt thép & Kết cấu");
-    setFormUnit("Tấn");
+    setFormCategory(matSettings.defaultCategory);
+    setFormUnit(matSettings.defaultUnit);
     setFormProjectCode(project?.projectCode ?? "HZ-2026");
     setFormPlannedQty("100");
     setFormStockQty("50");
@@ -641,7 +650,7 @@ export default function MaterialsPage({
     setFormSupplier("");
     setFormZone("");
     setFormEtaDate("");
-    setFormCocqVerified(true);
+    setFormCocqVerified(matSettings.requireCocqByDefault);
     setFormError("");
     setIsFormOpen(true);
   };

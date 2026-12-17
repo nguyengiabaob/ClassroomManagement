@@ -5,12 +5,8 @@
 
 @custom-variant dark (&:is(.dark *));
 #root {
-  /* margin: 0 auto; */
-  /* padding: 2rem; */
-  /* text-align: center; */
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
+  width: 100%;
+  min-height: 100dvh;
 }
 
 .logo {
@@ -164,6 +160,10 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    overflow-x: clip;
   }
   body {
     @apply bg-background text-foreground;

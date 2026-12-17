@@ -14,7 +14,9 @@ import UserManagement from "@/features/UserManagement/UserManagement";
 import NotFound from "@/components/Layout/NotFound";
 import DetailTask from "@/features/Task/detailTask";
 import TasksListPage from "@/features/Task/TasksListPage";
-import LanguageSettingsPage from "@/features/Language/LanguageSettingsPage";
+import NotificationsPage from "@/features/Notifications/NotificationsPage";
+import SettingsPage from "@/features/Settings/SettingsPage";
+import AccountPage from "@/features/Account/AccountPage";
 
 const RoutesApp = () => {
   return (
@@ -49,7 +51,10 @@ const RoutesMainApp = () => {
         <Route path="/personnel" element={<UserManagement />}></Route>
         <Route path="/users" element={<UserManagement />}></Route>
         <Route path="/chat" element={<ChatPage />}></Route>
-        <Route path="/settings" element={<LanguageSettingsPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/account" element={<AccountPage />} />
+        <Route path="/profile" element={<Navigate to="/account" replace />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

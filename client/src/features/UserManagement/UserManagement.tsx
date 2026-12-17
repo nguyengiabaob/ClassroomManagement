@@ -40,8 +40,22 @@ const DEPT_COLORS = [
   "#b8b7b2", // Warm grey
 ];
 
+const DEPT_SHORT_LABELS: Record<string, string> = {
+  "Ban chỉ huy công trường": "Ban chỉ huy",
+  "Phòng Kết cấu & Thi công": "Kết cấu & Thi công",
+  "Phòng Cơ điện (M&E)": "Cơ điện (M&E)",
+  "Ban An toàn lao động (HSE)": "An toàn (HSE)",
+  "Phòng Hồ sơ QA/QC & Trắc đạc": "Hồ sơ QA/QC",
+};
+
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))} ₫`;
+}
+
+function formatMillionVnd(amount: number): string {
+  if (amount <= 0) return "0 ₫";
+  if (amount < 1_000_000) return formatVnd(amount);
+  return `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(amount / 1_000_000)} tr ₫`;
 }
 
 const SORT_LABELS: Record<"code" | "dailyRate" | "workDays", string> = {
@@ -88,6 +102,9 @@ export default function UserManagement() {
   const [departmentFilter, setDepartmentFilter] = useState<string>("Tất cả");
   const [sortBy, setSortBy] = useState<"code" | "dailyRate" | "workDays">(
     "code",
+  );
+  const [chartMetric, setChartMetric] = useState<"workdays" | "payroll">(
+    "workdays",
   );
 
   // Create / Edit Modal state
@@ -170,15 +187,64 @@ export default function UserManagement() {
     ).size;
 
     const deptBreakdown = DEPARTMENT_OPTIONS.map((dept, index) => {
-      const count = employees.filter((e) => e.department === dept).length;
+      const members = employees.filter((e) => e.department === dept);
+      const count = members.length;
       const share = total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
+      const workDays = members.reduce((sum, e) => sum + e.workDaysMonth, 0);
+      const targetDays = members.reduce((sum, e) => sum + e.targetDaysMonth, 0);
+      const payroll = members.reduce(
+        (sum, e) => sum + e.dailyRate * e.workDaysMonth,
+        0,
+      );
+      const workPct =
+        targetDays > 0 ? Math.round((workDays / targetDays) * 100) : 0;
       return {
         department: dept,
+        shortLabel: DEPT_SHORT_LABELS[dept] ?? dept,
         count,
         share,
+        workDays,
+        targetDays,
+        workPct,
+        payroll,
         color: DEPT_COLORS[index % DEPT_COLORS.length],
       };
     }).filter((item) => item.count > 0);
+
+    const maxDeptPayroll = Math.max(
+      1,
+      ...deptBreakdown.map((item) => item.payroll),
+    );
+
+    const circumference = 2 * Math.PI * 38;
+    const rawSegments = EMPLOYEE_STATUS_OPTIONS.map((st) => {
+      const count = employees.filter((e) => e.status === st).length;
+      const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+      return {
+        status: st,
+        count,
+        pct,
+        color: getEmployeeStatusDotColor(st),
+      };
+    });
+    const nonZeroCount = rawSegments.filter((s) => s.count > 0).length;
+    let arcOffset = 0;
+    const statusSegments = rawSegments.map((seg) => {
+      const rawLen = total > 0 ? (seg.count / total) * circumference : 0;
+      const drawLen =
+        seg.count > 0
+          ? nonZeroCount > 1
+            ? Math.max(1.5, rawLen - 2)
+            : rawLen
+          : 0;
+      const dashOffset = -arcOffset;
+      arcOffset += rawLen;
+      return {
+        ...seg,
+        dashArray: `${drawLen} ${circumference}`,
+        dashOffset,
+      };
+    });
 
     return {
       total,
@@ -192,6 +258,8 @@ export default function UserManagement() {
       totalMonthlyPayroll,
       activeProjectsCount,
       deptBreakdown,
+      maxDeptPayroll,
+      statusSegments,
     };
   }, [employees]);
 
@@ -371,135 +439,273 @@ export default function UserManagement() {
         </div>
       </header>
 
-      {/* Divided 4-Cell KPI Strip (§5: one container split by 1px hairlines, no icons, no sparklines) */}
+      {/* Visual Statistical Charts (§6: Thin Donut Ring + Ranked Horizontal Bar Chart) */}
       <div
-        className="um-kpi-strip"
+        className="um-charts-grid"
         role="region"
-        aria-label="Chỉ số định biên nhân sự"
+        aria-label="Biểu đồ thống kê nhân sự"
       >
-        <button
-          type="button"
-          className={`um-kpi-cell ${statusFilter === "Tất cả" ? "is-selected" : ""}`}
-          onClick={() => setStatusFilter("Tất cả")}
-        >
-          <span className="um-kpi-label">Tổng nhân sự định biên</span>
-          <span className="um-kpi-value is-lead">
-            {metrics.total}
-            <span className="um-kpi-unit">người</span>
-          </span>
-          <span className="um-kpi-delta">
-            Phân bổ tại {DEPARTMENT_OPTIONS.length} phòng ban chuyên môn
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={`um-kpi-cell ${statusFilter === "Đang làm việc" ? "is-selected" : ""}`}
-          onClick={() =>
-            setStatusFilter(
-              statusFilter === "Đang làm việc" ? "Tất cả" : "Đang làm việc",
-            )
-          }
-        >
-          <span className="um-kpi-label">Đang trực tại công trường</span>
-          <span className="um-kpi-value">
-            {metrics.active}
-            <span className="um-kpi-unit">/ {metrics.total}</span>
-          </span>
-          <span className="um-kpi-delta">
-            <span className="is-good">+{metrics.fieldTrip} đi công tác</span>{" "}
-            ngoài hiện trường
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={`um-kpi-cell ${statusFilter === "Nghỉ phép" ? "is-selected" : ""}`}
-          onClick={() =>
-            setStatusFilter(
-              statusFilter === "Nghỉ phép" ? "Tất cả" : "Nghỉ phép",
-            )
-          }
-        >
-          <span className="um-kpi-label">Ngày công tích lũy tháng 10</span>
-          <span className="um-kpi-value">
-            {metrics.totalWorkDays}
-            <span className="um-kpi-unit">/ {metrics.totalTargetDays} công</span>
-          </span>
-          <span className="um-kpi-delta">
-            Đạt{" "}
-            {metrics.totalTargetDays > 0
-              ? Math.round(
-                  (metrics.totalWorkDays / metrics.totalTargetDays) * 100,
-                )
-              : 0}
-            % kế hoạch định biên tháng
-          </span>
-        </button>
-
-        <div className="um-kpi-cell" style={{ cursor: "default" }}>
-          <span className="um-kpi-label">Quỹ lương công trường tạm tính</span>
-          <span className="um-kpi-value">
-            {formatVnd(metrics.totalMonthlyPayroll)}
-          </span>
-          <span className="um-kpi-delta">
-            Tổng hợp trực tiếp từ {metrics.totalWorkDays} ngày công thực tế
-          </span>
-        </div>
-      </div>
-
-      {/* Signature Element: 100% Stacked Bar of Department Allocation (§2.3, §6.1) */}
-      <div className="um-allocation-card">
-        <div className="um-allocation-head">
-          <h2 className="um-allocation-title">
-            Cơ cấu nhân lực theo phòng ban & ban chỉ huy
-          </h2>
-          <span className="um-allocation-meta">
-            Nhấn vào bộ phận để lọc danh sách ({metrics.total} nhân sự)
-          </span>
-        </div>
-
-        <div className="um-stacked-bar" role="img" aria-label="Tỷ trọng nhân sự theo bộ phận">
-          {metrics.deptBreakdown.map((item) => (
-            <div
-              key={item.department}
-              className="um-stacked-segment"
-              style={{
-                width: `${item.share}%`,
-                backgroundColor: item.color,
-              }}
-              title={`${item.department}: ${item.count} người (${item.share}%)`}
-            />
-          ))}
-        </div>
-
-        <div className="um-dept-legend">
-          {metrics.deptBreakdown.map((item) => {
-            const active = departmentFilter === item.department;
-            return (
+        {/* Chart 1: Attendance Status Distribution Donut Ring */}
+        <article className="um-chart-card">
+          <div className="um-chart-head">
+            <div>
+              <h2 className="um-chart-title">Trạng thái hiện diện</h2>
+              <span className="um-chart-sub">
+                <strong>
+                  {metrics.workingTotal}/{metrics.total}
+                </strong>{" "}
+                đang trực & công tác (
+                {metrics.total > 0
+                  ? Math.round((metrics.workingTotal / metrics.total) * 100)
+                  : 0}
+                %)
+              </span>
+            </div>
+            {statusFilter !== "Tất cả" && (
               <button
-                key={item.department}
                 type="button"
-                className={`um-dept-chip ${active ? "is-active" : ""}`}
-                onClick={() =>
-                  setDepartmentFilter(active ? "Tất cả" : item.department)
-                }
+                className="um-chart-clear"
+                onClick={() => setStatusFilter("Tất cả")}
               >
-                <span
-                  className="um-dept-dot"
-                  style={{ backgroundColor: item.color }}
-                />
-                <span>{item.department}</span>
-                <strong>{item.count}</strong>
-                <span>({item.share}%)</span>
+                Tất cả
               </button>
-            );
-          })}
-        </div>
+            )}
+          </div>
+
+          <div className="um-ring-layout">
+            <svg
+              width="92"
+              height="92"
+              viewBox="0 0 96 96"
+              className="um-ring-svg"
+              role="img"
+              aria-label={`Tổng ${metrics.total} nhân sự theo trạng thái`}
+            >
+              <circle
+                cx="48"
+                cy="48"
+                r="38"
+                fill="none"
+                stroke="#f0ebe0"
+                strokeWidth="7"
+              />
+              {metrics.statusSegments.map((seg) =>
+                seg.count > 0 ? (
+                  <circle
+                    key={seg.status}
+                    cx="48"
+                    cy="48"
+                    r="38"
+                    fill="none"
+                    stroke={seg.color}
+                    strokeWidth="7"
+                    strokeDasharray={seg.dashArray}
+                    strokeDashoffset={seg.dashOffset}
+                    transform="rotate(-90 48 48)"
+                  />
+                ) : null,
+              )}
+              <text
+                x="48"
+                y="46"
+                textAnchor="middle"
+                className="um-ring-total"
+              >
+                {metrics.total}
+              </text>
+              <text
+                x="48"
+                y="60"
+                textAnchor="middle"
+                className="um-ring-caption"
+              >
+                nhân sự
+              </text>
+            </svg>
+
+            <div className="um-ring-legend">
+              {metrics.statusSegments.map((seg) => {
+                const active = statusFilter === seg.status;
+                return (
+                  <button
+                    key={seg.status}
+                    type="button"
+                    className={`um-ring-row ${active ? "is-active" : ""}`}
+                    onClick={() =>
+                      setStatusFilter(active ? "Tất cả" : seg.status)
+                    }
+                  >
+                    <span className="um-ring-label">
+                      <span
+                        className="um-ring-dot"
+                        style={{ backgroundColor: seg.color }}
+                        aria-hidden="true"
+                      />
+                      <span>{seg.status}</span>
+                    </span>
+                    <span className="um-ring-val">
+                      <strong>{seg.count}</strong>
+                      <small>{seg.pct}%</small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </article>
+
+        {/* Chart 2: Ranked Department Workdays & Payroll Bars */}
+        <article className="um-chart-card">
+          <div className="um-chart-head">
+            <div>
+              <h2 className="um-chart-title">
+                {chartMetric === "workdays"
+                  ? "Ngày công theo phòng ban"
+                  : "Quỹ lương tạm tính theo phòng ban"}
+              </h2>
+              <span className="um-chart-sub">
+                {chartMetric === "workdays" ? (
+                  <>
+                    <strong>
+                      {metrics.totalWorkDays}/{metrics.totalTargetDays} công
+                    </strong>{" "}
+                    (
+                    {metrics.totalTargetDays > 0
+                      ? Math.round(
+                          (metrics.totalWorkDays / metrics.totalTargetDays) *
+                            100,
+                        )
+                      : 0}
+                    % kế hoạch tháng 10)
+                  </>
+                ) : (
+                  <>
+                    Tổng quỹ lương{" "}
+                    <strong>{formatVnd(metrics.totalMonthlyPayroll)}</strong>{" "}
+                    ({metrics.totalWorkDays} công thực tế)
+                  </>
+                )}
+              </span>
+            </div>
+
+            <div
+              className="um-chart-toggle"
+              role="group"
+              aria-label="Chọn chỉ số biểu đồ phòng ban"
+            >
+              <button
+                type="button"
+                className={chartMetric === "workdays" ? "is-active" : ""}
+                onClick={() => setChartMetric("workdays")}
+              >
+                Ngày công
+              </button>
+              <button
+                type="button"
+                className={chartMetric === "payroll" ? "is-active" : ""}
+                onClick={() => setChartMetric("payroll")}
+              >
+                Quỹ lương
+              </button>
+            </div>
+          </div>
+
+          <div className="um-bar-list">
+            {metrics.deptBreakdown.map((dept) => {
+              const active = departmentFilter === dept.department;
+              const widthPct =
+                chartMetric === "workdays"
+                  ? Math.min(100, dept.workPct)
+                  : Math.round((dept.payroll / metrics.maxDeptPayroll) * 100);
+              const barColor =
+                chartMetric === "workdays"
+                  ? dept.workPct >= 75
+                    ? "#b88d3e"
+                    : "#d97706"
+                  : "#1d1f20";
+              const payrollShare =
+                metrics.totalMonthlyPayroll > 0
+                  ? Math.round(
+                      (dept.payroll / metrics.totalMonthlyPayroll) * 100,
+                    )
+                  : 0;
+
+              return (
+                <button
+                  key={dept.department}
+                  type="button"
+                  className={`um-bar-row ${active ? "is-active" : ""}`}
+                  onClick={() =>
+                    setDepartmentFilter(active ? "Tất cả" : dept.department)
+                  }
+                  title={`${dept.department}: ${dept.count} người · ${dept.workDays}/${dept.targetDays} công · ${formatVnd(dept.payroll)}`}
+                >
+                  <span className="um-bar-name">
+                    {dept.shortLabel}
+                    <small>{dept.count} ng</small>
+                  </span>
+
+                  <span className="um-bar-track" aria-hidden="true">
+                    <span
+                      className="um-bar-fill"
+                      style={{
+                        width: `${widthPct}%`,
+                        backgroundColor: barColor,
+                      }}
+                    />
+                  </span>
+
+                  <span className="um-bar-val">
+                    {chartMetric === "workdays" ? (
+                      <>
+                        <strong>
+                          {dept.workDays}/{dept.targetDays}
+                        </strong>
+                        <small>{dept.workPct}%</small>
+                      </>
+                    ) : (
+                      <>
+                        <strong>{formatMillionVnd(dept.payroll)}</strong>
+                        <small>{payrollShare}%</small>
+                      </>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </article>
       </div>
 
       {/* Main Ledger Table Panel (§7) */}
       <div className="um-panel">
+        <div
+          className="um-status-tabs"
+          role="tablist"
+          aria-label="Lọc trạng thái nhân sự"
+        >
+          {(["Tất cả", ...EMPLOYEE_STATUS_OPTIONS] as const).map((st) => {
+            const count =
+              st === "Tất cả"
+                ? employees.length
+                : employees.filter((e) => e.status === st).length;
+            const isActive = statusFilter === st;
+            return (
+              <button
+                key={st}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`um-status-tab ${isActive ? "is-active" : ""}`}
+                onClick={() => setStatusFilter(st)}
+              >
+                <span>{st}</span>
+                <span className="um-tab-count um-num">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="um-toolbar">
           <div className="um-toolbar-left">
             <label className="um-search">
@@ -577,26 +783,9 @@ export default function UserManagement() {
             </Select>
           </div>
 
-          <div className="um-status-tabs" role="tablist" aria-label="Lọc trạng thái">
-            {(["Tất cả", ...EMPLOYEE_STATUS_OPTIONS] as const).map((st) => {
-              const count =
-                st === "Tất cả"
-                  ? employees.length
-                  : employees.filter((e) => e.status === st).length;
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === st}
-                  className={`um-status-tab ${statusFilter === st ? "is-active" : ""}`}
-                  onClick={() => setStatusFilter(st)}
-                >
-                  {st} ({count})
-                </button>
-              );
-            })}
-          </div>
+          <span className="um-count-summary">
+            Hiển thị {filteredEmployees.length} / {employees.length} nhân sự
+          </span>
         </div>
 
         {/* Honest Empty State Inside Frame (§11) */}
@@ -657,7 +846,7 @@ export default function UserManagement() {
                   const monthlyTotal = emp.dailyRate * emp.workDaysMonth;
 
                   return (
-                    <tr key={emp.id}>
+                    <tr key={emp.id} onClick={() => openEditModal(emp)}>
                       <td>
                         <div className="um-identity">
                           <span className={`um-avatar hue-${idx % 5}`}>
@@ -721,29 +910,41 @@ export default function UserManagement() {
                         <span
                           className={`um-pill ${getStatusPillClass(emp.status)}`}
                         >
-                          {emp.status}
+                          <span
+                            className="size-[5px] shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: getEmployeeStatusDotColor(
+                                emp.status,
+                              ),
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span>{emp.status}</span>
                         </span>
                       </td>
 
-                      <td className="is-num">
+                      <td
+                        className="is-num"
+                        onClick={(event) => event.stopPropagation()}
+                      >
                         <div className="um-row-actions">
                           <button
                             type="button"
-                            className="um-action-btn"
+                            className="um-icon-btn"
                             onClick={() => openEditModal(emp)}
                             aria-label={`Sửa thông tin ${emp.fullName}`}
+                            title="Sửa hồ sơ nhân sự"
                           >
-                            <Pencil size={13} />
-                            Sửa
+                            <Pencil size={14} />
                           </button>
                           <button
                             type="button"
-                            className="um-action-btn is-danger"
+                            className="um-icon-btn is-danger"
                             onClick={() => setDeletingEmployee(emp)}
                             aria-label={`Xóa ${emp.fullName}`}
+                            title="Xóa nhân sự"
                           >
-                            <Trash2 size={13} />
-                            Xóa
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       </td>

@@ -52,7 +52,11 @@ import { SAMPLE_DICTIONARY } from "./sampleTranslations";
 
 const ITEMS_PER_PAGE = 25;
 
-export default function LanguageSettingsPage() {
+export default function LanguageSettingsPage({
+  onBack,
+}: {
+  onBack?: () => void;
+}) {
   const { companyId: activeCompanyId, t } = useLanguage();
   const [settings, setSettings] = useState<CompanyLanguageSetting[]>(getCompanyLanguageSettings);
   const [searchQuery, setSearchQuery] = useState("");
@@ -301,6 +305,20 @@ export default function LanguageSettingsPage() {
         className="hidden"
         onChange={handleFileChange}
       />
+      {onBack && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onBack}
+            className="h-8 gap-1.5 border-[#d4d1c9] bg-white px-3 text-[13px] font-medium text-[#131416] hover:bg-[#f8f7f4]"
+          >
+            <ChevronLeft size={15} />
+            <span>Quay lại Cài đặt</span>
+          </Button>
+        </div>
+      )}
       {/* Header */}
       <header className="flex flex-col justify-between gap-4 border-b border-slate-200/80 pb-5 md:flex-row md:items-end">
         <div>

@@ -139,42 +139,56 @@ const AppSideBar = ({
           <CircleHelp className="size-[17px]" />
           {t("Hỗ trợ")}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-10 w-full justify-start gap-3 px-4 text-xs font-medium text-slate-600 hover:bg-[#fcf9f2] hover:text-[#855f1b]"
+        <NavLink
+          to="/account"
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            cn(
+              "flex h-10 w-full items-center gap-3 rounded-xl px-4 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35",
+              isActive
+                ? "bg-[#f6ebd5] font-semibold text-[#6d4d13]"
+                : "text-slate-600 hover:bg-[#fcf9f2] hover:text-[#855f1b]",
+            )
+          }
         >
           <UserRound className="size-[17px]" />
-          {t("Tài khoản")}
-        </Button>
+          <span>{t("Tài khoản")}</span>
+        </NavLink>
 
         {user && (
           <div
             className="mt-4 flex items-center gap-3 rounded-2xl border p-3"
             style={{ backgroundColor: "#fcf9f2", borderColor: "#e9dec6" }}
           >
-            <Avatar className="size-10 border border-white shadow-sm">
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="size-full object-cover"
-                />
-              ) : (
-                <AvatarFallback className="bg-[#deb975] text-xs font-bold text-[#1a1409]">
-                  {user.initials || user.name.charAt(0).toUpperCase()}
-                </AvatarFallback>
-              )}
-            </Avatar>
+            <NavLink
+              to="/account"
+              onClick={onNavigate}
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
+              title="Xem thông tin tài khoản"
+            >
+              <Avatar className="size-10 shrink-0 border border-white shadow-sm">
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <AvatarFallback className="bg-[#deb975] text-xs font-bold text-[#1a1409]">
+                    {user.initials || user.name.charAt(0).toUpperCase()}
+                  </AvatarFallback>
+                )}
+              </Avatar>
 
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold leading-4 text-slate-900">
-                {user.name}
-              </p>
-              <p className="mt-1 truncate text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                {user.role}
-              </p>
-            </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold leading-4 text-slate-900">
+                  {user.name}
+                </p>
+                <p className="mt-1 truncate text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  {user.role}
+                </p>
+              </div>
+            </NavLink>
 
             <Button
               type="button"

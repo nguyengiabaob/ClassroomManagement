@@ -1,56 +1,20 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlignLeft,
-  ArrowUpRight,
-  Building2,
-  CalendarDays,
   Check,
-  CheckCircle2,
-  CircleDashed,
-  ClipboardCheck,
-  ClipboardList,
-  ClipboardPlus,
-  Clock3,
-  Flag,
-  FolderKanban,
-  Layers,
   Plus,
   Search,
   SlidersHorizontal,
-  UserCheck,
   X,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import type {
-  ProjectTask,
-  TaskCategory,
-  TaskPriority,
-  TaskStatus,
-} from "@/features/Project/Detail/ProjectTasksTab";
+import type { TaskStatus } from "@/features/Project/Detail/ProjectTasksTab";
 import { getInitials } from "@/features/UserManagement/UserManagementService";
 import {
-  ASSIGNEE_OPTIONS,
   CATEGORY_OPTIONS,
+  deriveProgressForStatus,
   formatDateVi,
   getAvatarTone,
   getPriorityDotColor,
@@ -63,41 +27,13 @@ import {
   updateProjectTaskStorage,
   type TaskWithProject,
 } from "./detailTaskData";
+import { CreateTaskDialog } from "./CreateTaskDialog";
+import { TaskStatusDialog } from "./TaskStatusDialog";
 import "./detailTask.css";
 
 type StatusTab = "Tất cả" | TaskStatus;
 
 const STATUS_TABS: StatusTab[] = ["Tất cả", ...STATUS_OPTIONS];
-
-function getStatusTabVisual(tab: StatusTab) {
-  switch (tab) {
-    case "Cần làm":
-      return {
-        toneClass: "is-todo",
-        icon: <CircleDashed size={14} strokeWidth={2} color="#64748b" />,
-      };
-    case "Đang thực hiện":
-      return {
-        toneClass: "is-progress",
-        icon: <Clock3 size={14} strokeWidth={2} color="#b88d3e" />,
-      };
-    case "Chờ nghiệm thu":
-      return {
-        toneClass: "is-review",
-        icon: <ClipboardCheck size={14} strokeWidth={2} color="#d97706" />,
-      };
-    case "Hoàn thành":
-      return {
-        toneClass: "is-done",
-        icon: <CheckCircle2 size={14} strokeWidth={2} color="#247b50" />,
-      };
-    default:
-      return {
-        toneClass: "is-all",
-        icon: <Layers size={14} strokeWidth={2} color="#6d4d13" />,
-      };
-  }
-}
 
 export function TasksListPage() {
   const navigate = useNavigate();
@@ -134,18 +70,10 @@ export function TasksListPage() {
     };
   }, [isFilterOpen]);
 
-  // Create Task Dialog State
+  // Create Task & Status Dialog State
+  const [statusTargetTask, setStatusTargetTask] =
+    useState<TaskWithProject | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createTitle, setCreateTitle] = useState("");
-  const [createDesc, setCreateDesc] = useState("");
-  const [createProjectId, setCreateProjectId] = useState<number>(1);
-  const [createCategory, setCreateCategory] = useState<TaskCategory>("Kết cấu");
-  const [createPriority, setCreatePriority] =
-    useState<TaskPriority>("Trung bình");
-  const [createAssignee, setCreateAssignee] = useState<string>(
-    ASSIGNEE_OPTIONS[0],
-  );
-  const [createDueDate, setCreateDueDate] = useState("2026-11-10");
 
   const { topLevelTasks, subtaskSummaryMap } = useMemo(() => {
     const topLevel: TaskWithProject[] = [];
@@ -177,6 +105,14 @@ export function TasksListPage() {
     for (const t of topLevelTasks) {
       counts[t.status] = (counts[t.status] ?? 0) + 1;
     }
+    console.assert(
+      counts["Cần làm"] +
+        counts["Đang thực hiện"] +
+        counts["Chờ nghiệm thu"] +
+        counts["Hoàn thành"] ===
+        counts["Tất cả"],
+      "Task status counts must sum to total tasks",
+    );
     return counts;
   }, [topLevelTasks]);
 
@@ -248,58 +184,62 @@ export function TasksListPage() {
     navigate(`/tasks/${task.code}`, { state: buildTaskNavState(task) });
   };
 
-  const handleCreateTask = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const title = createTitle.trim();
-    if (!title) {
-      toast.error("Vui lòng nhập tên công việc");
-      return;
-    }
-
-    const projectMeta =
-      projectChoices.find((p) => p.id === createProjectId) ??
-      PROJECT_LIST_OPTIONS[0];
-    const codePrefix = projectMeta.code.split("-")[0] || "CV";
-
-    let created: ProjectTask | null = null;
-    updateProjectTaskStorage(
-      projectMeta.id,
-      topLevelTasks[0] ?? allTasks[0],
-      (existing) => {
-        const nextCodeIdx =
-          existing.reduce((max, item) => {
-            const match = item.code.match(/-T(\d+)$/);
-            return match ? Math.max(max, Number(match[1])) : max;
-          }, 0) + 1;
-        const nextId = existing.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-        const codeNum = String(nextCodeIdx).padStart(2, "0"); // taste-skill-ignore: task code SKU
-        created = {
-          id: nextId,
-          code: `${codePrefix}-T${codeNum}`,
-          title,
-          description: createDesc.trim(),
-          category: createCategory,
-          status: "Cần làm",
-          priority: createPriority,
-          assignee: createAssignee,
-          dueDate: createDueDate || "2026-11-10",
-          progress: 0,
-        };
-        return [created, ...existing];
-      },
+  const handleQuickStatusUpdate = (nextStatus: TaskStatus) => {
+    if (!statusTargetTask) return;
+    const nextProgress = deriveProgressForStatus(
+      nextStatus,
+      statusTargetTask.progress,
     );
+    const updatedTask: TaskWithProject = {
+      ...statusTargetTask,
+      status: nextStatus,
+      progress: nextProgress,
+    };
 
-    if (created) {
-      setAllTasks(loadAllAvailableTasks());
-      setCreateTitle("");
-      setCreateDesc("");
-      setIsCreateOpen(false);
-      toast.success(`Đã tạo công việc ${(created as ProjectTask).code}`);
-    }
+    updateProjectTaskStorage(
+      statusTargetTask.projectId,
+      statusTargetTask,
+      (list) =>
+        list.map((item) =>
+          item.id === statusTargetTask.id
+            ? { ...item, status: nextStatus, progress: nextProgress }
+            : item,
+        ),
+    );
+    setAllTasks((prev) =>
+      prev.map((item) =>
+        item.projectId === updatedTask.projectId && item.id === updatedTask.id
+          ? updatedTask
+          : item,
+      ),
+    );
+    toast.success(`Đã chuyển ${updatedTask.code} sang "${nextStatus}"`);
+    setStatusTargetTask(null);
   };
 
+  const renderStatusPill = (task: TaskWithProject, extraClass = "") => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setStatusTargetTask(task);
+      }}
+      className={`td-pill td-pill-interactive ${extraClass} ${getStatusPillClass(task.status)}`.trim()}
+      title="Nhấn để cập nhật trạng thái"
+      aria-label={`Cập nhật trạng thái ${task.code}: ${task.status}`}
+    >
+      <span
+        className="td-dot"
+        style={{ backgroundColor: getStatusDotColor(task.status) }}
+        aria-hidden="true"
+      />
+      {task.status}
+    </button>
+  );
+
   return (
-    <section className="td-sheet" aria-label="Danh sách công việc">
+    <section className="td-sheet tl-sheet" aria-label="Danh sách công việc">
       {/* Header */}
       <header className="td-header-wrap">
         <div className="td-hero-row">
@@ -326,17 +266,13 @@ export function TasksListPage() {
 
       {/* Body inside sheet */}
       <div className="td-main">
-        {/* Interactive Status Summary Strip */}
+        {/* Underline Status Tabs (reuses Tasteskill framed-sheet .td-tabs) */}
         <div
-          className="tl-status-strip"
+          className="td-tabs"
           role="tablist"
           aria-label="Lọc theo trạng thái"
         >
           {STATUS_TABS.map((tab) => {
-            const count = statusCounts[tab];
-            const total = topLevelTasks.length;
-            const share = total > 0 ? Math.round((count / total) * 100) : 0;
-            const visual = getStatusTabVisual(tab);
             const active = statusTab === tab;
             return (
               <button
@@ -344,31 +280,19 @@ export function TasksListPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                className={`tl-status-tab ${visual.toneClass} ${active ? "is-active" : ""}`}
+                className={`td-tab ${active ? "is-active" : ""}`}
                 onClick={() => setStatusTab(tab)}
               >
-                <span className="tl-status-head">
-                  <span aria-hidden="true">{visual.icon}</span>
-                  <span>{tab}</span>
-                </span>
-                <span className="tl-status-num-row td-num">
-                  <span className="tl-status-num">{count}</span>
-                  <span className="tl-status-share">
-                    {tab === "Tất cả"
-                      ? "tổng hạng mục"
-                      : total > 0
-                        ? `${share}%`
-                        : "—"}
-                  </span>
-                </span>
+                <span>{tab}</span>
+                <span className="td-tab-count td-num">{statusCounts[tab]}</span>
               </button>
             );
           })}
         </div>
 
         {/* Search & Filters Toolbar */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full sm:w-[290px]">
+        <div className="tl-toolbar">
+          <div className="tl-search-wrap">
             <Search
               size={14}
               className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#6b6b6b]"
@@ -383,156 +307,160 @@ export function TasksListPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="td-num mr-1 text-[13px] text-[#6b6b6b]">
+          <div className="tl-toolbar-right">
+            <span className="td-num text-[13px] whitespace-nowrap text-[#6b6b6b]">
               {filteredTasks.length} hạng mục
             </span>
 
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-[#6d4d13] hover:bg-[#f6ebd5]"
-              >
-                <X size={13} />
-                <span>Xóa lọc</span>
-              </button>
-            )}
-
-            <div className="relative" ref={filterContainerRef}>
-              <button
-                type="button"
-                onClick={() => setIsFilterOpen((prev) => !prev)}
-                aria-expanded={isFilterOpen}
-                aria-haspopup="dialog"
-                className={`tl-filter-btn ${
-                  isFilterOpen || activeFilterCount > 0 ? "is-active" : ""
-                }`}
-              >
-                <SlidersHorizontal size={14} />
-                <span>Bộ lọc</span>
-                {activeFilterCount > 0 && (
-                  <span className="tl-filter-count td-num">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
-
-              {isFilterOpen && (
-                <div
-                  className="tl-filter-popover"
-                  data-ui
-                  role="dialog"
-                  aria-label="Bộ lọc công việc"
+            <div className="flex items-center gap-2">
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[#6d4d13] hover:bg-[#f6ebd5]"
                 >
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="text-[13px] font-semibold text-[#111111]">
-                      Bộ lọc hạng mục
-                    </span>
-                    {activeFilterCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={resetAllFilters}
-                        className="text-xs font-medium text-[#6d4d13] hover:underline"
-                      >
-                        Đặt lại
-                      </button>
-                    )}
-                  </div>
+                  <X size={13} />
+                  <span>Xóa lọc</span>
+                </button>
+              )}
 
-                  <div className="tl-filter-group">
-                    <span className="tl-filter-group-label">Dự án</span>
-                    <div className="flex flex-col gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setProjectFilter("all")}
-                        className={`tl-filter-chip w-full justify-between ${
-                          projectFilter === "all" ? "is-selected" : ""
-                        }`}
-                      >
-                        <span>Tất cả dự án</span>
-                        {projectFilter === "all" && <Check size={13} />}
-                      </button>
-                      {projectChoices.map((proj) => {
-                        const selected = projectFilter === String(proj.id);
-                        return (
+              <div className="relative" ref={filterContainerRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsFilterOpen((prev) => !prev)}
+                  aria-expanded={isFilterOpen}
+                  aria-haspopup="dialog"
+                  className={`tl-filter-btn ${
+                    isFilterOpen || activeFilterCount > 0 ? "is-active" : ""
+                  }`}
+                >
+                  <SlidersHorizontal size={14} />
+                  <span>Bộ lọc</span>
+                  {activeFilterCount > 0 && (
+                    <span className="tl-filter-count td-num">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+
+                {isFilterOpen && (
+                  <div
+                    className="tl-filter-popover"
+                    data-ui
+                    role="dialog"
+                    aria-label="Bộ lọc công việc"
+                  >
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="text-[13px] font-semibold text-[#111111]">
+                        Bộ lọc hạng mục
+                      </span>
+                      {activeFilterCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={resetAllFilters}
+                          className="text-xs font-medium text-[#6d4d13] hover:underline"
+                        >
+                          Đặt lại
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="tl-filter-group">
+                      <span className="tl-filter-group-label">Dự án</span>
+                      <div className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setProjectFilter("all")}
+                          className={`tl-filter-chip w-full justify-between ${
+                            projectFilter === "all" ? "is-selected" : ""
+                          }`}
+                        >
+                          <span>Tất cả dự án</span>
+                          {projectFilter === "all" && <Check size={13} />}
+                        </button>
+                        {projectChoices.map((proj) => {
+                          const selected = projectFilter === String(proj.id);
+                          return (
+                            <button
+                              key={proj.id}
+                              type="button"
+                              onClick={() => setProjectFilter(String(proj.id))}
+                              className={`tl-filter-chip w-full justify-between ${
+                                selected ? "is-selected" : ""
+                              }`}
+                            >
+                              <span className="truncate">{proj.name}</span>
+                              {selected && (
+                                <Check size={13} className="shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="tl-filter-group">
+                      <span className="tl-filter-group-label">Mức ưu tiên</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPriorityFilter("all")}
+                          className={`tl-filter-chip ${
+                            priorityFilter === "all" ? "is-selected" : ""
+                          }`}
+                        >
+                          Mọi mức
+                        </button>
+                        {PRIORITY_OPTIONS.map((p) => (
                           <button
-                            key={proj.id}
+                            key={p}
                             type="button"
-                            onClick={() => setProjectFilter(String(proj.id))}
-                            className={`tl-filter-chip w-full justify-between ${
-                              selected ? "is-selected" : ""
+                            onClick={() => setPriorityFilter(p)}
+                            className={`tl-filter-chip ${
+                              priorityFilter === p ? "is-selected" : ""
                             }`}
                           >
-                            <span className="truncate">{proj.name}</span>
-                            {selected && (
-                              <Check size={13} className="shrink-0" />
-                            )}
+                            <span
+                              className="td-dot"
+                              style={{
+                                backgroundColor: getPriorityDotColor(p),
+                              }}
+                            />
+                            {p}
                           </button>
-                        );
-                      })}
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="tl-filter-group">
-                    <span className="tl-filter-group-label">Mức ưu tiên</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setPriorityFilter("all")}
-                        className={`tl-filter-chip ${
-                          priorityFilter === "all" ? "is-selected" : ""
-                        }`}
-                      >
-                        Mọi mức
-                      </button>
-                      {PRIORITY_OPTIONS.map((p) => (
+                    <div className="tl-filter-group">
+                      <span className="tl-filter-group-label">Phân loại</span>
+                      <div className="flex flex-wrap gap-1.5">
                         <button
-                          key={p}
                           type="button"
-                          onClick={() => setPriorityFilter(p)}
+                          onClick={() => setCategoryFilter("all")}
                           className={`tl-filter-chip ${
-                            priorityFilter === p ? "is-selected" : ""
+                            categoryFilter === "all" ? "is-selected" : ""
                           }`}
                         >
-                          <span
-                            className="td-dot"
-                            style={{ backgroundColor: getPriorityDotColor(p) }}
-                          />
-                          {p}
+                          Tất cả
                         </button>
-                      ))}
+                        {CATEGORY_OPTIONS.map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setCategoryFilter(cat)}
+                            className={`tl-filter-chip ${
+                              categoryFilter === cat ? "is-selected" : ""
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-
-                  <div className="tl-filter-group">
-                    <span className="tl-filter-group-label">Phân loại</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setCategoryFilter("all")}
-                        className={`tl-filter-chip ${
-                          categoryFilter === "all" ? "is-selected" : ""
-                        }`}
-                      >
-                        Tất cả
-                      </button>
-                      {CATEGORY_OPTIONS.map((cat) => (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => setCategoryFilter(cat)}
-                          className={`tl-filter-chip ${
-                            categoryFilter === cat ? "is-selected" : ""
-                          }`}
-                        >
-                          {cat}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -557,20 +485,16 @@ export function TasksListPage() {
           </div>
         ) : (
           <>
-            {/* Desktop Table */}
-            <div className="td-table-wrap hidden md:block">
+            {/* Desktop Table (5 spacious columns; full-width title above clean metadata) */}
+            <div className="td-table-wrap tl-desktop-table">
               <table className="td-table">
                 <thead>
                   <tr>
                     <th>Hạng mục công việc</th>
                     <th>Phụ trách</th>
-                    <th>Ưu tiên</th>
                     <th className="is-num">Tiến độ</th>
-                    <th className="is-num">Hạn bàn giao</th>
-                    <th>Trạng thái</th>
-                    <th className="text-right">
-                      <span className="sr-only">Chi tiết</span>
-                    </th>
+                    <th className="is-num">Hạn</th>
+                    <th className="is-num">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -598,26 +522,37 @@ export function TasksListPage() {
                         }}
                       >
                         <td>
-                          <div className="flex items-baseline gap-2">
-                            <span className="td-num shrink-0 text-xs font-medium text-[#6b6b6b]">
+                          <Link
+                            to={`/tasks/${task.code}`}
+                            state={buildTaskNavState(task)}
+                            className="tl-link block leading-snug"
+                          >
+                            {task.title}
+                          </Link>
+                          <div className="td-num mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#6b6b6b]">
+                            <span className="font-medium text-[#6d4d13]">
                               {task.code}
                             </span>
-                            <Link
-                              to={`/tasks/${task.code}`}
-                              state={buildTaskNavState(task)}
-                              className="tl-link"
-                            >
-                              {task.title}
-                            </Link>
-                          </div>
-                          <div className="sub mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#6b6b6b]">
+                            <span aria-hidden="true">·</span>
                             <span>{task.projectName}</span>
                             <span aria-hidden="true">·</span>
                             <span>{task.category}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <span
+                                className="td-dot"
+                                style={{
+                                  backgroundColor: getPriorityDotColor(
+                                    task.priority,
+                                  ),
+                                }}
+                              />
+                              {task.priority}
+                            </span>
                             {subSummary && subSummary.total > 0 && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="td-num">
+                                <span>
                                   {subSummary.done}/{subSummary.total} việc con
                                 </span>
                               </>
@@ -628,7 +563,7 @@ export function TasksListPage() {
                         <td className="whitespace-nowrap">
                           <span className="inline-flex items-center gap-2 text-[13px] text-[#353736]">
                             <span
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
                               style={{
                                 backgroundColor: tone.bg,
                                 color: tone.fg,
@@ -637,20 +572,6 @@ export function TasksListPage() {
                               {getInitials(task.assignee)}
                             </span>
                             <span>{task.assignee}</span>
-                          </span>
-                        </td>
-
-                        <td className="whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5 text-[13px] text-[#353736]">
-                            <span
-                              className="td-dot"
-                              style={{
-                                backgroundColor: getPriorityDotColor(
-                                  task.priority,
-                                ),
-                              }}
-                            />
-                            {task.priority}
                           </span>
                         </td>
 
@@ -680,30 +601,11 @@ export function TasksListPage() {
                           </span>
                         </td>
 
-                        <td className="whitespace-nowrap">
-                          <span
-                            className={`td-pill ${getStatusPillClass(task.status)}`}
-                          >
-                            <span
-                              className="td-dot"
-                              style={{
-                                backgroundColor: getStatusDotColor(task.status),
-                              }}
-                            />
-                            {task.status}
-                          </span>
-                        </td>
-
-                        <td className="text-right">
-                          <Link
-                            to={`/tasks/${task.code}`}
-                            state={buildTaskNavState(task)}
-                            className="td-icon-open"
-                            aria-label={`Xem chi tiết ${task.code}`}
-                            title="Mở chi tiết"
-                          >
-                            <ArrowUpRight size={15} />
-                          </Link>
+                        <td
+                          className="is-num whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {renderStatusPill(task)}
                         </td>
                       </tr>
                     );
@@ -712,55 +614,77 @@ export function TasksListPage() {
               </table>
             </div>
 
-            {/* Mobile List */}
-            <div className="td-rows md:hidden">
+            {/* Compact 3-Line Rows (< 1120px — clean full-width titles, zero clutter) */}
+            <div className="tl-compact-list">
               {filteredTasks.map((task) => {
                 const subSummary = subtaskSummaryMap.get(
                   `${task.projectId}:${task.id}`,
                 );
+                const isDone = task.status === "Hoàn thành";
+                const isOverdue =
+                  !isDone && task.dueDate && task.dueDate < "2026-10-27";
+
                 return (
                   <Link
                     key={`${task.projectId}:${task.id}`}
                     to={`/tasks/${task.code}`}
                     state={buildTaskNavState(task)}
-                    className="td-row block no-underline"
+                    className="tl-card-row"
                   >
-                    <div className="flex w-full items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-xs text-[#6b6b6b] td-num">
-                          <span className="font-medium">{task.code}</span>
-                          <span>·</span>
-                          <span className="truncate">{task.projectName}</span>
-                        </div>
-                        <div className="mt-0.5 text-sm font-medium text-[#111111]">
-                          {task.title}
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#5f6368] td-num">
-                          <span>{task.assignee}</span>
-                          <span>·</span>
-                          <span>{task.progress}%</span>
-                          <span>·</span>
-                          <span>Hạn {formatDateVi(task.dueDate)}</span>
-                          {subSummary && subSummary.total > 0 && (
-                            <>
-                              <span>·</span>
-                              <span>
-                                {subSummary.done}/{subSummary.total} việc con
-                              </span>
-                            </>
-                          )}
-                        </div>
+                    <div className="tl-card-top td-num">
+                      <div className="tl-card-meta-left">
+                        <span className="tl-card-code">{task.code}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{task.projectName}</span>
                       </div>
-                      <span
-                        className={`td-pill shrink-0 ${getStatusPillClass(task.status)}`}
-                      >
+                      {renderStatusPill(task, "shrink-0")}
+                    </div>
+
+                    <div className="tl-card-title">{task.title}</div>
+
+                    <div className="tl-card-foot td-num">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate">{task.assignee}</span>
+                        <span aria-hidden="true" className="text-[#c5c1b8]">
+                          ·
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1">
+                          <span
+                            className="td-dot"
+                            style={{
+                              backgroundColor: getPriorityDotColor(
+                                task.priority,
+                              ),
+                            }}
+                          />
+                          {task.priority}
+                        </span>
+                        {subSummary && subSummary.total > 0 && (
+                          <>
+                            <span aria-hidden="true" className="text-[#c5c1b8]">
+                              ·
+                            </span>
+                            <span className="shrink-0 text-xs text-[#6b6b6b]">
+                              {subSummary.done}/{subSummary.total} việc con
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <span className="tl-card-stats">
+                        <span className="font-medium text-[#111111]">
+                          {task.progress}%
+                        </span>
+                        <span aria-hidden="true">·</span>
                         <span
-                          className="td-dot"
-                          style={{
-                            backgroundColor: getStatusDotColor(task.status),
-                          }}
-                        />
-                        {task.status}
+                          className={
+                            isOverdue
+                              ? "font-medium text-[#831c1e]"
+                              : "text-[#5f6368]"
+                          }
+                        >
+                          {formatDateVi(task.dueDate)}
+                        </span>
                       </span>
                     </div>
                   </Link>
@@ -772,250 +696,19 @@ export function TasksListPage() {
       </div>
 
       {/* Create Task Dialog */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="max-w-[700px] sm:max-w-[700px]">
-          <DialogHeader>
-            <div className="td-dialog-head-row">
-              <span className="td-dialog-icon-badge" aria-hidden="true">
-                <ClipboardPlus size={19} strokeWidth={1.75} />
-              </span>
-              <div>
-                <DialogTitle>Tạo công việc mới</DialogTitle>
-                <DialogDescription>
-                  Thêm hạng mục thi công hoặc nghiệm thu vào dự án để theo dõi
-                  tiến độ và QA/QC.
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-          <form onSubmit={handleCreateTask} className="flex flex-col">
-            <DialogBody className="flex flex-col gap-4">
-              <div>
-                <label htmlFor="create-task-title" className="td-field-label">
-                  <ClipboardList size={14} aria-hidden="true" />
-                  <span>
-                    Tên công việc <span className="text-red-600">*</span>
-                  </span>
-                </label>
-                <Input
-                  id="create-task-title"
-                  value={createTitle}
-                  onChange={(e) => setCreateTitle(e.target.value)}
-                  placeholder="Ví dụ: Nghiệm thu thép dầm sàn tầng 6 Block A"
-                  className="h-10 border-[#d4d1c9] bg-white"
-                  required
-                />
-              </div>
+      <CreateTaskDialog
+        open={isCreateOpen}
+        onOpenChange={setIsCreateOpen}
+        projectOptions={projectChoices}
+        fallbackTasks={allTasks}
+        onCreated={() => setAllTasks(loadAllAvailableTasks())}
+      />
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div>
-                  <label className="td-field-label">
-                    <Building2 size={14} aria-hidden="true" />
-                    <span>Dự án áp dụng</span>
-                  </label>
-                  <Select
-                    value={String(createProjectId)}
-                    onValueChange={(v) => {
-                      if (v) setCreateProjectId(Number(v));
-                    }}
-                  >
-                    <SelectTrigger className="w-full bg-white text-[13px]">
-                      <SelectValue>
-                        <span className="inline-flex items-center gap-2 truncate">
-                          <Building2
-                            size={14}
-                            className="shrink-0 text-[#6d4d13]"
-                          />
-                          <span className="truncate">
-                            {projectChoices.find((p) => p.id === createProjectId)
-                              ?.name ?? PROJECT_LIST_OPTIONS[0].name}
-                          </span>
-                        </span>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {projectChoices.map((p) => (
-                        <SelectItem key={p.id} value={String(p.id)}>
-                          <Building2
-                            size={14}
-                            className="shrink-0 text-[#6b6b6b]"
-                          />
-                          <span className="truncate">{p.name}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <label className="td-field-label">
-                    <UserCheck size={14} aria-hidden="true" />
-                    <span>Kỹ sư phụ trách</span>
-                  </label>
-                  <Select
-                    value={createAssignee}
-                    onValueChange={(v) => {
-                      if (v) setCreateAssignee(v);
-                    }}
-                  >
-                    <SelectTrigger className="w-full bg-white text-[13px]">
-                      <SelectValue>
-                        {(() => {
-                          const tone = getAvatarTone(createAssignee);
-                          return (
-                            <span className="inline-flex items-center gap-2 truncate">
-                              <span
-                                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
-                                style={{
-                                  backgroundColor: tone.bg,
-                                  color: tone.fg,
-                                }}
-                              >
-                                {getInitials(createAssignee)}
-                              </span>
-                              <span className="truncate">{createAssignee}</span>
-                            </span>
-                          );
-                        })()}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ASSIGNEE_OPTIONS.map((person) => {
-                        const tone = getAvatarTone(person);
-                        return (
-                          <SelectItem key={person} value={person}>
-                            <span
-                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
-                              style={{
-                                backgroundColor: tone.bg,
-                                color: tone.fg,
-                              }}
-                            >
-                              {getInitials(person)}
-                            </span>
-                            <span className="truncate">{person}</span>
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                <div>
-                  <label className="td-field-label">
-                    <FolderKanban size={14} aria-hidden="true" />
-                    <span>Phân loại</span>
-                  </label>
-                  <Select
-                    value={createCategory}
-                    onValueChange={(v) => {
-                      if (v) setCreateCategory(v as TaskCategory);
-                    }}
-                  >
-                    <SelectTrigger className="w-full bg-white text-[13px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CATEGORY_OPTIONS.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <label className="td-field-label">
-                    <Flag size={14} aria-hidden="true" />
-                    <span>Mức ưu tiên</span>
-                  </label>
-                  <Select
-                    value={createPriority}
-                    onValueChange={(v) => {
-                      if (v) setCreatePriority(v as TaskPriority);
-                    }}
-                  >
-                    <SelectTrigger className="w-full bg-white text-[13px]">
-                      <SelectValue>
-                        <span className="inline-flex items-center gap-1.5 truncate">
-                          <span
-                            className="td-dot"
-                            style={{
-                              backgroundColor:
-                                getPriorityDotColor(createPriority),
-                            }}
-                          />
-                          {createPriority}
-                        </span>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PRIORITY_OPTIONS.map((p) => (
-                        <SelectItem key={p} value={p}>
-                          <span
-                            className="td-dot"
-                            style={{ backgroundColor: getPriorityDotColor(p) }}
-                          />
-                          {p}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <label htmlFor="create-task-due" className="td-field-label">
-                    <CalendarDays size={14} aria-hidden="true" />
-                    <span>Hạn bàn giao</span>
-                  </label>
-                  <Input
-                    id="create-task-due"
-                    type="date"
-                    value={createDueDate}
-                    onChange={(e) => setCreateDueDate(e.target.value)}
-                    className="h-9.5 border-[#d4d1c9] bg-white td-num"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="create-task-desc" className="td-field-label">
-                  <AlignLeft size={14} aria-hidden="true" />
-                  <span>Mô tả phạm vi công việc</span>
-                </label>
-                <textarea
-                  id="create-task-desc"
-                  rows={3}
-                  value={createDesc}
-                  onChange={(e) => setCreateDesc(e.target.value)}
-                  placeholder="Yêu cầu kỹ thuật, bản vẽ áp dụng hoặc ghi chú..."
-                  className="w-full rounded-md border border-[#d4d1c9] bg-white px-3 py-2.5 text-sm text-[#111111] placeholder:text-[#6b6b6b] focus:border-[#b88d3e] focus:outline-none"
-                />
-              </div>
-            </DialogBody>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsCreateOpen(false)}
-              >
-                Hủy
-              </Button>
-              <Button
-                type="submit"
-                className="gap-1.5 bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
-              >
-                <Plus size={15} />
-                <span>Tạo công việc</span>
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <TaskStatusDialog
+        task={statusTargetTask}
+        onOpenChange={(open) => !open && setStatusTargetTask(null)}
+        onConfirm={handleQuickStatusUpdate}
+      />
     </section>
   );
 }

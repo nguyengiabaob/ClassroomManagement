@@ -127,6 +127,8 @@ export interface fileItem {
   ownerTone: "teal" | "amber" | "slate";
   modified: string;
   size: string;
+  rawSize?: number;
+  uploadedBy?: number;
   url?: string | null;
   description?: string | null;
   projectId?: number;
@@ -236,10 +238,18 @@ export const getFileKind = (name?: string | null, mimeType?: string | null): fil
 
 export const getFileDownloadUrl = (url?: string | null): string => {
   if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  const clean = url.trim().replace(/\\/g, "/");
   const configuredBase = AxiosClient.init().defaults.baseURL;
   const baseUrl = (configuredBase || "https://techserver.longdainam.com").replace(/\/+$/, "");
-  return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
+  const full =
+    clean.startsWith("http://") || clean.startsWith("https://")
+      ? clean
+      : `${baseUrl}${clean.startsWith("/") ? "" : "/"}${clean}`;
+  try {
+    return decodeURI(full) === full ? encodeURI(full) : full;
+  } catch {
+    return full;
+  }
 };
 
 export const normalizeFolderPath = (path?: string | null): string => {
@@ -282,12 +292,13 @@ export const normalizeFileItem = (
     return {
       id: 0,
       name: "Không tên",
-      kind: "drawing",
-      owner: "Hệ thống",
-      initials: "HT",
-      ownerTone: "teal",
-      modified: "Hôm nay",
+      kind: "other",
+      owner: "-",
+      initials: "-",
+      ownerTone: "slate",
+      modified: "-",
       size: "-",
+      rawSize: 0,
     };
   }
 
@@ -297,18 +308,19 @@ export const normalizeFileItem = (
 
   const owner =
     item.owner ||
-    (item.uploadedBy ? `Người dùng #${item.uploadedBy}` : "Ban Quản Lý");
+    (item.uploadedBy ? `Thành viên #${item.uploadedBy}` : "-");
 
   const initials =
     item.initials ||
-    owner
-      .split(" ")
-      .filter(Boolean)
-      .map((w: string) => w[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() ||
-    "QL";
+    (owner === "-"
+      ? "-"
+      : owner
+          .split(" ")
+          .filter(Boolean)
+          .map((w: string) => w[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase() || "TV");
 
   const rawDate = item.modified || item.updatedAt || item.createdAt;
   const modified = rawDate
@@ -317,8 +329,9 @@ export const normalizeFileItem = (
         month: "short",
         day: "numeric",
       })
-    : "Hôm nay";
+    : "-";
 
+  const rawSize = typeof item.size === "number" && item.size >= 0 ? item.size : 0;
   const size =
     typeof item.size === "number"
       ? formatFileSize(item.size)
@@ -334,12 +347,16 @@ export const normalizeFileItem = (
     ? "folder"
     : item.kind || getFileKind(item.originalName || name || item.url, item.mimeType);
 
+  const rawUrl =
+    item.url ||
+    (item.key ? `/uploads/${item.key.replace(/^\/+/, "")}` : undefined);
+
   const folder =
     normalizeFolderPath(item.folder) ||
-    (kind === "folder" ? "" : extractFolderFromUrl(item.url));
+    (kind === "folder" ? "" : extractFolderFromUrl(rawUrl));
 
   return {
-    id: item.id ?? Math.floor(Math.random() * 100000),
+    id: item.id ?? 0,
     name,
     kind,
     owner,
@@ -347,7 +364,9 @@ export const normalizeFileItem = (
     ownerTone: item.ownerTone || (kind === "folder" ? "amber" : "teal"),
     modified,
     size: kind === "folder" ? "-" : size,
-    url: item.url,
+    rawSize: kind === "folder" ? 0 : rawSize,
+    uploadedBy: item.uploadedBy,
+    url: rawUrl,
     description: item.description,
     projectId: item.projectId,
     taskId: item.taskId,
