@@ -57,15 +57,13 @@ export const Header = ({
 
       {/* Mobile Brand Indicator */}
       <div className="mr-2 flex shrink-0 items-center gap-2 lg:hidden">
-        <span
-          className="size-7 shrink-0 rounded-lg border border-[#cfa65a]"
-          style={{
-            backgroundColor: "#deb975",
-            boxShadow: "0 4px 10px rgba(184, 141, 62, 0.24)",
-          }}
+        <img
+          src="/images/ldn-favicon.png"
+          alt="LDN Design & Construction"
+          className="size-8 shrink-0 object-contain"
         />
         <span className="hidden text-sm font-bold tracking-tight text-slate-900 sm:inline">
-          ConstructFriendly
+          LDN Design &amp; Construction
         </span>
       </div>
 
