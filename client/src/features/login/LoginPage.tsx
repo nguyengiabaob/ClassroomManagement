@@ -32,7 +32,7 @@ import { useNavigate } from "react-router";
 import { useDispatch } from "react-redux";
 import { saveUserlogined } from "@/redux/usersReducer";
 import "./LoginPage.css";
-
+//moi
 declare global {
   interface Window {
     google?: {
@@ -335,7 +335,9 @@ const LoginPage = () => {
               <Building2 size={20} strokeWidth={2.15} />
             </span>
             <div>
-              <strong className="auth-card__brand-name">ConstructFriendly</strong>
+              <strong className="auth-card__brand-name">
+                ConstructFriendly
+              </strong>
               <span className="auth-card__brand-tag">
                 {isVi ? "Cổng xác thực tài khoản" : "Workspace Sign-In"}
               </span>
@@ -434,7 +436,11 @@ const LoginPage = () => {
                     {isVi ? "Quên mật khẩu?" : "Forgot password?"}
                   </button>
                 </div>
-                <Button className="login-submit" type="submit" disabled={loading}>
+                <Button
+                  className="login-submit"
+                  type="submit"
+                  disabled={loading}
+                >
                   {loading ? (
                     <Spinner />
                   ) : (
@@ -517,7 +523,11 @@ const LoginPage = () => {
                     />
                   </div>
                 </div>
-                <Button className="login-submit" type="submit" disabled={loading}>
+                <Button
+                  className="login-submit"
+                  type="submit"
+                  disabled={loading}
+                >
                   {loading ? (
                     <Spinner />
                   ) : (
@@ -553,7 +563,11 @@ const LoginPage = () => {
                     />
                   </div>
                 </div>
-                <Button className="login-submit" type="submit" disabled={loading}>
+                <Button
+                  className="login-submit"
+                  type="submit"
+                  disabled={loading}
+                >
                   {loading ? (
                     <Spinner />
                   ) : (
