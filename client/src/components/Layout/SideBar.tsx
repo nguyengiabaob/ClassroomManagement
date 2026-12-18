@@ -52,12 +52,13 @@ const AppSideBar = ({
         to="/dashboard"
         aria-label={`${brandName} - ${t("Tổng quan")}`}
         onClick={onNavigate}
-        className="mb-7 mr-7 inline-flex shrink-0 items-center self-start rounded-lg bg-transparent px-1 py-1 outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-[#b88d3e]/50"
+        className="mb-7 flex w-full shrink-0 items-center justify-center rounded-lg py-1 outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-[#b88d3e]/60"
       >
         <img
           src="/images/ldn-logo.png"
           alt={brandName}
-          className="h-11 w-auto max-w-full object-contain"
+          className="h-14 w-auto max-w-full object-contain"
+          style={{ filter: "brightness(0.5) contrast(1.25) saturate(1.65)" }}
         />
       </NavLink>
 
