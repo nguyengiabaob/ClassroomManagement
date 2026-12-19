@@ -23,7 +23,8 @@ export class AxiosClient {
   static init() {
     if (!AxiosClient.instance) {
       AxiosClient.instance = axios.create({
-        baseURL: "http://localhost:3000",
+        baseURL: import.meta.env.BACKEND_URL,
+        //baseURL: "http://localhost:3000",
         //baseURL: "https://techserver.longdainam.com",
         headers: {
           "Content-Type": "application/json",
