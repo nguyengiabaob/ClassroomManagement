@@ -1102,7 +1102,7 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
             <Button
               type="button"
               onClick={openCreateModal}
-              className="h-[34px] bg-[#1a1409] text-[13px] font-semibold text-white hover:bg-[#332916]"
+              className="h-[34px] bg-[var(--action)] text-[13px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
             >
               <Plus size={15} />
               Thêm nhân sự mới
@@ -1523,7 +1523,7 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
               </Button>
               <Button
                 type="submit"
-                className="h-9 border border-[#cfa65a] bg-[#deb975] text-[13px] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+                className="h-9 border border-[var(--action)] bg-[var(--action)] text-[13px] font-semibold text-white hover:border-[var(--action-hover)] hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
               >
                 Cập nhật trạng thái
               </Button>

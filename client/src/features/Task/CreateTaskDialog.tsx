@@ -377,7 +377,7 @@ export function CreateTaskDialog({
             </Button>
             <Button
               type="submit"
-              className="gap-1.5 bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+              className="gap-1.5 bg-[var(--action)] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
             >
               <Plus size={15} />
               <span>Tạo công việc</span>

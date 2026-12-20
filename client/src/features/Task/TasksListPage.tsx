@@ -255,7 +255,7 @@ export function TasksListPage() {
             <button
               type="button"
               onClick={() => setIsCreateOpen(true)}
-              className="td-primary-btn"
+              className="td-primary-btn td-action-btn"
             >
               <Plus size={15} />
               <span>Tạo công việc</span>

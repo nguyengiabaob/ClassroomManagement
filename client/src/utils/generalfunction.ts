@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Building,
   Files,
+  GitBranch,
   Home,
   ListTodo,
   Package,
@@ -26,6 +27,7 @@ export const defaultSections: MenuSection[] = [
     items: [
       { title: "Vật tư", url: "/materials", icon: Package },
       { title: "Nhân sự", url: "/personnel", icon: Users },
+      { title: "Quy trình", url: "/workflows", icon: GitBranch },
       { title: "Cài đặt", url: "/settings", icon: Settings },
     ],
   },

@@ -432,7 +432,7 @@ const InstructorDashboardPage = () => {
               type="button"
               variant="outline"
               onClick={() => setIsCreateOpen(true)}
-              className="mt-4 h-14 w-full border-2 border-dashed border-slate-300 bg-transparent text-slate-600 hover:border-[#b88d3e] hover:bg-white hover:text-[#855f1b]"
+              className="mt-4 h-14 w-full border-2 border-dashed border-[#93c5fd] bg-[#eff6ff] text-[#1d4ed8] hover:border-[var(--action)] hover:bg-[#dbeafe] hover:text-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
             >
               <Plus /> Thêm công việc
             </Button>

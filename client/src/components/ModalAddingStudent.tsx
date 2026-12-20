@@ -127,7 +127,7 @@ export default function ModalAddingStudent({
             </Button>
             <Button
               type="submit"
-              className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+              className="h-9 rounded-[6px] bg-[var(--action)] px-4 text-[13.5px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
             >
               {isEditing ? "Save changes" : "Add student"}
             </Button>

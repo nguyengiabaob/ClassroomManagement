@@ -176,15 +176,25 @@
 }
 
 .mp-btn-primary {
-  border: 1px solid var(--mp-teal-hover);
-  background: var(--mp-teal);
-  color: #1a1409;
+  border: 1px solid var(--action);
+  background: var(--action);
+  color: var(--action-ink);
   font-weight: 600;
 }
 
 .mp-btn-primary:hover:not(:disabled) {
-  background: var(--mp-teal-hover);
-  border-color: var(--mp-teal-strong);
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+.mp-btn-primary:active:not(:disabled) {
+  background: var(--action-active);
+  border-color: var(--action-active);
+}
+
+.mp-btn-primary:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
 }
 
 .mp-btn-primary:disabled {

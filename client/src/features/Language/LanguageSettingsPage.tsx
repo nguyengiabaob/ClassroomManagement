@@ -337,7 +337,7 @@ export default function LanguageSettingsPage({
         <Button
           type="button"
           onClick={() => setIsAddCompanyOpen(true)}
-          className="h-10 rounded-xl bg-[#deb975] px-4 text-sm font-semibold text-[#1a1409] shadow-xs hover:bg-[#cfa65a] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
+          className="h-10 rounded-xl bg-[var(--action)] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
         >
           <Plus size={16} className="mr-1.5" />
           {t("Thêm công ty")}
@@ -398,7 +398,7 @@ export default function LanguageSettingsPage({
               <Button
                 type="button"
                 onClick={() => setIsAddCompanyOpen(true)}
-                className="mt-4 h-9 rounded-lg bg-[#deb975] px-3.5 text-xs font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+                className="mt-4 h-9 rounded-lg bg-[var(--action)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
               >
                 <Plus size={14} className="mr-1" /> {t("Thêm công ty")}
               </Button>
@@ -632,7 +632,7 @@ export default function LanguageSettingsPage({
               <Button
                 type="submit"
                 disabled={!newCompanyId.trim()}
-                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
+                className="h-9 rounded-[6px] bg-[var(--action)] px-4 text-[13.5px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
               >
                 {t("Lưu thay đổi")}
               </Button>
@@ -708,7 +708,7 @@ export default function LanguageSettingsPage({
               </Button>
               <Button
                 type="submit"
-                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+                className="h-9 rounded-[6px] bg-[var(--action)] px-4 text-[13.5px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
               >
                 {t("Lưu thay đổi")}
               </Button>
@@ -857,7 +857,7 @@ export default function LanguageSettingsPage({
                       setNewValue("");
                       setIsAddKeyModalOpen(true);
                     }}
-                    className="h-8 rounded-[6px] bg-[#deb975] px-2.5 text-[12.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] sm:px-3"
+                    className="h-8 rounded-[6px] bg-[var(--action)] px-2.5 text-[12.5px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] sm:px-3"
                   >
                     <Plus size={14} className="mr-1" />
                     Thêm từ khóa
@@ -1217,7 +1217,7 @@ export default function LanguageSettingsPage({
               <Button
                 type="submit"
                 disabled={!newKey.trim()}
-                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
+                className="h-9 rounded-[6px] bg-[var(--action)] px-4 text-[13.5px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:border-[#e4e8ea] disabled:bg-[#ebedee] disabled:text-[#6b6b6b] disabled:opacity-100"
               >
                 Lưu từ khóa
               </Button>
@@ -1278,7 +1278,7 @@ export default function LanguageSettingsPage({
               </Button>
               <Button
                 type="submit"
-                className="h-9 rounded-[6px] bg-[#deb975] px-4 text-[13.5px] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+                className="h-9 rounded-[6px] bg-[var(--action)] px-4 text-[13.5px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
               >
                 Cập nhật bản dịch
               </Button>

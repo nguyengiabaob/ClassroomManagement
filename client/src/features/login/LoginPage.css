@@ -147,7 +147,7 @@
 }
 
 .auth-card {
-  width: min(100%, 448px);
+  width: min(100%, 560px);
   overflow: hidden;
   border: 1px solid var(--login-border);
   border-radius: 16px;
@@ -159,7 +159,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 26px;
+  padding: 20px 32px;
   border-bottom: 1px solid var(--login-rule);
   background-color: var(--login-band);
 }
@@ -181,7 +181,7 @@
 }
 
 .auth-card__inner {
-  padding: 22px 26px 24px;
+  padding: 28px 32px 30px;
 }
 
 .auth-mode-tabs {
@@ -379,6 +379,27 @@
 .login-submit:hover {
   background-color: var(--login-accent-hover) !important;
   border-color: var(--login-accent-strong);
+}
+
+.login-submit--action {
+  border-color: var(--action);
+  color: var(--action-ink) !important;
+  background-color: var(--action);
+}
+
+.login-submit--action:hover {
+  background-color: var(--action-hover) !important;
+  border-color: var(--action-hover);
+}
+
+.login-submit--action:active {
+  background-color: var(--action-active) !important;
+  border-color: var(--action-active);
+}
+
+.login-submit--action:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
 }
 
 .auth-divider {

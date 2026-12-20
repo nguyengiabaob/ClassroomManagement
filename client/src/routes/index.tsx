@@ -17,6 +17,8 @@ import TasksListPage from "@/features/Task/TasksListPage";
 import NotificationsPage from "@/features/Notifications/NotificationsPage";
 import SettingsPage from "@/features/Settings/SettingsPage";
 import AccountPage from "@/features/Account/AccountPage";
+import WorkflowPage from "@/features/Workflow/WorkflowPage";
+import WorkflowDesignerPage from "@/features/Workflow/WorkflowDesignerPage";
 
 const RoutesApp = () => {
   return (
@@ -50,6 +52,8 @@ const RoutesMainApp = () => {
         <Route path="/tasks/:taskId" element={<DetailTask />}></Route>
         <Route path="/personnel" element={<UserManagement />}></Route>
         <Route path="/users" element={<UserManagement />}></Route>
+        <Route path="/workflows" element={<WorkflowPage />}></Route>
+        <Route path="/workflows/:workflowId" element={<WorkflowDesignerPage />}></Route>
         <Route path="/chat" element={<ChatPage />}></Route>
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

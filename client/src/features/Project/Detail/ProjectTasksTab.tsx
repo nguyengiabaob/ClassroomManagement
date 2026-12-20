@@ -758,7 +758,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
           <Button
             type="button"
             onClick={openCreateModal}
-            className="bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+            className="bg-[var(--action)] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
           >
             <Plus size={17} />
             Tạo công việc đầu tiên

@@ -1,10 +1,9 @@
-import { CircleHelp, CirclePlus, LogOut, UserRound } from "lucide-react";
+import { CircleHelp, LogOut, UserRound } from "lucide-react";
 import type { ElementType } from "react";
 import { NavLink } from "react-router";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { defaultSections } from "@/utils";
 import { useLanguage } from "@/features/Language/LanguageContext";
@@ -112,18 +111,6 @@ const AppSideBar = ({
             </section>
           ))}
         </nav>
-
-        <Separator className="my-5 bg-[#efe9dc]" />
-
-        <Button
-          render={<NavLink to="/projects" onClick={onNavigate} />}
-          variant="ghost"
-          className="h-13 w-full justify-center gap-2 rounded-xl border border-[#e6ce9e] bg-[#f6ebd5] text-sm font-bold text-[#855f1b] hover:bg-[#efe0be] hover:text-[#6d4d13]"
-          style={{ backgroundColor: "#f6ebd5", color: "#855f1b" }}
-        >
-          <CirclePlus className="size-[18px]" />
-          {t("Dự án mới")}
-        </Button>
       </div>
 
       <div className="mt-5 shrink-0 space-y-1">

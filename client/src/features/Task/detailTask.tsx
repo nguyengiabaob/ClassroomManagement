@@ -1235,10 +1235,9 @@ export function DetailTask({
 
                     <Button
                       type="button"
-                      variant="outline"
                       size="sm"
                       onClick={openAddSubtaskModal}
-                      className="h-7 gap-1 border-[#d4d1c9] bg-white px-2.5 text-xs font-medium text-[#111111] hover:bg-[#f8f7f4]"
+                      className="h-7 gap-1 bg-[var(--action)] px-2.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
                     >
                       <Plus size={13} />
                       <span>Tạo chi tiết</span>
@@ -1418,10 +1417,9 @@ export function DetailTask({
                   />
                   <Button
                     type="submit"
-                    variant="outline"
                     size="sm"
                     disabled={!newSubtaskTitle.trim()}
-                    className="h-9 border-[#d4d1c9] bg-white px-4 font-medium text-[#111111] hover:bg-[#f8f7f4] disabled:opacity-50"
+                    className="h-9 bg-[var(--action)] px-4 font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:opacity-50"
                   >
                     Thêm nhanh
                   </Button>
@@ -1518,10 +1516,9 @@ export function DetailTask({
                   />
                   <Button
                     type="submit"
-                    variant="outline"
                     size="sm"
                     disabled={!newStepTitle.trim()}
-                    className="h-9 border-[#d4d1c9] bg-white px-4 font-medium text-[#111111] hover:bg-[#f8f7f4] disabled:opacity-50"
+                    className="h-9 bg-[var(--action)] px-4 font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:opacity-50"
                   >
                     Thêm bước
                   </Button>
@@ -2147,7 +2144,7 @@ export function DetailTask({
               </Button>
               <Button
                 type="submit"
-                className="gap-1.5 bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+                className="gap-1.5 bg-[var(--action)] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
               >
                 <Plus size={15} />
                 <span>Lưu việc con</span>
@@ -2286,7 +2283,7 @@ export function DetailTask({
               </Button>
               <Button
                 type="submit"
-                className="gap-1.5 bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a]"
+                className="gap-1.5 bg-[var(--action)] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
               >
                 <Save size={14} />
                 <span>Lưu thay đổi</span>

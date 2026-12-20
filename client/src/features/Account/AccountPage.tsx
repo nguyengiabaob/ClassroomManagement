@@ -381,7 +381,7 @@ export default function AccountPage() {
             <Button
               type="submit"
               disabled={!isDirty}
-              className="h-9 border border-[#cfa65a] bg-[#deb975] px-4 text-[13px] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:opacity-50"
+              className="h-9 border border-[var(--action)] bg-[var(--action)] px-4 text-[13px] font-semibold text-white hover:border-[var(--action-hover)] hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:opacity-50"
             >
               Lưu thay đổi
             </Button>

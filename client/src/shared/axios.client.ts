@@ -22,8 +22,10 @@ export class AxiosClient {
 
   static init() {
     if (!AxiosClient.instance) {
+      console.log("dssadas", import.meta.env);
+
       AxiosClient.instance = axios.create({
-        baseURL: import.meta.env.BACKEND_URL,
+        baseURL: import.meta.env.VITE_BACKEND_URL,
         //baseURL: "http://localhost:3000",
         //baseURL: "https://techserver.longdainam.com",
         headers: {

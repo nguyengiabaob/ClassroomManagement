@@ -96,17 +96,28 @@
   height: 34px;
   padding: 0 14px;
   border-radius: var(--radius-control);
-  border: 1px solid #cfa65a;
-  background-color: var(--primary);
-  color: #1a1409;
+  border: 1px solid var(--action);
+  background-color: var(--action);
+  color: var(--action-ink);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .um-btn-primary:hover {
-  background-color: #cfa65a;
+  background-color: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+.um-btn-primary:active {
+  background-color: var(--action-active);
+  border-color: var(--action-active);
+}
+
+.um-btn-primary:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
 }
 
 .um-btn-secondary {

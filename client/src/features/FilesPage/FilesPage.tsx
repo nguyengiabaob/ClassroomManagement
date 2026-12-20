@@ -1044,7 +1044,7 @@ const FilesPage = () => {
           <button
             type="button"
             disabled={uploading}
-            className="fp-btn fp-btn-primary"
+            className="fp-btn fp-btn-action"
             onClick={openFilePicker}
           >
             {uploading ? (
@@ -1287,7 +1287,7 @@ const FilesPage = () => {
               )}
               <button
                 type="button"
-                className="fp-btn fp-btn-primary fp-btn-sm"
+                className="fp-btn fp-btn-action fp-btn-sm"
                 onClick={openFilePicker}
               >
                 <UploadCloud size={15} />
@@ -1747,7 +1747,7 @@ const FilesPage = () => {
               <button
                 type="submit"
                 disabled={!newFolderName.trim() || creatingFolder}
-                className="fp-btn fp-btn-primary fp-btn-sm"
+                className="fp-btn fp-btn-action fp-btn-sm"
               >
                 {creatingFolder ? (
                   <>
@@ -1825,7 +1825,7 @@ const FilesPage = () => {
                   renameValue.trim() === renameItem?.name ||
                   renaming
                 }
-                className="fp-btn fp-btn-primary fp-btn-sm"
+                className="fp-btn fp-btn-action fp-btn-sm"
               >
                 {renaming ? "Đang lưu..." : "Lưu thay đổi"}
               </button>

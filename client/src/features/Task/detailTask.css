@@ -157,6 +157,27 @@
   border-color: var(--td-accent-strong);
 }
 
+.td-action-btn {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-ink);
+}
+
+.td-action-btn:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+.td-action-btn:active {
+  background: var(--action-active);
+  border-color: var(--action-active);
+}
+
+.td-action-btn:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
+}
+
 .td-primary-btn.is-done {
   background: var(--td-pos-bg);
   border-color: #a7f3d0;

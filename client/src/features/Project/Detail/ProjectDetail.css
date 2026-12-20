@@ -1082,9 +1082,9 @@
   height: 42px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid #cfa65a;
-  background: #deb975;
-  color: #1a1409;
+  border: 1px solid var(--action);
+  background: var(--action);
+  color: var(--action-ink);
   font-size: 13.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -1096,12 +1096,17 @@
 }
 
 .project-tasks-add-btn:hover {
-  background: #cfa65a;
-  border-color: #b88d3e;
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+.project-tasks-add-btn:active {
+  background: var(--action-active);
+  border-color: var(--action-active);
 }
 
 .project-tasks-add-btn:focus-visible {
-  outline: 2px solid rgba(184, 141, 62, 0.35);
+  outline: 2px solid var(--action-ring);
   outline-offset: 2px;
 }
 
@@ -2016,15 +2021,24 @@
   height: 36px;
   border-radius: 6px !important;
   border: 0 !important;
-  background: #deb975 !important;
-  color: #1a1409 !important;
+  background: var(--action) !important;
+  color: var(--action-ink) !important;
   font-size: 13.5px !important;
   font-weight: 600 !important;
   box-shadow: none !important;
 }
 
 .task-modal__submit-btn:hover {
-  background: #cfa65a !important;
+  background: var(--action-hover) !important;
+}
+
+.task-modal__submit-btn:active {
+  background: var(--action-active) !important;
+}
+
+.task-modal__submit-btn:focus-visible {
+  outline: 2px solid var(--action-ring) !important;
+  outline-offset: 2px !important;
 }
 
 /* Employee Picker inside Task Modal */
@@ -2222,18 +2236,29 @@
   height: 34px;
   padding: 0 14px;
   border-radius: 6px;
-  border: 1px solid #1a1409;
-  background: #1a1409;
-  color: #ffffff;
+  border: 1px solid var(--action);
+  background: var(--action);
+  color: var(--action-ink);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .emp-primary-btn:hover {
-  background: #332916;
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+.emp-primary-btn:active {
+  background: var(--action-active);
+  border-color: var(--action-active);
+}
+
+.emp-primary-btn:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
 }
 
 /* Team Cover Strip (Cover Matrix / Accent Ladder) */
@@ -3123,9 +3148,9 @@
   height: 34px;
   padding: 0 12px;
   border-radius: 6px;
-  border: 1px solid #cfa65a;
-  background: #deb975;
-  color: #1a1409;
+  border: 1px solid var(--action);
+  background: var(--action);
+  color: var(--action-ink);
   font-size: 12.5px;
   font-weight: 600;
   display: inline-flex;
@@ -3133,11 +3158,22 @@
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .emp-history-add-btn:hover {
-  background: #cfa65a;
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+.emp-history-add-btn:active {
+  background: var(--action-active);
+  border-color: var(--action-active);
+}
+
+.emp-history-add-btn:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
 }
 
 .emp-history-table-wrap {

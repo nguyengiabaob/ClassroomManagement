@@ -524,7 +524,7 @@ const LoginPage = () => {
                   </div>
                 </div>
                 <Button
-                  className="login-submit"
+                  className="login-submit login-submit--action"
                   type="submit"
                   disabled={loading}
                 >

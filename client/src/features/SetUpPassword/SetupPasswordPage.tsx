@@ -95,7 +95,7 @@ export default function SetupPasswordPage() {
                 </div>
                 {confirmation && <p id="password-match" className={`setup-password-hint${passwordsMatch ? " is-valid" : " is-error"}`} aria-live="polite">{passwordsMatch ? "Mật khẩu xác nhận đã khớp." : "Mật khẩu xác nhận chưa khớp."}</p>}
               </div>
-              <Button className="login-submit" type="submit" disabled={loading || password.length < 6 || !passwordsMatch}>
+              <Button className="login-submit login-submit--action" type="submit" disabled={loading || password.length < 6 || !passwordsMatch}>
                 {loading ? <><Spinner />Đang lưu mật khẩu…</> : <>Lưu mật khẩu mới<ArrowRight size={19} /></>}
               </Button>
             </form>

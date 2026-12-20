@@ -2,7 +2,7 @@
 :root {
   --fp-surface: #ffffff;
   --fp-subtle: #f7f9fa;
-  --fp-hover: #f2f8f7;
+  --fp-hover: #faf4e6;
   --fp-border: #e3eaec;
   --fp-rule: #edf2f4;
   --fp-control: #cad5db;
@@ -119,8 +119,9 @@
 }
 
 .fp-btn-secondary:hover:not(:disabled) {
-  background: var(--fp-subtle);
-  border-color: #9bb0ba;
+  background: var(--brand-fade);
+  border-color: var(--brand-border);
+  color: var(--brand-bold);
 }
 
 .fp-btn-primary {
@@ -132,6 +133,27 @@
 .fp-btn-primary:hover:not(:disabled) {
   background: var(--fp-teal-hover);
   border-color: var(--fp-teal-hover);
+}
+
+.fp-btn-action {
+  border: 1px solid var(--action);
+  background: var(--action);
+  color: var(--action-ink);
+}
+
+.fp-btn-action:hover:not(:disabled) {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+.fp-btn-action:active:not(:disabled) {
+  background: var(--action-active);
+  border-color: var(--action-active);
+}
+
+.fp-btn-action:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
 }
 
 .fp-btn-danger {
@@ -160,9 +182,9 @@
 }
 
 .fp-icon-btn:hover {
-  background: var(--fp-subtle);
-  border-color: var(--fp-border);
-  color: var(--fp-teal-ink);
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-bold);
 }
 
 .fp-icon-btn.is-danger:hover {
@@ -235,9 +257,9 @@
 }
 
 .fp-crumb-back:hover {
-  border-color: var(--fp-teal-bd);
-  background: var(--fp-teal-soft);
-  color: var(--fp-teal-ink);
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-bold);
 }
 
 .fp-crumb-btn {
@@ -254,8 +276,8 @@
 }
 
 .fp-crumb-btn:hover {
-  color: var(--fp-teal-ink);
-  background: var(--fp-hover);
+  color: var(--brand-bold);
+  background: var(--brand-soft);
 }
 
 .fp-crumb-btn.is-current {
@@ -352,7 +374,7 @@
 }
 
 .fp-search-clear:hover {
-  color: var(--fp-ink);
+  color: var(--brand-bold);
 }
 
 .fp-toolbar-right {
@@ -393,6 +415,11 @@
   transition: background-color 120ms ease, color 120ms ease;
 }
 
+.fp-view-btn:hover:not(.is-active) {
+  background: var(--brand-fade);
+  color: var(--brand-bold);
+}
+
 .fp-view-btn.is-active {
   background: var(--fp-surface);
   color: var(--fp-teal-ink);
@@ -421,7 +448,8 @@
 }
 
 .fp-select-trigger:hover {
-  border-color: #9bb0ba;
+  border-color: var(--brand-strong);
+  background: var(--brand-fade);
 }
 
 .fp-select-trigger:focus-visible,
@@ -454,8 +482,8 @@
 }
 
 .fp-select-item[data-highlighted] {
-  background: var(--fp-teal-soft);
-  color: var(--fp-teal-ink);
+  background: var(--brand-soft);
+  color: var(--brand-bold);
 }
 
 /* 3. List Table View */
@@ -566,7 +594,7 @@
 }
 
 .fp-table tbody tr:hover .fp-item-name {
-  color: var(--fp-teal-ink);
+  color: var(--brand-bold);
 }
 
 .fp-item-sub {
@@ -658,8 +686,8 @@
 }
 
 .fp-card:hover {
-  border-color: var(--fp-teal-bd);
-  background: #fcfffe;
+  border-color: var(--brand-border);
+  background: var(--fp-hover);
 }
 
 .fp-card-preview {
@@ -714,7 +742,7 @@
 }
 
 .fp-card:hover .fp-card-title {
-  color: var(--fp-teal-ink);
+  color: var(--brand-bold);
 }
 
 .fp-card-foot {

@@ -140,6 +140,7 @@ const catalogs: Record<string, LanguageCatalog> = {
     "Vấn đề": "Issues",
     "Vật tư": "Materials",
     "Nhân sự": "People",
+    "Quy trình": "Workflows",
     "Cài đặt": "Settings",
     "CHÍNH": "WORKSPACE",
     "VẬN HÀNH": "OPERATIONS",

@@ -160,7 +160,7 @@ export function TaskStatusDialog({
             <Button
               type="submit"
               disabled={!hasChanged}
-              className="gap-1.5 bg-[#deb975] font-semibold text-[#1a1409] hover:bg-[#cfa65a] disabled:opacity-50"
+              className="gap-1.5 bg-[var(--action)] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:opacity-50"
             >
               Cập nhật trạng thái
             </Button>
