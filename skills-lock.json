@@ -1,10 +1,23 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
+    "brandkit": {
+      "source": "C:/Users/baong/projectsCompany/Work/.agents/skills/brandkit",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/brandkit/SKILL.md",
+      "computedHash": "a250c7b41aecacc412260de2fb429d36ada5f668388aad1770289fa3e5c4f740"
+    },
     "design-taste-frontend": {
       "source": "C:/Users/PC/.gemini/antigravity/brain/8102d42e-f121-4b9c-a3da-24ec8caefdeb/scratch/taste-skill-main",
       "sourceType": "local",
       "computedHash": "69021ac7e671c0c0d85d65b570003cef360b1c296323fa28c042884e146478ca"
+    },
+    "ponytail": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail/SKILL.md",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b"
     }
   }
 }

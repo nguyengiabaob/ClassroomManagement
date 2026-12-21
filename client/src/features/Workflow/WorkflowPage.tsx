@@ -1,20 +1,20 @@
 import {
-  Activity,
   AlertCircle,
   CheckCircle2,
-  ClipboardCheck,
+  ClipboardList,
+  Clock,
   CopyPlus,
+  Eye,
   GitBranch,
   PencilRuler,
   Play,
   Plus,
   RotateCcw,
   Search,
-  Undo2,
+  Settings,
   XCircle,
 } from "lucide-react";
-import React, { useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -35,17 +35,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { WorkflowDesignerPage } from "./WorkflowDesignerPage";
+import { WorkflowInstanceDetailSheet } from "./WorkflowInstanceDetailSheet";
 import {
   formatDateTimeVi,
-  formatVnd,
   processTaskDecision,
   startWorkflowInstance,
 } from "./workflowEngine";
@@ -71,7 +65,64 @@ import {
 } from "./workflowTypes";
 import "./workflow.css";
 
-type MainTab = "definitions" | "tasks" | "monitor";
+type WorkflowQueueTab = "pending" | "processed" | "tracking" | "cancelled";
+
+function isInstanceOverdue(
+  inst: WorkflowInstance,
+  tasks: WorkflowTask[],
+  nowMs: number,
+): boolean {
+  return tasks.some((t) => {
+    if (t.instanceId !== inst.id) return false;
+    const dueMs = new Date(t.dueAt).getTime();
+    if (Number.isNaN(dueMs)) return false;
+    if (t.status === "Pending") return nowMs > dueMs;
+    if (t.decidedAt) return new Date(t.decidedAt).getTime() > dueMs;
+    return false;
+  });
+}
+
+function getInstancesForTab(
+  tab: WorkflowQueueTab,
+  instances: WorkflowInstance[],
+  tasks: WorkflowTask[],
+): WorkflowInstance[] {
+  const pendingInstIds = new Set(
+    tasks.filter((t) => t.status === "Pending").map((t) => t.instanceId),
+  );
+  switch (tab) {
+    case "pending":
+      return instances.filter(
+        (i) =>
+          pendingInstIds.has(i.id) ||
+          i.status === "ConfigError" ||
+          i.status === "Returned",
+      );
+    case "processed":
+      return instances.filter((i) => i.status === "Completed");
+    case "tracking":
+      return instances.filter((i) => i.status === "Running");
+    case "cancelled":
+      return instances.filter((i) => i.status === "Rejected");
+  }
+}
+
+function getModulePillClass(module: WorkflowModule) {
+  switch (module) {
+    case "Inventory":
+      return "is-mod-inventory";
+    case "Document":
+      return "is-mod-document";
+    case "Project":
+      return "is-mod-project";
+    case "Finance":
+      return "is-mod-finance";
+    case "HR":
+      return "is-mod-hr";
+    case "Work":
+      return "is-mod-work";
+  }
+}
 
 function getInstancePillClass(status: InstanceStatus) {
   switch (status) {
@@ -88,27 +139,30 @@ function getInstancePillClass(status: InstanceStatus) {
 }
 
 export function WorkflowPage() {
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const rawTab = searchParams.get("tab") as MainTab | null;
-  const activeTab: MainTab =
-    rawTab === "tasks" || rawTab === "monitor"
-      ? rawTab
-      : "definitions";
-
   const [store, setStore] = useState<WorkflowStoreState>(() => loadWorkflowState());
-  const [search, setSearch] = useState("");
-  const [moduleFilter, setModuleFilter] = useState<string>("all");
-  const [monitorStatus, setMonitorStatus] = useState<string>("all");
-  const [taskUserFilter, setTaskUserFilter] = useState<string>("all");
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Modals / Drawers
+  // Main page queue tabs & filters (running workflow instances)
+  const [activeQueueTab, setActiveQueueTab] = useState<WorkflowQueueTab>("pending");
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [instanceSearch, setInstanceSearch] = useState("");
+  const [instanceModuleFilter, setInstanceModuleFilter] = useState<string>("all");
+  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
+
+  // Settings modal (workflow setting definitions & embedded Designer)
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [designerWorkflowId, setDesignerWorkflowId] = useState<string | null>(null);
+  const [settingsSearch, setSettingsSearch] = useState("");
+  const [settingsModuleFilter, setSettingsModuleFilter] = useState<string>("all");
+
+  // Create definition dialog
   const [createOpen, setCreateOpen] = useState(false);
   const [newCode, setNewCode] = useState("WF-EXPENSE-CLAIM");
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newModule, setNewModule] = useState<WorkflowModule>("Finance");
 
+  // Start / Simulate workflow instance dialog
   const [simDef, setSimDef] = useState<WorkflowDefinition | null>(null);
   const [simRef, setSimRef] = useState("MR-2026-0499");
   const [simTitle, setSimTitle] = useState("Đề xuất thép & phụ kiện tầng 9");
@@ -116,28 +170,82 @@ export function WorkflowPage() {
   const [simProject, setSimProject] = useState("PRJ-SKY");
   const [simRequester, setSimRequester] = useState("12");
 
-  const [decisionTask, setDecisionTask] = useState<WorkflowTask | null>(null);
-  const [decisionNote, setDecisionNote] = useState("");
-  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
-
   const persist = (next: WorkflowStoreState) => {
     saveWorkflowState(next);
     setStore(next);
+    setNowMs(Date.now());
   };
 
-  const setTab = (tab: MainTab) => {
-    setSearchParams(tab === "definitions" ? {} : { tab });
+  const publishedDefs = useMemo(
+    () => store.definitions.filter((d) => Boolean(getPublishedVersion(d))),
+    [store.definitions],
+  );
+
+  const queueBuckets = useMemo(() => {
+    const buildBucket = (tab: WorkflowQueueTab) => {
+      const items = getInstancesForTab(tab, store.instances, store.tasks);
+      const overdueCount = items.filter((inst) =>
+        isInstanceOverdue(inst, store.tasks, nowMs),
+      ).length;
+      return { items, overdueCount };
+    };
+    return {
+      pending: buildBucket("pending"),
+      processed: buildBucket("processed"),
+      tracking: buildBucket("tracking"),
+      cancelled: buildBucket("cancelled"),
+    };
+  }, [store.instances, store.tasks, nowMs]);
+
+  const activeBucket = queueBuckets[activeQueueTab];
+  const supportsOverdue = activeQueueTab !== "cancelled";
+
+  const filteredInstances = useMemo(() => {
+    const q = instanceSearch.trim().toLowerCase();
+    return activeBucket.items.filter((inst) => {
+      if (
+        supportsOverdue &&
+        onlyOverdue &&
+        !isInstanceOverdue(inst, store.tasks, nowMs)
+      ) {
+        return false;
+      }
+      if (instanceModuleFilter !== "all" && inst.module !== instanceModuleFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        inst.code.toLowerCase().includes(q) ||
+        inst.businessRef.toLowerCase().includes(q) ||
+        inst.businessTitle.toLowerCase().includes(q) ||
+        inst.definitionCode.toLowerCase().includes(q) ||
+        inst.definitionName.toLowerCase().includes(q) ||
+        inst.requesterName.toLowerCase().includes(q)
+      );
+    });
+  }, [
+    activeBucket.items,
+    supportsOverdue,
+    onlyOverdue,
+    store.tasks,
+    nowMs,
+    instanceSearch,
+    instanceModuleFilter,
+  ]);
+
+  const selectQueueTab = (tab: WorkflowQueueTab) => {
+    setActiveQueueTab(tab);
+    if (tab === "cancelled") {
+      setOnlyOverdue(false);
+    }
   };
 
-  const pendingTasks = store.tasks.filter((t) => t.status === "Pending");
-  const errorInstances = store.instances.filter((i) => i.status === "ConfigError");
-  const publishedDefs = store.definitions.filter((d) => Boolean(getPublishedVersion(d)));
-  const runningInstances = store.instances.filter((i) => i.status === "Running");
-
-  const filteredDefinitions = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const filteredSettingsDefs = useMemo(() => {
+    const q = settingsSearch.trim().toLowerCase();
     return store.definitions.filter((d) => {
-      if (moduleFilter !== "all" && d.module !== moduleFilter) return false;
+      if (settingsModuleFilter !== "all" && d.module !== settingsModuleFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         d.code.toLowerCase().includes(q) ||
@@ -145,26 +253,19 @@ export function WorkflowPage() {
         d.module.toLowerCase().includes(q)
       );
     });
-  }, [store.definitions, search, moduleFilter]);
-
-  const filteredTasks = useMemo(() => {
-    return store.tasks.filter((t) => {
-      if (taskUserFilter !== "all" && t.assigneeId !== taskUserFilter) return false;
-      return true;
-    });
-  }, [store.tasks, taskUserFilter]);
-
-  const filteredInstances = useMemo(() => {
-    return store.instances.filter((i) => {
-      if (monitorStatus !== "all" && i.status !== monitorStatus) return false;
-      return true;
-    });
-  }, [store.instances, monitorStatus]);
+  }, [store.definitions, settingsSearch, settingsModuleFilter]);
 
   const selectedInstance: WorkflowInstance | null =
     store.instances.find((i) => i.id === selectedInstanceId) ?? null;
 
-  const handleCreateDefinition = (e: React.FormEvent) => {
+  const openSimulation = (def: WorkflowDefinition) => {
+    setSimDef(def);
+    setSimRef(`${def.module.slice(0, 3).toUpperCase()}-2026-0501`);
+    setSimTitle(`Thử nghiệm ${def.name}`);
+    setSimAmount(def.module === "HR" ? "4" : "45000000");
+  };
+
+  const handleCreateDefinition = (e: FormEvent) => {
     e.preventDefault();
     if (!newCode.trim() || !newName.trim()) {
       toast.error("Vui lòng nhập đầy đủ mã và tên quy trình.");
@@ -181,8 +282,9 @@ export function WorkflowPage() {
     setCreateOpen(false);
     setNewName("");
     setNewDesc("");
+    setDesignerWorkflowId(res.definition.id);
+    setSettingsOpen(true);
     toast.success(`Đã tạo ${res.definition.code} (V1 Draft).`);
-    navigate(`/workflows/${res.definition.id}`);
   };
 
   const handleCloneToDraft = (def: WorkflowDefinition) => {
@@ -190,8 +292,9 @@ export function WorkflowPage() {
     const res = cloneVersionToDraft(store, def.id, source.id);
     if (!res.draftVersion) return;
     persist(res.state);
+    setDesignerWorkflowId(def.id);
+    setSettingsOpen(true);
     toast.success(`Mở bản nháp V${res.draftVersion.versionNumber} của ${def.code}.`);
-    navigate(`/workflows/${def.id}`);
   };
 
   const handleArchivePublished = (def: WorkflowDefinition) => {
@@ -202,7 +305,7 @@ export function WorkflowPage() {
     toast.success(`Đã lưu trữ ${def.code} V${pub.versionNumber}.`);
   };
 
-  const handleRunSim = (e: React.FormEvent) => {
+  const handleRunSim = (e: FormEvent) => {
     e.preventDefault();
     if (!simDef) return;
     const num = Number(simAmount.replace(/[^\d]/g, "")) || 0;
@@ -235,44 +338,36 @@ export function WorkflowPage() {
     if (res.instance.status === "ConfigError") {
       toast.error(`ConfigError: ${res.instance.errorMessage}`);
     } else {
-      toast.success(`Đã tạo ${res.instance.code} (khóa V${res.instance.versionNumber}).`);
+      toast.success(`Đã khởi chạy ${res.instance.code} (khóa V${res.instance.versionNumber}).`);
     }
-    setTab("monitor");
   };
 
-  const handleTaskDecision = (decision: "Approved" | "Rejected" | "Returned") => {
-    if (!decisionTask) return;
-    const res = processTaskDecision(
-      store,
-      decisionTask.id,
-      decision,
-      decisionNote.trim(),
-      decisionTask.assigneeName,
-    );
+  const handleTaskDecision = (
+    taskId: string,
+    decision: "Approved" | "Rejected" | "Returned",
+    note: string,
+    actorName: string,
+  ) => {
+    const res = processTaskDecision(store, taskId, decision, note, actorName);
     if (res.error) {
       toast.error(res.error);
       return;
     }
     persist(res.state);
-    setDecisionTask(null);
-    setDecisionNote("");
-    toast.success(`Đã ghi nhận ${decision} cho ${decisionTask.code}.`);
+    toast.success(`Đã ghi nhận ${decision}.`);
   };
 
-  const handleToggleDelegation = (delId: string) => {
-    const next: WorkflowStoreState = {
-      ...store,
-      delegations: store.delegations.map((d) =>
-        d.id === delId ? { ...d, active: !d.active } : d,
-      ),
-    };
-    persist(next);
-    toast.success("Đã cập nhật trạng thái ủy quyền xử lý.");
+  const handleOpenDesignerFromDetail = (definitionId: string) => {
+    setSelectedInstanceId(null);
+    setDesignerWorkflowId(definitionId);
+    setSettingsOpen(true);
   };
 
   const handleResetDemo = () => {
     const seed = resetWorkflowState();
     setStore(seed);
+    setNowMs(Date.now());
+    setSelectedInstanceId(null);
     toast.success("Đã khôi phục dữ liệu mẫu Workflow.");
   };
 
@@ -281,14 +376,28 @@ export function WorkflowPage() {
       <div className="wf-sheet">
         {/* Header */}
         <header className="wf-header">
-          <div>
-            <h1 className="wf-title">Workflow Engine &amp; Designer</h1>
-            <p className="wf-subtitle">
-              Quản trị quy trình E-Office theo phiên bản bất biến — Designer định
-              nghĩa, Engine thực thi và khóa phiên bản theo từng Instance.
-            </p>
+          <div className="wf-title-row">
+            <span className="wf-title-mark" aria-hidden="true">
+              <GitBranch size={17} />
+            </span>
+            <div>
+              <h1 className="wf-title">Workflow Engine &amp; Designer</h1>
+              <p className="wf-subtitle">
+                Danh sách các quy trình đang chạy theo luồng đã thiết lập trong
+                Cài đặt. Nhấn vào từng dòng để xem chi tiết thực thi.
+              </p>
+            </div>
           </div>
           <div className="wf-actions">
+            <button
+              type="button"
+              className="wf-btn"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings size={14} />
+              <span>Cài đặt</span>
+              <span className="wf-tab-count">{store.definitions.length}</span>
+            </button>
             <button
               type="button"
               className="wf-btn"
@@ -299,424 +408,194 @@ export function WorkflowPage() {
             </button>
             <button
               type="button"
+              disabled={publishedDefs.length === 0}
+              title={
+                publishedDefs.length === 0
+                  ? "Chưa có quy trình Published trong Cài đặt"
+                  : "Khởi chạy một hồ sơ theo luồng đã tạo"
+              }
               className="wf-btn wf-btn-action"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => publishedDefs[0] && openSimulation(publishedDefs[0])}
             >
-              <Plus size={15} />
-              <span>Tạo quy trình mới</span>
+              <Play size={14} />
+              <span>Khởi chạy quy trình</span>
             </button>
           </div>
         </header>
 
-        {/* KPI Summary Strip */}
-        <div className="wf-kpi-strip">
-          <div className="wf-kpi-cell">
-            <span className="wf-kpi-label">Tổng quy trình</span>
-            <span className="wf-kpi-value">{store.definitions.length}</span>
-            <span className="wf-kpi-note">
-              {publishedDefs.length} quy trình đang phát hành
-            </span>
-          </div>
-          <div className="wf-kpi-cell">
-            <span className="wf-kpi-label">Chờ phê duyệt</span>
-            <span className="wf-kpi-value">{pendingTasks.length}</span>
-            <span className="wf-kpi-note">Trong hàng đợi My Tasks</span>
-          </div>
-          <div className="wf-kpi-cell">
-            <span className="wf-kpi-label">Instance đang chạy</span>
-            <span className="wf-kpi-value">{runningInstances.length}</span>
-            <span className="wf-kpi-note">Khóa đúng VersionId khi khởi tạo</span>
-          </div>
-          <div className="wf-kpi-cell">
-            <span className="wf-kpi-label">Lỗi cấu hình</span>
-            <span
-              className="wf-kpi-value"
-              style={{ color: errorInstances.length > 0 ? "#b91c1c" : undefined }}
-            >
-              {errorInstances.length}
-            </span>
-            <span className="wf-kpi-note">Không tự bỏ qua bước lỗi</span>
-          </div>
+        {/* Queue Tab Strip */}
+        <div
+          className="wf-kpi-strip"
+          role="tablist"
+          aria-label="Phân loại quy trình"
+        >
+          {(
+            [
+              {
+                id: "pending" as const,
+                label: "Cần xử lý",
+                icon: ClipboardList,
+                showOverdue: true,
+              },
+              {
+                id: "processed" as const,
+                label: "Đã xử lý",
+                icon: CheckCircle2,
+                showOverdue: true,
+              },
+              {
+                id: "tracking" as const,
+                label: "Theo dõi",
+                icon: Eye,
+                showOverdue: true,
+              },
+              {
+                id: "cancelled" as const,
+                label: "Hủy",
+                icon: XCircle,
+                showOverdue: false,
+              },
+            ]
+          ).map(({ id, label, icon: TabIcon, showOverdue }) => {
+            const bucket = queueBuckets[id];
+            const isActive = activeQueueTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                data-tone={id}
+                aria-selected={isActive}
+                className={`wf-kpi-cell wf-kpi-tab ${isActive ? "is-active" : ""}`}
+                onClick={() => selectQueueTab(id)}
+              >
+                <span className="wf-kpi-tab-head">
+                  <span className="wf-kpi-label">{label}</span>
+                  <span className="wf-kpi-tab-icon" aria-hidden="true">
+                    <TabIcon size={14} />
+                  </span>
+                </span>
+                <span className="wf-kpi-value">{bucket.items.length}</span>
+                {showOverdue ? (
+                  <span
+                    className={`wf-kpi-overdue ${
+                      bucket.overdueCount > 0 ? "has-overdue" : ""
+                    }`}
+                  >
+                    <Clock size={12} />
+                    <span>Trễ hạn: {bucket.overdueCount}</span>
+                  </span>
+                ) : (
+                  <span className="wf-kpi-note">Đã từ chối / hủy bỏ</span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="wf-tabs" role="tablist" aria-label="Phân hệ Workflow">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "definitions"}
-            className={`wf-tab ${activeTab === "definitions" ? "is-active" : ""}`}
-            onClick={() => setTab("definitions")}
-          >
-            <GitBranch size={15} />
-            <span>Quy trình</span>
-            <span className="wf-tab-count">{store.definitions.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "tasks"}
-            className={`wf-tab ${activeTab === "tasks" ? "is-active" : ""}`}
-            onClick={() => setTab("tasks")}
-          >
-            <ClipboardCheck size={15} />
-            <span>Công việc của tôi</span>
-            <span className="wf-tab-count">{pendingTasks.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "monitor"}
-            className={`wf-tab ${activeTab === "monitor" ? "is-active" : ""}`}
-            onClick={() => setTab("monitor")}
-          >
-            <Activity size={15} />
-            <span>Giám sát Instance</span>
-            <span className="wf-tab-count">{store.instances.length}</span>
-          </button>
-        </nav>
-
-        {/* TAB 1: DEFINITIONS */}
-        {activeTab === "definitions" && (
-          <div>
-            <div className="wf-toolbar">
-              <div className="wf-search-wrap">
-                <Search size={15} />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm theo mã hoặc tên quy trình..."
-                  className="h-9 pl-9 text-sm"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  value={moduleFilter}
-                  onValueChange={(val) => val && setModuleFilter(val)}
-                >
-                  <SelectTrigger size="sm" className="w-[180px]">
-                    <SelectValue placeholder="Tất cả module" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Tất cả module</SelectItem>
-                    {MODULE_OPTIONS.map((m) => (
-                      <SelectItem key={m.value} value={m.value}>
-                        {m.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+        {/* Main view: Workflow instances filtered by queue tab */}
+        <div>
+          <div className="wf-toolbar">
+            <div className="wf-search-wrap">
+              <Search size={15} />
+              <Input
+                value={instanceSearch}
+                onChange={(e) => setInstanceSearch(e.target.value)}
+                placeholder="Tìm mã instance, hồ sơ, quy trình, người tạo..."
+                className="h-9 pl-9 text-sm"
+              />
             </div>
 
-            {filteredDefinitions.length === 0 ? (
-              <div className="wf-empty">
-                Không có quy trình nào khớp bộ lọc hiện tại.
-              </div>
-            ) : (
-              <div className="wf-table-wrap">
-                <table className="wf-table">
-                  <thead>
-                    <tr>
-                      <th>Mã &amp; Tên quy trình</th>
-                      <th>Module</th>
-                      <th>Phiên bản</th>
-                      <th>Đang chạy</th>
-                      <th>Cập nhật</th>
-                      <th className="text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredDefinitions.map((def) => {
-                      const published = getPublishedVersion(def);
-                      const runningCount = store.instances.filter(
-                        (i) => i.definitionId === def.id && i.status === "Running",
-                      ).length;
-                      return (
-                        <tr key={def.id}>
-                          <td>
-                            <div className="wf-row-title">{def.name}</div>
-                            <div className="wf-row-sub">
-                              <span className="wf-code">{def.code}</span>
-                              {def.description ? ` · ${def.description}` : ""}
-                            </div>
-                          </td>
-                          <td>
-                            <span className="wf-pill is-module">{def.module}</span>
-                          </td>
-                          <td>
-                            <div className="flex flex-wrap gap-1">
-                              {[...def.versions]
-                                .sort((a, b) => a.versionNumber - b.versionNumber)
-                                .map((v) => (
-                                  <span
-                                    key={v.id}
-                                    className={`wf-pill ${
-                                      v.status === "Published"
-                                        ? "is-published"
-                                        : v.status === "Draft"
-                                          ? "is-draft"
-                                          : "is-archived"
-                                    }`}
-                                  >
-                                    V{v.versionNumber} {v.status}
-                                  </span>
-                                ))}
-                            </div>
-                          </td>
-                          <td className="wf-num font-semibold">{runningCount}</td>
-                          <td className="wf-num text-xs text-[#64748b]">
-                            {formatDateTimeVi(def.updatedAt)}
-                          </td>
-                          <td>
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                className="wf-btn wf-btn-sm wf-btn-brand"
-                                onClick={() => navigate(`/workflows/${def.id}`)}
-                              >
-                                <PencilRuler size={13} />
-                                <span>Designer</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!published}
-                                className="wf-btn wf-btn-sm"
-                                title={
-                                  published
-                                    ? "Chạy thử trên bản Published"
-                                    : "Chưa có phiên bản Published"
-                                }
-                                onClick={() => {
-                                  setSimDef(def);
-                                  setSimRef(`${def.module.slice(0, 3).toUpperCase()}-2026-0501`);
-                                  setSimTitle(`Thử nghiệm ${def.name}`);
-                                  setSimAmount(def.module === "HR" ? "4" : "45000000");
-                                }}
-                              >
-                                <Play size={12} />
-                                <span>Chạy thử</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="wf-btn wf-btn-sm"
-                                title="Tạo phiên bản Draft mới"
-                                onClick={() => handleCloneToDraft(def)}
-                              >
-                                <CopyPlus size={13} />
-                              </button>
-                              {published && (
-                                <button
-                                  type="button"
-                                  className="wf-btn wf-btn-sm"
-                                  onClick={() => handleArchivePublished(def)}
-                                >
-                                  Lưu trữ
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: MY TASKS */}
-        {activeTab === "tasks" && (
-          <div>
-            <div className="wf-toolbar">
-              <div className="text-xs text-[#475569]">
-                Mỗi task được backend resolve từ dữ liệu thực tế tại thời điểm tạo
-                và khóa đúng phiên bản quy trình.
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {supportsOverdue && (
+                <button
+                  type="button"
+                  aria-pressed={onlyOverdue}
+                  className={`wf-btn wf-btn-sm ${
+                    onlyOverdue ? "wf-btn-danger" : ""
+                  }`}
+                  onClick={() => setOnlyOverdue((prev) => !prev)}
+                >
+                  <Clock size={13} />
+                  <span>Trễ hạn</span>
+                  <span
+                    className={`wf-tab-count ${
+                      activeBucket.overdueCount > 0 ? "has-overdue" : ""
+                    }`}
+                  >
+                    {activeBucket.overdueCount}
+                  </span>
+                </button>
+              )}
               <Select
-                value={taskUserFilter}
-                onValueChange={(val) => val && setTaskUserFilter(val)}
+                value={instanceModuleFilter}
+                onValueChange={(val) => val && setInstanceModuleFilter(val)}
               >
-                <SelectTrigger size="sm" className="w-[210px]">
-                  <SelectValue />
+                <SelectTrigger size="sm" className="w-[175px]">
+                  <SelectValue placeholder="Tất cả module" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Tất cả người duyệt</SelectItem>
-                  {WORKFLOW_USERS.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name} ({u.title})
+                  <SelectItem value="all">Tất cả module</SelectItem>
+                  {MODULE_OPTIONS.map((m) => (
+                    <SelectItem key={m.value} value={m.value}>
+                      {m.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+          </div>
 
-            <div className="wf-table-wrap">
-              <table className="wf-table">
-                <thead>
-                  <tr>
-                    <th>Mã Task &amp; Hồ sơ</th>
-                    <th>Quy trình</th>
-                    <th>Bước duyệt</th>
-                    <th>Người xử lý</th>
-                    <th>Giá trị</th>
-                    <th>Trạng thái</th>
-                    <th className="text-right">Quyết định</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTasks.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="wf-empty">
-                        Không có task nào trong hàng đợi này.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredTasks.map((task) => (
-                      <tr key={task.id}>
-                        <td>
-                          <div className="wf-row-title">{task.businessTitle}</div>
-                          <div className="wf-row-sub">
-                            <span className="wf-code">{task.code}</span> ·{" "}
-                            <span className="wf-code">{task.businessRef}</span>
-                          </div>
-                        </td>
-                        <td>
-                          <div className="text-xs font-semibold text-[#111111]">
-                            {task.definitionCode}
-                          </div>
-                          <span className="wf-pill is-module mt-1">
-                            V{task.versionNumber} (Locked)
-                          </span>
-                        </td>
-                        <td>{task.nodeTitle}</td>
-                        <td>
-                          <div className="font-medium text-[#111111]">
-                            {task.assigneeName}
-                          </div>
-                          <div className="wf-row-sub">
-                            {task.assigneeRoleLabel}
-                            {task.delegatedFromName
-                              ? ` · ủy quyền từ ${task.delegatedFromName}`
-                              : ""}
-                          </div>
-                        </td>
-                        <td className="wf-num">
-                          {formatVnd(task.totalAmount)}
-                        </td>
-                        <td>
-                          <span
-                            className={`wf-pill ${
-                              task.status === "Pending"
-                                ? "is-pending"
-                                : task.status === "Approved"
-                                  ? "is-approved"
-                                  : task.status === "Rejected"
-                                    ? "is-rejected"
-                                    : "is-returned"
-                            }`}
-                          >
-                            {task.status}
-                          </span>
-                        </td>
-                        <td className="text-right">
-                          {task.status === "Pending" ? (
-                            <button
-                              type="button"
-                              className="wf-btn wf-btn-sm wf-btn-action"
-                              onClick={() => {
-                                setDecisionTask(task);
-                                setDecisionNote("");
-                              }}
-                            >
-                              Xử lý
-                            </button>
-                          ) : (
-                            <span className="text-xs text-[#64748b]">
-                              {formatDateTimeVi(task.decidedAt)}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Delegations Strip */}
-            <div className="border-t border-[#e6e4de] bg-[#fcfcfb] px-6 py-4">
-              <div className="mb-2 text-xs font-bold text-[#111111]">
-                Ủy quyền phê duyệt (Workflow.Delegations)
-              </div>
-              {store.delegations.map((d) => (
-                <div
-                  key={d.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e6e4de] bg-white px-3.5 py-2.5 text-xs"
-                >
-                  <span>
-                    <strong>{d.fromUserName}</strong> →{" "}
-                    <strong>{d.toUserName}</strong> · Module{" "}
-                    <span className="wf-pill is-module">{d.module}</span> ·{" "}
-                    <span className="wf-num text-[#64748b]">
-                      {d.startDate} → {d.endDate}
-                    </span>
-                  </span>
+          {filteredInstances.length === 0 ? (
+            <div className="wf-empty">
+              {store.instances.length === 0 ? (
+                <div className="flex flex-col items-center gap-3">
+                  <span>Chưa có quy trình nào đang chạy.</span>
                   <button
                     type="button"
-                    className={`wf-btn wf-btn-sm ${d.active ? "wf-btn-brand" : ""}`}
-                    onClick={() => handleToggleDelegation(d.id)}
+                    className="wf-btn wf-btn-sm wf-btn-brand"
+                    onClick={() =>
+                      publishedDefs[0]
+                        ? openSimulation(publishedDefs[0])
+                        : setSettingsOpen(true)
+                    }
                   >
-                    {d.active ? "Đang bật" : "Đang tắt"}
+                    {publishedDefs[0] ? (
+                      <>
+                        <Play size={13} />
+                        <span>Khởi chạy quy trình đầu tiên</span>
+                      </>
+                    ) : (
+                      <>
+                        <Settings size={13} />
+                        <span>Mở Cài đặt để tạo quy trình</span>
+                      </>
+                    )}
                   </button>
                 </div>
-              ))}
+              ) : (
+                "Không có quy trình đang chạy nào khớp bộ lọc hiện tại."
+              )}
             </div>
-          </div>
-        )}
-
-        {/* TAB 3: MONITOR */}
-        {activeTab === "monitor" && (
-          <div>
-            <div className="wf-toolbar">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {["all", "Running", "Completed", "ConfigError", "Rejected", "Returned"].map(
-                  (st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      className={`wf-btn wf-btn-sm ${monitorStatus === st ? "wf-btn-brand" : ""}`}
-                      onClick={() => setMonitorStatus(st)}
-                    >
-                      {st === "all" ? "Tất cả" : st}
-                    </button>
-                  ),
-                )}
-              </div>
-            </div>
-
+          ) : (
             <div className="wf-table-wrap">
               <table className="wf-table">
                 <thead>
                   <tr>
                     <th>Instance &amp; Hồ sơ</th>
                     <th>Quy trình (Khóa Version)</th>
+                    <th>Module</th>
                     <th>Người tạo / Dự án</th>
                     <th>Trạng thái</th>
                     <th>Cập nhật</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredInstances.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="wf-empty">
-                        Không có instance nào khớp bộ lọc.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredInstances.map((inst) => (
+                  {filteredInstances.map((inst) => {
+                    const overdue =
+                      supportsOverdue &&
+                      isInstanceOverdue(inst, store.tasks, nowMs);
+                    return (
                       <tr
                         key={inst.id}
                         className="is-clickable"
@@ -736,34 +615,282 @@ export function WorkflowPage() {
                           )}
                         </td>
                         <td>
-                          <div className="text-xs font-semibold">{inst.definitionCode}</div>
+                          <div className="text-xs font-semibold text-[#111111]">
+                            {inst.definitionCode}
+                          </div>
                           <span className="wf-pill is-module mt-1">
                             V{inst.versionNumber}
                           </span>
                         </td>
                         <td>
-                          <div className="text-sm">{inst.requesterName}</div>
+                          <span className={`wf-pill ${getModulePillClass(inst.module)}`}>
+                            {inst.module}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="text-sm text-[#111111]">
+                            {inst.requesterName}
+                          </div>
                           <div className="wf-row-sub">
                             {inst.projectCode || "—"} · {inst.requesterDepartment}
                           </div>
                         </td>
                         <td>
-                          <span className={`wf-pill ${getInstancePillClass(inst.status)}`}>
-                            {inst.status}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span
+                              className={`wf-pill ${getInstancePillClass(inst.status)}`}
+                            >
+                              {inst.status}
+                            </span>
+                            {overdue && (
+                              <span className="wf-pill is-error">
+                                <Clock size={11} />
+                                <span>Trễ hạn</span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="wf-num text-xs text-[#64748b]">
                           {formatDateTimeVi(inst.updatedAt)}
                         </td>
                       </tr>
-                    ))
-                  )}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {/* Workflow Settings Dialog (List of created workflow settings + Embedded Designer) */}
+      <Dialog
+        open={settingsOpen}
+        onOpenChange={(open) => {
+          setSettingsOpen(open);
+          if (!open) setDesignerWorkflowId(null);
+        }}
+      >
+        <DialogContent
+          className={
+            designerWorkflowId
+              ? "w-[calc(100vw-2rem)] max-w-[1440px] sm:max-w-[1440px] h-[calc(100dvh-2.5rem)] max-h-[calc(100dvh-2.5rem)]"
+              : "w-[calc(100vw-2rem)] max-w-[1440px] sm:max-w-[1440px] max-h-[calc(100dvh-2.5rem)]"
+          }
+        >
+          {designerWorkflowId ? (
+            <>
+              <DialogTitle className="sr-only">
+                Thiết kế quy trình Workflow
+              </DialogTitle>
+              <WorkflowDesignerPage
+                key={designerWorkflowId}
+                workflowId={designerWorkflowId}
+                store={store}
+                onStoreChange={(next) => {
+                  setStore(next);
+                  setNowMs(Date.now());
+                }}
+                onBack={() => setDesignerWorkflowId(null)}
+                embedded
+              />
+            </>
+          ) : (
+            <div className="wf-root is-embedded">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Settings size={17} className="text-[var(--brand-strong)]" />
+                  <span>Cài đặt quy trình Workflow</span>
+                  <span className="wf-tab-count">{store.definitions.length}</span>
+                </DialogTitle>
+                <DialogDescription>
+                  Danh sách toàn bộ workflow setting đã tạo (Draft, Published,
+                  Archived). Chỉnh sửa cấu trúc luồng trên Designer hoặc tạo
+                  phiên bản mới tại đây.
+                </DialogDescription>
+              </DialogHeader>
+
+              <DialogBody className="p-0">
+                <div className="wf-toolbar">
+                  <div className="wf-search-wrap">
+                    <Search size={15} />
+                    <Input
+                      value={settingsSearch}
+                      onChange={(e) => setSettingsSearch(e.target.value)}
+                      placeholder="Tìm theo mã hoặc tên workflow setting..."
+                      className="h-9 pl-9 text-sm"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      value={settingsModuleFilter}
+                      onValueChange={(val) => val && setSettingsModuleFilter(val)}
+                    >
+                      <SelectTrigger size="sm" className="w-[180px]">
+                        <SelectValue placeholder="Tất cả module" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả module</SelectItem>
+                        {MODULE_OPTIONS.map((m) => (
+                          <SelectItem key={m.value} value={m.value}>
+                            {m.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <button
+                      type="button"
+                      className="wf-btn wf-btn-sm wf-btn-action"
+                      onClick={() => setCreateOpen(true)}
+                    >
+                      <Plus size={14} />
+                      <span>Tạo quy trình mới</span>
+                    </button>
+                  </div>
+                </div>
+
+                {filteredSettingsDefs.length === 0 ? (
+                  <div className="wf-empty">
+                    Không có workflow setting nào khớp bộ lọc hiện tại.
+                  </div>
+                ) : (
+                  <div className="wf-table-wrap">
+                    <table className="wf-table">
+                      <thead>
+                        <tr>
+                          <th>Mã &amp; Tên quy trình</th>
+                          <th>Module</th>
+                          <th>Phiên bản</th>
+                          <th>Đang chạy</th>
+                          <th>Cập nhật</th>
+                          <th className="text-right">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredSettingsDefs.map((def) => {
+                          const published = getPublishedVersion(def);
+                          const runningCount = store.instances.filter(
+                            (i) => i.definitionId === def.id && i.status === "Running",
+                          ).length;
+                          return (
+                            <tr key={def.id}>
+                              <td>
+                                <div className="wf-row-title">{def.name}</div>
+                                <div className="wf-row-sub">
+                                  <span className="wf-code">{def.code}</span>
+                                  {def.description ? ` · ${def.description}` : ""}
+                                </div>
+                              </td>
+                              <td>
+                                <span className={`wf-pill ${getModulePillClass(def.module)}`}>
+                                  {def.module}
+                                </span>
+                              </td>
+                              <td>
+                                <div className="flex flex-wrap gap-1">
+                                  {[...def.versions]
+                                    .sort((a, b) => a.versionNumber - b.versionNumber)
+                                    .map((v) => (
+                                      <span
+                                        key={v.id}
+                                        className={`wf-pill ${
+                                          v.status === "Published"
+                                            ? "is-published"
+                                            : v.status === "Draft"
+                                              ? "is-draft"
+                                              : "is-archived"
+                                        }`}
+                                      >
+                                        V{v.versionNumber} {v.status}
+                                      </span>
+                                    ))}
+                                </div>
+                              </td>
+                              <td className="wf-num font-semibold">{runningCount}</td>
+                              <td className="wf-num text-xs text-[#64748b]">
+                                {formatDateTimeVi(def.updatedAt)}
+                              </td>
+                              <td>
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    className="wf-btn wf-btn-sm wf-btn-brand"
+                                    onClick={() => setDesignerWorkflowId(def.id)}
+                                  >
+                                    <PencilRuler size={13} />
+                                    <span>Designer</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!published}
+                                    className="wf-btn wf-btn-sm"
+                                    title={
+                                      published
+                                        ? "Chạy thử trên bản Published"
+                                        : "Chưa có phiên bản Published"
+                                    }
+                                    onClick={() => openSimulation(def)}
+                                  >
+                                    <Play size={12} />
+                                    <span>Chạy thử</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="wf-btn wf-btn-sm"
+                                    title="Tạo phiên bản Draft mới"
+                                    aria-label="Tạo phiên bản Draft mới"
+                                    onClick={() => handleCloneToDraft(def)}
+                                  >
+                                    <CopyPlus size={13} />
+                                  </button>
+                                  {published && (
+                                    <button
+                                      type="button"
+                                      className="wf-btn wf-btn-sm"
+                                      onClick={() => handleArchivePublished(def)}
+                                    >
+                                      Lưu trữ
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </DialogBody>
+
+              <DialogFooter className="justify-between">
+                <span className="text-xs text-[#64748b] wf-num">
+                  Hiển thị {filteredSettingsDefs.length} /{" "}
+                  {store.definitions.length} workflow setting
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  Đóng
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Instance Detail Sheet */}
+      <WorkflowInstanceDetailSheet
+        key={selectedInstance?.id ?? "closed"}
+        instance={selectedInstance}
+        store={store}
+        onClose={() => setSelectedInstanceId(null)}
+        onTaskDecision={handleTaskDecision}
+        onOpenDesigner={handleOpenDesignerFromDetail}
+      />
 
       {/* Create Workflow Definition Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -852,19 +979,44 @@ export function WorkflowPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Run Simulation Dialog */}
+      {/* Run / Start Workflow Instance Dialog */}
       <Dialog open={Boolean(simDef)} onOpenChange={(open) => !open && setSimDef(null)}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Chạy thử {simDef?.code}</DialogTitle>
+            <DialogTitle>Khởi chạy quy trình ({simDef?.code})</DialogTitle>
             <DialogDescription>
-              Thử nghiệm ngưỡng tiền (<code>&lt; 10tr</code>,{" "}
-              <code>10tr–100tr</code>, <code>&gt;= 100tr</code>) hoặc nhập mã dự án{" "}
-              <code>PRJ-UNKNOWN</code> để xem xử lý lỗi cấu hình.
+              Chọn quy trình đã phát hành và nhập thông tin hồ sơ để chạy theo
+              luồng. Nhập mã dự án <code>PRJ-UNKNOWN</code> để kiểm tra lỗi cấu
+              hình.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleRunSim}>
             <DialogBody className="grid gap-3">
+              <div className="wfd-field">
+                <label className="wfd-label">Quy trình áp dụng (Published)</label>
+                <Select
+                  value={simDef?.id ?? ""}
+                  onValueChange={(val) => {
+                    const next = publishedDefs.find((d) => d.id === val);
+                    if (next) openSimulation(next);
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {publishedDefs.map((d) => {
+                      const pub = getPublishedVersion(d);
+                      return (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.code} — {d.name}
+                          {pub ? ` (V${pub.versionNumber})` : ""}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="wfd-field">
                 <label className="wfd-label" htmlFor="hub-sim-ref">
                   Mã chứng từ
@@ -947,183 +1099,6 @@ export function WorkflowPage() {
           </form>
         </DialogContent>
       </Dialog>
-
-      {/* Task Approval / Reject / Return Dialog */}
-      <Dialog
-        open={Boolean(decisionTask)}
-        onOpenChange={(open) => !open && setDecisionTask(null)}
-      >
-        <DialogContent className="sm:max-w-[460px]">
-          <DialogHeader>
-            <DialogTitle>Xử lý phê duyệt ({decisionTask?.code})</DialogTitle>
-            <DialogDescription>
-              {decisionTask?.businessTitle} · Bước:{" "}
-              <strong>{decisionTask?.nodeTitle}</strong> (V
-              {decisionTask?.versionNumber})
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="grid gap-3">
-            <div className="rounded-lg border border-[#e6e4de] bg-[#fcfcfb] p-3 text-xs text-[#475569]">
-              <div>
-                Người xử lý: <strong>{decisionTask?.assigneeName}</strong> (
-                {decisionTask?.assigneeRoleLabel})
-              </div>
-              {decisionTask?.totalAmount !== undefined && (
-                <div className="wf-num mt-1">
-                  Giá trị: <strong>{formatVnd(decisionTask.totalAmount)}</strong>
-                </div>
-              )}
-            </div>
-            <div className="wfd-field">
-              <label className="wfd-label" htmlFor="decision-note">
-                Ý kiến phê duyệt
-              </label>
-              <Textarea
-                id="decision-note"
-                rows={3}
-                value={decisionNote}
-                onChange={(e) => setDecisionNote(e.target.value)}
-                placeholder="Nhập ghi chú xử lý..."
-              />
-            </div>
-          </DialogBody>
-          <DialogFooter className="flex-wrap justify-between gap-2">
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                className="wf-btn wf-btn-danger"
-                onClick={() => handleTaskDecision("Rejected")}
-              >
-                <XCircle size={14} />
-                Từ chối
-              </button>
-              <button
-                type="button"
-                className="wf-btn"
-                onClick={() => handleTaskDecision("Returned")}
-              >
-                <Undo2 size={14} />
-                Trả lại
-              </button>
-            </div>
-            <button
-              type="button"
-              className="wf-btn wf-btn-action"
-              onClick={() => handleTaskDecision("Approved")}
-            >
-              <CheckCircle2 size={14} />
-              Phê duyệt
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Instance Detail Sheet */}
-      <Sheet
-        open={Boolean(selectedInstance)}
-        onOpenChange={(open) => !open && setSelectedInstanceId(null)}
-      >
-        <SheetContent className="w-full sm:max-w-[520px] overflow-y-auto">
-          {selectedInstance && (
-            <>
-              <SheetHeader className="border-b border-[#f0efeb] pb-4">
-                <SheetTitle>{selectedInstance.businessTitle}</SheetTitle>
-                <SheetDescription className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="wf-code">{selectedInstance.code}</span>
-                  <span className="wf-pill is-module">
-                    {selectedInstance.definitionCode} · V{selectedInstance.versionNumber}
-                  </span>
-                  <span
-                    className={`wf-pill ${getInstancePillClass(selectedInstance.status)}`}
-                  >
-                    {selectedInstance.status}
-                  </span>
-                </SheetDescription>
-              </SheetHeader>
-
-              <div className="space-y-5 p-4 text-sm">
-                {selectedInstance.errorMessage && (
-                  <div className="flex items-start gap-2 rounded-lg border border-[#f5c2be] bg-[#ffedea] p-3 text-xs text-[#991b1b]">
-                    <AlertCircle size={15} className="mt-0.5 shrink-0" />
-                    <div>
-                      <strong>Lỗi cấu hình — Đã dừng an toàn:</strong>{" "}
-                      {selectedInstance.errorMessage}
-                    </div>
-                  </div>
-                )}
-
-                <section>
-                  <h4 className="mb-2 text-xs font-bold text-[#111111]">
-                    Lịch sử thực thi node (Workflow.NodeExecutions)
-                  </h4>
-                  <div className="space-y-2">
-                    {selectedInstance.executions.map((ex) => (
-                      <div
-                        key={ex.id}
-                        className="rounded-lg border border-[#e6e4de] bg-white p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#111111]">
-                            {ex.nodeTitle}{" "}
-                            <code className="wf-code">({ex.nodeType})</code>
-                          </span>
-                          <span
-                            className={`wf-pill ${
-                              ex.status === "Completed"
-                                ? "is-completed"
-                                : ex.status === "Error"
-                                  ? "is-error"
-                                  : "is-running"
-                            }`}
-                          >
-                            {ex.status}
-                          </span>
-                        </div>
-                        <div className="mt-1 text-[#475569]">{ex.detail}</div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                <section>
-                  <h4 className="mb-2 text-xs font-bold text-[#111111]">
-                    Audit History (Workflow.Histories)
-                  </h4>
-                  <div className="space-y-1.5">
-                    {store.histories
-                      .filter((h) => h.instanceId === selectedInstance.id)
-                      .map((h) => (
-                        <div
-                          key={h.id}
-                          className="rounded-lg border border-[#f0efeb] bg-[#fcfcfb] px-3 py-2 text-xs"
-                        >
-                          <div className="flex justify-between gap-2 font-semibold text-[#111111]">
-                            <span>{h.event}</span>
-                            <span className="wf-num font-normal text-[#64748b]">
-                              {formatDateTimeVi(h.timestamp)}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 text-[#475569]">
-                            {h.actor}: {h.detail}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                </section>
-
-                <section>
-                  <h4 className="mb-2 text-xs font-bold text-[#111111]">
-                    Payload nghiệp vụ
-                  </h4>
-                  <pre className="wfd-json-preview">
-                    <code>{JSON.stringify(selectedInstance.payload, null, 2)}</code>
-                  </pre>
-                </section>
-              </div>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

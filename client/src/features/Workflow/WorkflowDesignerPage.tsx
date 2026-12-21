@@ -131,11 +131,29 @@ function createDefaultNode(
   return base;
 }
 
-export function WorkflowDesignerPage() {
-  const { workflowId } = useParams();
-  const navigate = useNavigate();
+export interface WorkflowDesignerPageProps {
+  workflowId?: string;
+  onBack?: () => void;
+  store?: WorkflowStoreState;
+  onStoreChange?: (next: WorkflowStoreState) => void;
+  embedded?: boolean;
+}
 
-  const [store, setStore] = useState<WorkflowStoreState>(() => loadWorkflowState());
+export function WorkflowDesignerPage({
+  workflowId: workflowIdProp,
+  onBack,
+  store: controlledStore,
+  onStoreChange,
+  embedded = false,
+}: WorkflowDesignerPageProps = {}) {
+  const { workflowId: routeWorkflowId } = useParams();
+  const navigate = useNavigate();
+  const workflowId = workflowIdProp ?? routeWorkflowId;
+
+  const [internalStore, setInternalStore] = useState<WorkflowStoreState>(() =>
+    loadWorkflowState(),
+  );
+  const store = controlledStore ?? internalStore;
   const definition = store.definitions.find((d) => d.id === workflowId);
 
   const [selectedVersionId, setSelectedVersionId] = useState<string>(() => {
@@ -199,7 +217,11 @@ export function WorkflowDesignerPage() {
 
   const persist = (next: WorkflowStoreState) => {
     saveWorkflowState(next);
-    setStore(next);
+    if (onStoreChange) {
+      onStoreChange(next);
+    } else {
+      setInternalStore(next);
+    }
   };
 
   const switchVersion = (verId: string) => {
@@ -214,7 +236,7 @@ export function WorkflowDesignerPage() {
 
   if (!definition || !activeVersion || !workingVersion) {
     return (
-      <div className="wf-root">
+      <div className={`wf-root ${embedded ? "is-embedded" : ""}`}>
         <div className="wf-sheet p-10 text-center">
           <h2 className="text-lg font-bold text-[#111111]">
             Không tìm thấy quy trình Workflow
@@ -222,10 +244,21 @@ export function WorkflowDesignerPage() {
           <p className="mt-2 text-sm text-[#64748b]">
             Mã quy trình không tồn tại hoặc đã bị gỡ khỏi kho dữ liệu cục bộ.
           </p>
-          <Link to="/workflows" className="wf-btn wf-btn-action mt-5">
-            <ArrowLeft size={15} />
-            Quay lại danh sách quy trình
-          </Link>
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="wf-btn wf-btn-action mt-5"
+            >
+              <ArrowLeft size={15} />
+              Quay lại danh sách cài đặt
+            </button>
+          ) : (
+            <Link to="/workflows" className="wf-btn wf-btn-action mt-5">
+              <ArrowLeft size={15} />
+              Quay lại danh sách quy trình
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -467,7 +500,9 @@ export function WorkflowDesignerPage() {
     } else {
       toast.success(`Đã chạy thử ${res.instance.code} (khóa V${res.instance.versionNumber}).`);
     }
-    navigate("/workflows?tab=monitor");
+    if (!embedded) {
+      navigate("/workflows");
+    }
   };
 
   const statusPillClass =
@@ -483,17 +518,32 @@ export function WorkflowDesignerPage() {
   const priorities: NodePriority[] = ["P0", "P1", "P2"];
 
   return (
-    <div className="wf-root">
-      <div className="wfd-shell">
+    <div className={`wf-root ${embedded ? "is-embedded" : ""}`}>
+      <div className={`wfd-shell ${embedded ? "is-embedded" : ""}`}>
         {/* Top Toolbar */}
         <header className="wfd-topbar">
           <div className="wfd-topbar-left">
-            <Link to="/workflows" className="wf-btn wf-btn-sm">
-              <ArrowLeft size={14} />
-              Danh sách
-            </Link>
+            {onBack ? (
+              <button
+                type="button"
+                className="wf-btn wf-btn-sm"
+                onClick={onBack}
+              >
+                <ArrowLeft size={14} />
+                <span>Danh sách cài đặt</span>
+              </button>
+            ) : (
+              <Link to="/workflows" className="wf-btn wf-btn-sm">
+                <ArrowLeft size={14} />
+                Danh sách
+              </Link>
+            )}
             <div className="min-w-0">
-              <h1 className="wfd-topbar-title">{definition.name}</h1>
+              {embedded ? (
+                <h2 className="wfd-topbar-title">{definition.name}</h2>
+              ) : (
+                <h1 className="wfd-topbar-title">{definition.name}</h1>
+              )}
               <div className="wfd-topbar-meta">
                 <span className="wf-code">{definition.code}</span>
                 <span className="wf-pill is-module">{definition.module}</span>

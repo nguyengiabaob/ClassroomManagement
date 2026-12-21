@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
+  CheckCircle2,
+  Circle,
+  ClipboardCheck,
+  Clock,
+  Eye,
+  Layers,
   Plus,
   Search,
   SlidersHorizontal,
@@ -10,7 +16,10 @@ import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
-import type { TaskStatus } from "@/features/Project/Detail/ProjectTasksTab";
+import type {
+  TaskCategory,
+  TaskStatus,
+} from "@/features/Project/Detail/ProjectTasksTab";
 import { getInitials } from "@/features/UserManagement/UserManagementService";
 import {
   CATEGORY_OPTIONS,
@@ -18,7 +27,6 @@ import {
   formatDateVi,
   getAvatarTone,
   getPriorityDotColor,
-  getStatusDotColor,
   getStatusPillClass,
   loadAllAvailableTasks,
   PRIORITY_OPTIONS,
@@ -34,6 +42,36 @@ import "./detailTask.css";
 type StatusTab = "Tất cả" | TaskStatus;
 
 const STATUS_TABS: StatusTab[] = ["Tất cả", ...STATUS_OPTIONS];
+
+function getStatusTabMeta(tab: StatusTab) {
+  switch (tab) {
+    case "Cần làm":
+      return { tone: "todo", icon: Circle, dot: "#475569", trackClass: "is-todo" };
+    case "Đang thực hiện":
+      return { tone: "progress", icon: Clock, dot: "#2563eb", trackClass: "is-progress" };
+    case "Chờ nghiệm thu":
+      return { tone: "review", icon: Eye, dot: "#d97706", trackClass: "is-review" };
+    case "Hoàn thành":
+      return { tone: "done", icon: CheckCircle2, dot: "#059669", trackClass: "is-done" };
+    default:
+      return { tone: "all", icon: Layers, dot: "#b88d3e", trackClass: "is-progress" };
+  }
+}
+
+function getCategoryPillClass(category: TaskCategory): string {
+  switch (category) {
+    case "Kết cấu":
+      return "is-cat-structure";
+    case "Hệ thống M&E":
+      return "is-cat-me";
+    case "Hoàn thiện":
+      return "is-cat-finishing";
+    case "An toàn HSE":
+      return "is-cat-hse";
+    case "Pháp lý & Hồ sơ":
+      return "is-cat-legal";
+  }
+}
 
 export function TasksListPage() {
   const navigate = useNavigate();
@@ -231,7 +269,7 @@ export function TasksListPage() {
     >
       <span
         className="td-dot"
-        style={{ backgroundColor: getStatusDotColor(task.status) }}
+        style={{ backgroundColor: getStatusTabMeta(task.status).dot }}
         aria-hidden="true"
       />
       {task.status}
@@ -243,12 +281,17 @@ export function TasksListPage() {
       {/* Header */}
       <header className="td-header-wrap">
         <div className="td-hero-row">
-          <div className="td-hero-copy">
-            <h1 className="td-title">Danh sách công việc</h1>
-            <p className="td-desc">
-              Theo dõi tiến độ, kiểm tra QA/QC và mở chi tiết từng hạng mục trên
-              công trường.
-            </p>
+          <div className="td-hero-copy tl-title-row">
+            <span className="tl-title-mark" aria-hidden="true">
+              <ClipboardCheck size={18} />
+            </span>
+            <div className="min-w-0">
+              <h1 className="td-title">Danh sách công việc</h1>
+              <p className="td-desc">
+                Theo dõi tiến độ, kiểm tra QA/QC và mở chi tiết từng hạng mục
+                trên công trường.
+              </p>
+            </div>
           </div>
 
           <div className="td-hero-cta">
@@ -266,25 +309,35 @@ export function TasksListPage() {
 
       {/* Body inside sheet */}
       <div className="td-main">
-        {/* Underline Status Tabs (reuses Tasteskill framed-sheet .td-tabs) */}
+        {/* Color-Coded Status Tabs Strip */}
         <div
-          className="td-tabs"
+          className="tl-status-tabs"
           role="tablist"
           aria-label="Lọc theo trạng thái"
         >
           {STATUS_TABS.map((tab) => {
             const active = statusTab === tab;
+            const meta = getStatusTabMeta(tab);
+            const TabIcon = meta.icon;
             return (
               <button
                 key={tab}
                 type="button"
                 role="tab"
+                data-tone={meta.tone}
                 aria-selected={active}
-                className={`td-tab ${active ? "is-active" : ""}`}
+                className={`tl-status-tab ${active ? "is-active" : ""}`}
                 onClick={() => setStatusTab(tab)}
               >
-                <span>{tab}</span>
-                <span className="td-tab-count td-num">{statusCounts[tab]}</span>
+                <span className="tl-status-tab-head">
+                  <span className="tl-status-tab-label">{tab}</span>
+                  <span className="tl-status-tab-icon" aria-hidden="true">
+                    <TabIcon size={13} />
+                  </span>
+                </span>
+                <span className="tl-status-tab-count td-num">
+                  {statusCounts[tab]}
+                </span>
               </button>
             );
           })}
@@ -467,7 +520,7 @@ export function TasksListPage() {
 
         {/* Empty State */}
         {filteredTasks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#e6e4de] px-4 py-10 text-center">
+          <div className="td-empty-wrap flex flex-col items-center justify-center rounded-lg border border-dashed border-[#e6e4de] px-4 py-10 text-center">
             <p className="text-sm font-medium text-[#111111]">
               Không tìm thấy công việc phù hợp bộ lọc.
             </p>
@@ -536,7 +589,11 @@ export function TasksListPage() {
                             <span aria-hidden="true">·</span>
                             <span>{task.projectName}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{task.category}</span>
+                            <span
+                              className={`tl-cat-pill ${getCategoryPillClass(task.category)}`}
+                            >
+                              {task.category}
+                            </span>
                             <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-1">
                               <span
@@ -579,7 +636,7 @@ export function TasksListPage() {
                           <span className="inline-flex items-center justify-end gap-2">
                             <span className="tl-mini-track" aria-hidden="true">
                               <span
-                                className={isDone ? "is-done" : ""}
+                                className={getStatusTabMeta(task.status).trackClass}
                                 style={{ width: `${task.progress}%` }}
                               />
                             </span>
@@ -593,7 +650,7 @@ export function TasksListPage() {
                           <span
                             className={
                               isOverdue
-                                ? "font-medium text-[#831c1e]"
+                                ? "tl-overdue-badge"
                                 : "text-[#5f6368]"
                             }
                           >
@@ -679,7 +736,7 @@ export function TasksListPage() {
                         <span
                           className={
                             isOverdue
-                              ? "font-medium text-[#831c1e]"
+                              ? "tl-overdue-badge"
                               : "text-[#5f6368]"
                           }
                         >
