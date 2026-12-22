@@ -4,7 +4,12 @@ import type {
   TaskPriority,
 } from "@/features/Project/Detail/ProjectTasksTab";
 
-export type SettingsSectionId = "language" | "materials" | "tasks" | "files";
+export type SettingsSectionId =
+  | "language"
+  | "materials"
+  | "tasks"
+  | "files"
+  | "ai";
 
 export interface MaterialsSettings {
   lowStockThresholdPct: number;

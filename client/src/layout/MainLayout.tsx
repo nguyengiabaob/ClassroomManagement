@@ -3,6 +3,8 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router";
 import AppHeader from "@/components/Layout/Header";
 import AppSideBar from "@/components/Layout/SideBar";
+import { AiContextProvider } from "@/features/AI/AiContextProvider";
+import { AiCopilotDrawer } from "@/features/AI/AiCopilotDrawer";
 import {
   getUnreadNotificationCount,
   NOTIFICATION_CHANGE_EVENT,
@@ -76,57 +78,62 @@ const MainLayout = (props: MainLayoutProps) => {
     : undefined;
 
   return (
-    <div className="flex min-h-dvh w-full bg-[#faf8f4]">
-      {/* Desktop Persistent Sidebar */}
-      <aside className="sticky top-0 z-10 hidden h-dvh w-[280px] shrink-0 border-r border-slate-100 bg-white shadow-none lg:block">
-        <AppSideBar
-          user={sidebarUserData}
-          onLogout={handleLogout}
-        />
-      </aside>
-
-      {/* Mobile Responsive Drawer Sidebar */}
-      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <SheetContent
-          side="left"
-          className="w-[285px] sm:w-[320px] max-w-[85vw] p-0 border-r border-slate-200 bg-white shadow-2xl focus:outline-none"
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Menu điều hướng</SheetTitle>
-            <SheetDescription>Thanh bên điều hướng ứng dụng</SheetDescription>
-          </SheetHeader>
+    <AiContextProvider>
+      <div className="flex min-h-dvh w-full bg-[#faf8f4]">
+        {/* Desktop Persistent Sidebar */}
+        <aside className="sticky top-0 z-10 hidden h-dvh w-[280px] shrink-0 border-r border-slate-100 bg-white shadow-none lg:block">
           <AppSideBar
             user={sidebarUserData}
-            onLogout={() => {
-              setMobileMenuOpen(false);
-              handleLogout();
-            }}
-            onNavigate={() => setMobileMenuOpen(false)}
+            onLogout={handleLogout}
           />
-        </SheetContent>
-      </Sheet>
+        </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-[#faf8f4]">
-        <div className="sticky top-0 z-30 shrink-0">
-          <AppHeader
-            title={view}
-            notificationCount={unreadNotifications}
-            user={headerUserData}
-            onNotificationClick={() => navigate("/notifications")}
-            onNotificationNavigate={(url) => navigate(url)}
-            onSettingsClick={() => navigate("/settings")}
-            onProfileClick={() => navigate("/account")}
-            onLogoutClick={handleLogout}
-            onOpenMobileMenu={() => setMobileMenuOpen(true)}
-            onNavigationChange={(item) => setView(item)}
-          />
+        {/* Mobile Responsive Drawer Sidebar */}
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent
+            side="left"
+            className="w-[285px] sm:w-[320px] max-w-[85vw] p-0 border-r border-slate-200 bg-white shadow-2xl focus:outline-none"
+          >
+            <SheetHeader className="sr-only">
+              <SheetTitle>Menu điều hướng</SheetTitle>
+              <SheetDescription>Thanh bên điều hướng ứng dụng</SheetDescription>
+            </SheetHeader>
+            <AppSideBar
+              user={sidebarUserData}
+              onLogout={() => {
+                setMobileMenuOpen(false);
+                handleLogout();
+              }}
+              onNavigate={() => setMobileMenuOpen(false)}
+            />
+          </SheetContent>
+        </Sheet>
+
+        <div className="flex min-w-0 flex-1 flex-col bg-[#faf8f4]">
+          <div className="sticky top-0 z-30 shrink-0">
+            <AppHeader
+              title={view}
+              notificationCount={unreadNotifications}
+              user={headerUserData}
+              onNotificationClick={() => navigate("/notifications")}
+              onNotificationNavigate={(url) => navigate(url)}
+              onSettingsClick={() => navigate("/settings")}
+              onProfileClick={() => navigate("/account")}
+              onLogoutClick={handleLogout}
+              onOpenMobileMenu={() => setMobileMenuOpen(true)}
+              onNavigationChange={(item) => setView(item)}
+            />
+          </div>
+
+          <main className="min-w-0 flex-1 p-3 sm:p-5 md:p-6">
+            <div className="mx-auto w-full min-w-0">{children}</div>
+          </main>
         </div>
 
-        <main className="min-w-0 flex-1 p-3 sm:p-5 md:p-6">
-          <div className="mx-auto w-full min-w-0">{children}</div>
-        </main>
+        {/* Right Dockable AI Copilot (xl: side panel, <xl: Sheet) */}
+        <AiCopilotDrawer />
       </div>
-    </div>
+    </AiContextProvider>
   );
 };
 

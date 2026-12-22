@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { subscribeAiDomainUpdated } from "@/features/AI/aiStreamClient";
 
 import AddProjectModal, {
   type NewProjectValues,
@@ -145,6 +146,14 @@ export default function Projects() {
       });
     return () => controller.abort();
   }, [reload]);
+
+  useEffect(() => {
+    return subscribeAiDomainUpdated((detail) => {
+      if (detail.domains.includes("projects")) {
+        setReload((value) => value + 1);
+      }
+    });
+  }, []);
 
   const retry = () => {
     setLoading(true);

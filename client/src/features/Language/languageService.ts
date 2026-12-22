@@ -172,6 +172,8 @@ const catalogs: Record<string, LanguageCatalog> = {
       "This language preference is saved for this company in this browser.",
     "Thêm ngôn ngữ": "Add language",
     "Quay lại": "Back",
+    "Trợ lý AI": "AI Copilot",
+    "AI & Tích hợp": "AI & Integrations",
   },
 };
 
