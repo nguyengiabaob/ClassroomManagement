@@ -56,7 +56,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { getProjects, type ProjectItem } from "@/features/Project/projectService";
-import { subscribeAiDomainUpdated } from "@/features/AI/aiStreamClient";
 import {
   loadAppSettings,
   parseAllowedExtensions,
@@ -642,14 +641,6 @@ const FilesPage = () => {
 
   useEffect(() => {
     void loadFiles();
-  }, [loadFiles]);
-
-  useEffect(() => {
-    return subscribeAiDomainUpdated((detail) => {
-      if (detail.domains.includes("files")) {
-        void loadFiles();
-      }
-    });
   }, [loadFiles]);
 
   const resolveOwnerDisplay = (item: fileItem): { name: string; initials: string } => {

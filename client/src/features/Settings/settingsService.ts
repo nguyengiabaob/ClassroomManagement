@@ -9,7 +9,7 @@ export type SettingsSectionId =
   | "materials"
   | "tasks"
   | "files"
-  | "ai";
+  | "mcp";
 
 export interface MaterialsSettings {
   lowStockThresholdPct: number;

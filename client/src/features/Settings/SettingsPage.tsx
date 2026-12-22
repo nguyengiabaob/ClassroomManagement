@@ -1,17 +1,13 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import {
-  AlertCircle,
   ArrowRight,
-  CheckCircle2,
   ChevronLeft,
   ClipboardCheck,
   FolderOpen,
   Globe2,
-  Loader2,
   Package,
-  RefreshCw,
+  Plug,
   RotateCcw,
-  Sparkles,
 } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -25,18 +21,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useOptionalAiCopilot } from "@/features/AI/AiContextProvider";
-import { getProviders } from "@/features/AI/aiStreamClient";
-import {
-  DEFAULT_AI_SETTINGS,
-  FALLBACK_PROVIDERS,
-  isAiProviderId,
-  loadAiSettings,
-  saveAiSettings,
-  type AiLocalSettings,
-  type AiProviderInfo,
-  type AiProvidersResponse,
-} from "@/features/AI/aiTypes";
 import { useLanguage } from "@/features/Language/LanguageContext";
 import {
   getCompanyLanguageSettings,
@@ -47,6 +31,7 @@ import {
   MATERIAL_CATEGORIES,
   type MaterialCategory,
 } from "@/features/Materials/materialsService";
+import McpSettingsPanel from "@/features/MCP/McpSettingsPanel";
 import type {
   TaskCategory,
   TaskPriority,
@@ -80,7 +65,7 @@ function isValidSection(value: string | null): value is SettingsSectionId {
     value === "materials" ||
     value === "tasks" ||
     value === "files" ||
-    value === "ai"
+    value === "mcp"
   );
 }
 
@@ -162,78 +147,11 @@ export default function SettingsPage() {
   const { companyId: activeCompanyId, language: activeLanguage, t } =
     useLanguage();
   const isEn = activeLanguage.toLowerCase().startsWith("en");
-  const aiContext = useOptionalAiCopilot();
 
   const [settings, setSettings] = useState<AppSettings>(() =>
     loadAppSettings(),
   );
   const [draft, setDraft] = useState<AppSettings>(() => loadAppSettings());
-
-  const [aiSettings, setAiSettings] = useState<AiLocalSettings>(() =>
-    loadAiSettings(),
-  );
-  const [aiDraft, setAiDraft] = useState<AiLocalSettings>(() =>
-    loadAiSettings(),
-  );
-  const [aiCatalog, setAiCatalog] = useState<AiProvidersResponse | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-
-  const fetchAiCatalog = async () => {
-    setAiLoading(true);
-    setAiError(null);
-    try {
-      const data = await getProviders();
-      setAiCatalog(data);
-      if (aiContext) {
-        void aiContext.refreshProviders();
-      }
-    } catch (err: unknown) {
-      setAiError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? "Unable to fetch AI provider status"
-            : "Không thể kết nối tới API cấu hình AI",
-      );
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeSection !== "ai") return;
-    const controller = new AbortController();
-    getProviders(controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setAiCatalog(data);
-        setAiError(null);
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setAiError(
-          err instanceof Error
-            ? err.message
-            : isEn
-              ? "Unable to fetch AI provider status"
-              : "Không thể kết nối tới API cấu hình AI",
-        );
-      });
-    return () => controller.abort();
-  }, [activeSection, isEn]);
-
-  const effectiveAiCatalog = aiCatalog ?? aiContext?.providersData ?? null;
-  const aiProviders: AiProviderInfo[] =
-    effectiveAiCatalog && effectiveAiCatalog.providers.length > 0
-      ? effectiveAiCatalog.providers
-      : aiContext?.providers ?? FALLBACK_PROVIDERS;
-
-  const activeAiProviderInfo =
-    aiProviders.find((p) => p.id === aiSettings.provider) ?? aiProviders[0];
-  const draftAiProviderInfo =
-    aiProviders.find((p) => p.id === aiDraft.provider) ?? aiProviders[0];
-  const configuredCount = aiProviders.filter((p) => p.configured).length;
 
   const openSection = (section: SettingsSectionId | null) => {
     if (!section) {
@@ -241,9 +159,6 @@ export default function SettingsPage() {
       return;
     }
     setDraft(loadAppSettings());
-    if (section === "ai") {
-      setAiDraft(loadAiSettings());
-    }
     setSearchParams({ section });
   };
 
@@ -303,23 +218,29 @@ export default function SettingsPage() {
       ],
     },
     {
-      id: "ai",
-      title: isEn ? "AI & Integrations" : "AI & Tích hợp",
+      id: "mcp",
+      title: isEn ? "MCP Server" : "Kết nối MCP",
       description: isEn
-        ? "Select default AI provider (Google Gemini / OpenAI ChatGPT), default model, and inspect live server configuration status."
-        : "Chọn nhà cung cấp AI mặc định (Google Gemini / OpenAI ChatGPT), mô hình và kiểm tra trạng thái cấu hình từ máy chủ.",
-      icon: <Sparkles size={19} strokeWidth={1.85} />,
+        ? "Connect Cursor, Claude Desktop, Gemini CLI, or Orca via Streamable HTTP and manage scoped API keys."
+        : "Kết nối Cursor, Claude Desktop, Gemini CLI hoặc Orca qua Streamable HTTP và quản lý API key phân quyền.",
+      icon: <Plug size={19} strokeWidth={1.85} />,
       iconToneClass: "border-[#e6ce9e] bg-[#fcf9f2] text-[#855f1b]",
-      badge: `${configuredCount}/${aiProviders.length} ${isEn ? "ready" : "sẵn sàng"}`,
+      badge: "Streamable HTTP",
       summaryLines: [
-        `${isEn ? "Default provider" : "Nhà cung cấp"}: ${activeAiProviderInfo?.label ?? aiSettings.provider}`,
-        `${isEn ? "Default model" : "Mô hình mặc định"}: ${aiSettings.model}`,
+        "Endpoint: /api/mcp",
+        isEn
+          ? "Scoped API keys (Read / Read + Write) · Activity log"
+          : "API key phân quyền (Đọc / Đọc + Thực thi) · Nhật ký gọi tool",
       ],
     },
   ];
 
   if (activeSection === "language") {
     return <LanguageSettingsPage onBack={() => openSection(null)} />;
+  }
+
+  if (activeSection === "mcp") {
+    return <McpSettingsPanel onBack={() => openSection(null)} />;
   }
 
   const handleSaveSettings = (event: FormEvent<HTMLFormElement>) => {
@@ -331,7 +252,7 @@ export default function SettingsPage() {
   };
 
   const handleResetSection = (
-    section: Exclude<SettingsSectionId, "language" | "ai">,
+    section: Exclude<SettingsSectionId, "language" | "mcp">,
   ) => {
     const nextDraft: AppSettings = {
       ...draft,
@@ -342,257 +263,6 @@ export default function SettingsPage() {
     setDraft(saved);
     toast.success("Đã khôi phục cài đặt mặc định cho mục này");
   };
-
-  const handleSaveAiSettings = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const saved = saveAiSettings(aiDraft);
-    setAiSettings(saved);
-    setAiDraft(saved);
-    toast.success(
-      isEn ? "Saved AI Copilot settings" : "Đã lưu cài đặt Trợ lý AI",
-    );
-  };
-
-  const handleResetAiSettings = () => {
-    const fallbackProvider =
-      effectiveAiCatalog && isAiProviderId(effectiveAiCatalog.defaultProvider)
-        ? effectiveAiCatalog.defaultProvider
-        : DEFAULT_AI_SETTINGS.provider;
-    const fallbackModel =
-      effectiveAiCatalog?.defaultModel || DEFAULT_AI_SETTINGS.model;
-    const saved = saveAiSettings({
-      provider: fallbackProvider,
-      model: fallbackModel,
-    });
-    setAiSettings(saved);
-    setAiDraft(saved);
-    toast.success(
-      isEn
-        ? "Restored default AI settings"
-        : "Đã khôi phục cài đặt AI mặc định",
-    );
-  };
-
-  if (activeSection === "ai") {
-    const sectionCard = hubCards.find((c) => c.id === "ai")!;
-
-    return (
-      <section className="mx-auto w-full max-w-[1040px] space-y-6 pb-8">
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => openSection(null)}
-            className="h-8 gap-1.5 border-[#d4d1c9] bg-white px-3 text-[13px] font-medium text-[#131416] hover:bg-[#f8f7f4]"
-          >
-            <ChevronLeft size={15} />
-            <span>{isEn ? "Back to Settings" : "Quay lại Cài đặt"}</span>
-          </Button>
-        </div>
-
-        <form onSubmit={handleSaveAiSettings}>
-          <header className="flex flex-col justify-between gap-4 pb-5 md:flex-row md:items-end">
-            <div className="flex items-start gap-3.5">
-              <span
-                className={`mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${sectionCard.iconToneClass}`}
-                aria-hidden="true"
-              >
-                {sectionCard.icon}
-              </span>
-              <div>
-                <h1 className="text-[22px] font-semibold tracking-tight text-[#111111]">
-                  {sectionCard.title}
-                </h1>
-                <p className="mt-1 text-[13.5px] text-[#5f6368]">
-                  {sectionCard.description}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void fetchAiCatalog()}
-                disabled={aiLoading}
-                className="h-9 gap-1.5 border-[#d4d1c9] bg-white px-3.5 text-[13px] font-medium text-[#131416] hover:bg-[#f8f7f4]"
-              >
-                {aiLoading ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <RefreshCw size={14} />
-                )}
-                <span>{isEn ? "Refresh status" : "Kiểm tra kết nối"}</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleResetAiSettings}
-                className="h-9 gap-1.5 border-[#d4d1c9] bg-white px-3.5 text-[13px] font-medium text-[#131416] hover:bg-[#f8f7f4]"
-              >
-                <RotateCcw size={14} />
-                <span>{isEn ? "Default" : "Mặc định"}</span>
-              </Button>
-              <Button
-                type="submit"
-                className="h-9 bg-[var(--action)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
-              >
-                {isEn ? "Save changes" : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </header>
-
-          <div>
-            <SettingSectionRow
-              title={
-                isEn
-                  ? "Default Provider & Model"
-                  : "Nhà cung cấp & Mô hình mặc định"
-              }
-              description={
-                isEn
-                  ? "Saved locally in this browser (cm_ai_settings_v1) and automatically applied whenever you open AI Copilot."
-                  : "Lưu trên trình duyệt hiện tại (cm_ai_settings_v1) và tự động áp dụng mỗi khi mở Trợ lý AI."
-              }
-            >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="ai-default-provider"
-                    className="mb-1.5 block text-[13px] font-medium text-[#111111]"
-                  >
-                    {isEn ? "AI Provider" : "Nhà cung cấp AI"}
-                  </label>
-                  <Select
-                    value={aiDraft.provider}
-                    onValueChange={(val) => {
-                      if (!val || !isAiProviderId(val)) return;
-                      const nextProviderInfo = aiProviders.find(
-                        (item) => item.id === val,
-                      );
-                      const nextModel =
-                        nextProviderInfo?.models[0]?.id ?? aiDraft.model;
-                      setAiDraft({ provider: val, model: nextModel });
-                    }}
-                  >
-                    <SelectTrigger
-                      id="ai-default-provider"
-                      className="w-full bg-white text-[13px]"
-                    >
-                      <SelectValue>
-                        {draftAiProviderInfo?.label || aiDraft.provider}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {aiProviders.map((item) => (
-                        <SelectItem key={item.id} value={item.id}>
-                          <span
-                            className={`size-2 shrink-0 rounded-full ${
-                              item.configured ? "bg-[#1e7b4f]" : "bg-[#d97706]"
-                            }`}
-                          />
-                          <span>{item.label}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="ai-default-model"
-                    className="mb-1.5 block text-[13px] font-medium text-[#111111]"
-                  >
-                    {isEn ? "Default Model" : "Mô hình mặc định"}
-                  </label>
-                  <Select
-                    value={aiDraft.model}
-                    onValueChange={(val) => {
-                      if (!val) return;
-                      setAiDraft((prev) => ({ ...prev, model: val }));
-                    }}
-                  >
-                    <SelectTrigger
-                      id="ai-default-model"
-                      className="w-full bg-white text-[13px]"
-                    >
-                      <SelectValue>
-                        {draftAiProviderInfo?.models.find(
-                          (m) => m.id === aiDraft.model,
-                        )?.label || aiDraft.model}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(draftAiProviderInfo?.models ?? []).map((item) => (
-                        <SelectItem key={item.id} value={item.id}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </SettingSectionRow>
-
-            <SettingSectionRow
-              title={
-                isEn
-                  ? "Live Server Provider Status"
-                  : "Trạng thái cấu hình máy chủ"
-              }
-              description={
-                isEn
-                  ? "Live status loaded from GET /api/ai/providers. API keys are managed securely on the backend."
-                  : "Trạng thái trực tiếp từ GET /api/ai/providers. API key được cấu hình bảo mật ở phía máy chủ."
-              }
-            >
-              {aiError && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2.5 text-[12.5px] text-[#92400e]"
-                >
-                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                  <span>{aiError}</span>
-                </div>
-              )}
-
-              <div className="divide-y divide-[#f0efeb] rounded-lg border border-[#ece7dc]">
-                {aiProviders.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3"
-                  >
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-[#111111]">
-                        {item.label}
-                      </p>
-                      <p className="mt-0.5 text-[12px] text-[#6b6b6b]">
-                        {item.models.map((m) => m.label).join(" · ")}
-                      </p>
-                    </div>
-                    {item.configured ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#bbf7d0] bg-[#f0fdf4] px-2.5 py-1 text-[11.5px] font-semibold text-[#15803d]">
-                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                        <span>{isEn ? "Configured" : "Đã cấu hình"}</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fde68a] bg-[#fffbeb] px-2.5 py-1 text-[11.5px] font-semibold text-[#b45309]">
-                        <AlertCircle className="size-3.5" aria-hidden="true" />
-                        <span>
-                          {isEn ? "API key not set" : "Chưa cấu hình API key"}
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </SettingSectionRow>
-          </div>
-        </form>
-      </section>
-    );
-  }
 
   if (activeSection === "materials" || activeSection === "tasks" || activeSection === "files") {
     const sectionCard = hubCards.find((c) => c.id === activeSection)!;
@@ -1076,8 +746,9 @@ export default function SettingsPage() {
           {t("Cài đặt")}
         </h1>
         <p className="mt-1 text-[14px] text-[#5f6368]">
-          Chọn một phân hệ bên dưới để thiết lập ngôn ngữ giao diện, định mức vật
-          tư, quy trình công việc và quy tắc hồ sơ bản vẽ.
+          {isEn
+            ? "Choose a module below to configure language, materials, tasks, files, and MCP server connections."
+            : "Chọn một phân hệ bên dưới để thiết lập ngôn ngữ giao diện, định mức vật tư, quy trình công việc, hồ sơ bản vẽ và kết nối MCP."}
         </p>
       </header>
 
