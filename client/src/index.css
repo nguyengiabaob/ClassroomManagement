@@ -1,6 +1,3 @@
-@import "@fontsource-variable/geist";
-@import "tailwindcss";
-
 :root {
   --brand: #deb975;
   --brand-hover: #cfa65a;
@@ -45,13 +42,15 @@ body {
   min-height: 100dvh;
 }
 
-button,
-a {
-  font: inherit;
-}
+@layer base {
+  button,
+  a {
+    font: inherit;
+  }
 
-button {
-  cursor: pointer;
+  button {
+    cursor: pointer;
+  }
 }
 
 #root {

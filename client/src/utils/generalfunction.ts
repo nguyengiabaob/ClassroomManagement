@@ -1,6 +1,5 @@
 import type { MenuSection } from "@/components/Layout/SideBar";
 import {
-  AlertTriangle,
   Building,
   Files,
   GitBranch,
@@ -13,17 +12,16 @@ import {
 
 export const defaultSections: MenuSection[] = [
   {
-    title: "CHÍNH",
+    title: "Chính",
     items: [
       { title: "Tổng quan", url: "/dashboard", icon: Home },
       { title: "Dự án", url: "/projects", icon: Building },
       { title: "Hồ sơ & bản vẽ", url: "/files", icon: Files },
       { title: "Công việc", url: "/tasks", icon: ListTodo },
-      { title: "Vấn đề", url: "/issues", icon: AlertTriangle },
     ],
   },
   {
-    title: "VẬN HÀNH",
+    title: "Vận hành",
     items: [
       { title: "Vật tư", url: "/materials", icon: Package },
       { title: "Nhân sự", url: "/personnel", icon: Users },

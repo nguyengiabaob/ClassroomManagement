@@ -64,6 +64,14 @@ interface CreateTaskDialogProps {
   onCreated?: (task: TaskWithProject) => void;
 }
 
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function CreateTaskDialog({
   open,
   onOpenChange,
@@ -71,10 +79,12 @@ export function CreateTaskDialog({
   fallbackTasks,
   onCreated,
 }: CreateTaskDialogProps) {
+  const effectiveProjectOptions =
+    projectOptions.length > 0 ? projectOptions : PROJECT_LIST_OPTIONS;
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState<number>(
-    projectOptions[0]?.id ?? PROJECT_LIST_OPTIONS[0].id,
+    effectiveProjectOptions[0]?.id ?? PROJECT_LIST_OPTIONS[0].id,
   );
   const [category, setCategory] = useState<TaskCategory>(
     () => loadAppSettings().tasks.defaultCategory,
@@ -83,7 +93,12 @@ export function CreateTaskDialog({
     () => loadAppSettings().tasks.defaultPriority,
   );
   const [assignee, setAssignee] = useState<string>(ASSIGNEE_OPTIONS[0]);
-  const [dueDate, setDueDate] = useState("2026-11-10");
+  const [dueDate, setDueDate] = useState<string>(() => getTodayIsoDate());
+  const selectedProjectId = effectiveProjectOptions.some(
+    (p) => p.id === projectId,
+  )
+    ? projectId
+    : (effectiveProjectOptions[0]?.id ?? PROJECT_LIST_OPTIONS[0].id);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -94,7 +109,8 @@ export function CreateTaskDialog({
     }
 
     const projectMeta =
-      projectOptions.find((p) => p.id === projectId) ?? PROJECT_LIST_OPTIONS[0];
+      effectiveProjectOptions.find((p) => p.id === selectedProjectId) ??
+      effectiveProjectOptions[0];
     const codePrefix = projectMeta.code.split("-")[0] || "CV";
     const pool = fallbackTasks ?? loadAllAvailableTasks();
     const seedFallback =
@@ -120,7 +136,7 @@ export function CreateTaskDialog({
         status: "Cần làm",
         priority,
         assignee,
-        dueDate: dueDate || "2026-11-10",
+        dueDate: dueDate || getTodayIsoDate(),
         progress: 0,
       };
       return [created, ...existing];
@@ -185,7 +201,7 @@ export function CreateTaskDialog({
                   <span>Dự án áp dụng</span>
                 </label>
                 <Select
-                  value={String(projectId)}
+                  value={String(selectedProjectId)}
                   onValueChange={(v) => {
                     if (v) setProjectId(Number(v));
                   }}
@@ -198,14 +214,15 @@ export function CreateTaskDialog({
                           className="shrink-0 text-[#6d4d13]"
                         />
                         <span className="truncate">
-                          {projectOptions.find((p) => p.id === projectId)
-                            ?.name ?? PROJECT_LIST_OPTIONS[0].name}
+                          {effectiveProjectOptions.find(
+                            (p) => p.id === selectedProjectId,
+                          )?.name ?? effectiveProjectOptions[0].name}
                         </span>
                       </span>
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {projectOptions.map((p) => (
+                    {effectiveProjectOptions.map((p) => (
                       <SelectItem key={p.id} value={String(p.id)}>
                         <Building2
                           size={14}

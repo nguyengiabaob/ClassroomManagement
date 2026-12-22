@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, Plus, Search, SlidersHorizontal } from "lucide-react";
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Compass,
+  HardHat,
+  Layers,
+  MapPin,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
@@ -12,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import { subscribeAiDomainUpdated } from "@/features/AI/aiStreamClient";
 
+import { Input } from "@/components/ui/input";
 import AddProjectModal, {
   type NewProjectValues,
   type ProjectStatus,
@@ -29,25 +42,58 @@ import "./Projects.css";
 const DEFAULT_PROJECT_IMAGE =
   "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1000&q=85";
 
-const PROJECT_STATUS_FILTERS: Array<{
-  value: "Tất cả" | ProjectStatus;
+type StatusTab = "Tất cả" | ProjectStatus;
+
+const STATUS_TAB_ITEMS: Array<{
+  value: StatusTab;
   label: string;
-  dotColor: string;
+  tone: "all" | "active" | "planning" | "done";
+  icon: typeof Layers;
 }> = [
-  { value: "Tất cả", label: "Tất cả trạng thái", dotColor: "#8c8f94" },
-  { value: "Đang thi công", label: "Đang thi công", dotColor: "#deb975" },
-  { value: "Lập kế hoạch", label: "Lập kế hoạch", dotColor: "#2b200c" },
-  { value: "Hoàn thành", label: "Hoàn thành", dotColor: "#1e7b4f" },
+  { value: "Tất cả", label: "Tất cả dự án", tone: "all", icon: Layers },
+  {
+    value: "Đang thi công",
+    label: "Đang thi công",
+    tone: "active",
+    icon: HardHat,
+  },
+  {
+    value: "Lập kế hoạch",
+    label: "Lập kế hoạch",
+    tone: "planning",
+    icon: Compass,
+  },
+  {
+    value: "Hoàn thành",
+    label: "Hoàn thành",
+    tone: "done",
+    icon: CheckCircle2,
+  },
 ];
 
+function getStatusTone(status?: string): "active" | "planning" | "done" {
+  const lower = (status || "").toLocaleLowerCase("vi");
+  if (lower.includes("hoàn thành")) return "done";
+  if (lower.includes("lập kế hoạch")) return "planning";
+  return "active";
+}
+
+function getProgressTone(
+  progress: number,
+  status?: string,
+): "done" | "active" | "planning" | "danger" {
+  if (getStatusTone(status) === "done" || progress >= 80) return "done";
+  if (getStatusTone(status) === "planning") return "planning";
+  if (progress >= 45) return "active";
+  return "danger";
+}
+
 function ProjectCard({ project }: { project: ProjectItem }) {
-  const statusClass = (project.status || "Lập kế hoạch")
-    .toLowerCase()
-    .replaceAll(" ", "-");
+  const tone = getStatusTone(project.status);
+  const progress = Math.min(100, Math.max(0, project.progress));
+  const progressTone = getProgressTone(progress, project.status);
   const imageUrl =
-    project.image?.trim() ||
-    project.imageUrl?.trim() ||
-    DEFAULT_PROJECT_IMAGE;
+    project.image?.trim() || project.imageUrl?.trim() || DEFAULT_PROJECT_IMAGE;
 
   return (
     <Link
@@ -56,7 +102,7 @@ function ProjectCard({ project }: { project: ProjectItem }) {
       className="projects-card-link"
       aria-label={`Xem chi tiết dự án ${project.name}`}
     >
-      <article className="projects-card">
+      <article className="projects-card" data-tone={tone}>
         <div className="projects-card-image">
           <img
             src={imageUrl}
@@ -66,50 +112,45 @@ function ProjectCard({ project }: { project: ProjectItem }) {
               event.currentTarget.src = DEFAULT_PROJECT_IMAGE;
             }}
           />
-          <span className={`projects-status is-${statusClass}`}>
+          <span className={`projects-status is-tone-${tone}`}>
             {project.status}
           </span>
+          <span className="projects-code-badge">{project.projectCode}</span>
         </div>
 
         <div className="projects-card-content">
           <div className="projects-card-heading">
             <h2>{project.name}</h2>
-            <span>Mã: {project.projectCode}</span>
           </div>
 
           <p className="projects-location">
-            <MapPin size={14} strokeWidth={2} />
-            {project.location}
+            <MapPin size={14} strokeWidth={2} aria-hidden="true" />
+            <span>{project.location}</span>
           </p>
 
           <div className="projects-progress-copy">
             <strong>Tiến độ tổng thể</strong>
-            <span
-              className={project.status === "Lập kế hoạch" ? "is-amber" : ""}
-            >
-              {project.progress}%
+            <span className={`projects-progress-pill is-${progressTone}`}>
+              {progress}%
             </span>
           </div>
           <div
-            className="projects-progress"
+            className={`projects-progress is-${progressTone}`}
             role="progressbar"
             aria-label={`Tiến độ dự án ${project.name}`}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={project.progress}
+            aria-valuenow={progress}
           >
-            <span
-              className={project.status === "Lập kế hoạch" ? "is-amber" : ""}
-              style={{ width: `${project.progress}%` }}
-            />
+            <span style={{ width: `${progress}%` }} />
           </div>
 
           <div className="projects-card-stats">
-            <div>
+            <div className="projects-stat-box">
               <span>{project.leftLabel}</span>
               <strong>{project.leftValue}</strong>
             </div>
-            <div>
+            <div className="projects-stat-box">
               <span>{project.rightLabel}</span>
               <strong>{project.rightValue}</strong>
             </div>
@@ -121,8 +162,8 @@ function ProjectCard({ project }: { project: ProjectItem }) {
 }
 
 export default function Projects() {
-  const [query] = useState("");
-  const [status, setStatus] = useState<"Tất cả" | ProjectStatus>("Tất cả");
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<StatusTab>("Tất cả");
   const [projects, setProjects] = useState<ListProjects>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -161,10 +202,27 @@ export default function Projects() {
     setReload((value) => value + 1);
   };
 
+  const allProjects = useMemo(() => projects?.data ?? [], [projects]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusTab, number> = {
+      "Tất cả": allProjects.length,
+      "Đang thi công": 0,
+      "Lập kế hoạch": 0,
+      "Hoàn thành": 0,
+    };
+    for (const p of allProjects) {
+      if (p.status === "Đang thi công") counts["Đang thi công"] += 1;
+      else if (p.status === "Lập kế hoạch") counts["Lập kế hoạch"] += 1;
+      else if (p.status === "Hoàn thành") counts["Hoàn thành"] += 1;
+    }
+    return counts;
+  }, [allProjects]);
+
   const visibleProjects = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase("vi");
 
-    return projects?.data.filter((project) => {
+    return allProjects.filter((project) => {
       const matchesStatus = status === "Tất cả" || project.status === status;
       const matchesQuery =
         !normalizedQuery ||
@@ -174,7 +232,7 @@ export default function Projects() {
 
       return matchesStatus && matchesQuery;
     });
-  }, [projects, query, status]);
+  }, [allProjects, query, status]);
 
   const createProject = async (values: NewProjectValues) => {
     try {
@@ -187,61 +245,113 @@ export default function Projects() {
     retry();
   };
 
+  const hasFilter = status !== "Tất cả" || Boolean(query.trim());
+
   return (
     <div className="projects-app">
       <main className="projects-main">
         <section className="projects-content">
-          <div className="projects-title-row">
-            <div>
-              <h1>Danh sách dự án</h1>
-              <p>
-                Quản lý và theo dõi tiến độ thi công các công trình hiện tại.
-              </p>
+          {/* Framed Vibrant Header Band */}
+          <div className="projects-hero-band">
+            <div className="projects-title-row">
+              <div className="projects-title-left">
+                <span className="projects-title-mark" aria-hidden="true">
+                  <Building2 size={19} />
+                </span>
+                <div>
+                  <h1>Danh sách dự án</h1>
+                  <p>
+                    Quản lý và theo dõi tiến độ thi công các công trình hiện
+                    tại.
+                  </p>
+                </div>
+              </div>
+
+              <div className="projects-page-actions">
+                <button
+                  type="button"
+                  className="projects-create-button"
+                  onClick={() => setIsCreateOpen(true)}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Thêm dự án mới</span>
+                </button>
+              </div>
             </div>
 
-            <div className="projects-page-actions">
-              <Select
-                value={status}
-                onValueChange={(value) => {
-                  if (value) setStatus(value as "Tất cả" | ProjectStatus);
-                }}
-              >
-                <SelectTrigger
-                  className="projects-filter"
-                  aria-label="Lọc theo trạng thái"
-                >
-                  <SelectValue>
-                    <span className="flex items-center gap-2">
-                      <SlidersHorizontal
-                        size={16}
-                        className="shrink-0 text-[#855f1b]"
-                      />
-                      <span>
-                        {status === "Tất cả" ? "Lọc theo trạng thái" : status}
+            {/* Color-Coded Status Tabs Strip */}
+            <div
+              className="projects-status-tabs"
+              role="tablist"
+              aria-label="Lọc dự án theo trạng thái"
+            >
+              {STATUS_TAB_ITEMS.map(({ value, label, tone, icon: TabIcon }) => {
+                const isActive = status === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    data-tone={tone}
+                    aria-selected={isActive}
+                    className={`projects-status-tab ${isActive ? "is-active" : ""}`}
+                    onClick={() => setStatus(value)}
+                  >
+                    <span className="projects-status-tab-head">
+                      <span className="projects-status-tab-label">{label}</span>
+                      <span
+                        className="projects-status-tab-icon"
+                        aria-hidden="true"
+                      >
+                        <TabIcon size={14} />
                       </span>
                     </span>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent align="end" className="min-w-[210px]">
-                  {PROJECT_STATUS_FILTERS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      <span
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: opt.dotColor }}
-                      />
-                      <span>{opt.label}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <button
-                type="button"
-                className="projects-create-button"
-                onClick={() => setIsCreateOpen(true)}
-              >
-                <Plus size={19} />
-                Thêm dự án mới
-              </button>
+                    <span className="projects-status-tab-count">
+                      {loading ? "—" : statusCounts[value]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Search & Count Toolbar */}
+            <div className="projects-toolbar">
+              <div className="projects-toolbar-search">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#6b7280]"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm theo tên, mã dự án hoặc địa điểm..."
+                  aria-label="Tìm kiếm dự án"
+                  className="h-9 border-[#d4d1c9] bg-white pl-9 text-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {hasFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus("Tất cả");
+                      setQuery("");
+                    }}
+                    className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[#855f1b] hover:bg-[#f6ebd5]"
+                  >
+                    <X size={13} aria-hidden="true" />
+                    <span>Xóa lọc</span>
+                  </button>
+                )}
+                <span className="projects-count-note">
+                  {loading
+                    ? "Đang đồng bộ..."
+                    : `${visibleProjects.length} / ${allProjects.length} công trình`}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -265,7 +375,10 @@ export default function Projects() {
                 </div>
               </div>
 
-              <div className="projects-grid projects-skeleton-grid" aria-hidden="true">
+              <div
+                className="projects-grid projects-skeleton-grid"
+                aria-hidden="true"
+              >
                 {[0, 1, 2].map((item) => (
                   <div key={item} className="projects-skeleton-card">
                     <div className="projects-skeleton-Banner" />
@@ -283,28 +396,43 @@ export default function Projects() {
               </div>
             </div>
           )}
+
           {!loading && error && (
-            <div role="alert">
-              <p>{error}</p>
-              <button type="button" onClick={retry}>
-                Thử lại
+            <div role="alert" className="projects-error-card">
+              <div className="flex items-start gap-3">
+                <span className="projects-error-icon" aria-hidden="true">
+                  <AlertTriangle size={18} />
+                </span>
+                <div>
+                  <strong>Không thể tải danh sách dự án</strong>
+                  <p>{error}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="projects-retry-btn"
+                onClick={retry}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>Thử lại</span>
               </button>
             </div>
           )}
-          {!loading && !error && (
+
+          {!loading && !error && visibleProjects.length > 0 && (
             <div className="projects-grid">
-              {visibleProjects?.slice(0, 3).map((project) => (
+              {visibleProjects.slice(0, 3).map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
 
-              {!query && status === "Tất cả" && (
+              {!query.trim() && status === "Tất cả" && (
                 <button
                   type="button"
                   className="projects-add-card"
                   onClick={() => setIsCreateOpen(true)}
                 >
                   <span className="projects-add-icon">
-                    <Plus size={32} strokeWidth={1.8} />
+                    <Plus size={28} strokeWidth={2} />
                   </span>
                   <strong>Khởi tạo dự án mới</strong>
                   <span>
@@ -315,17 +443,31 @@ export default function Projects() {
                 </button>
               )}
 
-              {visibleProjects?.slice(3).map((project) => (
+              {visibleProjects.slice(3).map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
             </div>
           )}
 
-          {!loading && !error && visibleProjects?.length === 0 && (
+          {!loading && !error && visibleProjects.length === 0 && (
             <div className="projects-empty">
-              <Search size={28} />
+              <span className="projects-empty-icon" aria-hidden="true">
+                <Search size={24} />
+              </span>
               <h2>Không tìm thấy dự án</h2>
-              <p>Hãy thử một trạng thái khác.</p>
+              <p>Hãy thử từ khóa hoặc chuyển sang trạng thái khác.</p>
+              {hasFilter && (
+                <button
+                  type="button"
+                  className="projects-retry-btn mt-4"
+                  onClick={() => {
+                    setStatus("Tất cả");
+                    setQuery("");
+                  }}
+                >
+                  Xóa bộ lọc
+                </button>
+              )}
             </div>
           )}
         </section>
@@ -336,15 +478,13 @@ export default function Projects() {
           aria-label="Tạo dự án mới"
           onClick={() => setIsCreateOpen(true)}
         >
-          <Plus size={31} />
+          <Plus size={26} />
         </button>
       </main>
 
       <AddProjectModal
         open={isCreateOpen}
-        existingIds={
-          projects?.data?.map((project) => project.projectCode) ?? []
-        }
+        existingIds={allProjects.map((project) => project.projectCode)}
         onCancel={() => setIsCreateOpen(false)}
         onCreate={createProject}
       />
