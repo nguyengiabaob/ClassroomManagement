@@ -1,7 +1,7 @@
 import React from "react";
 import { Navigate, Route, Routes } from "react-router";
 import LoginPage from "../features/login/LoginPage";
-import InstructorDashboardPage from "../features/dashboard/InstructorDashboardPage";
+import DashboardPage from "../features/dashboard/DashboardPage";
 import SetupPasswordPage from "../features/SetUpPassword/SetupPasswordPage";
 import MainLayout from "../layout/MainLayout";
 import ChatPage from "../features/chat/ChatPage";
@@ -37,13 +37,7 @@ const RoutesMainApp = () => {
   return (
     <MainLayout>
       <Routes>
-        <Route path="/dashboard" element={<InstructorDashboardPage />}>
-          {/* <Route
-            path="instructor"
-            element={<InstructorDashboardPage />}
-          ></Route> */}
-          {/* <Route path="student" element={<StudentDashBoardPage />} /> */}
-        </Route>
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/files" element={<FilesPage />}></Route>
         <Route path="/materials" element={<MaterialsPage />} />
         <Route path="/projects" element={<Projects />}></Route>

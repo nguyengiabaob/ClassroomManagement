@@ -1,4 +1,4 @@
-import { CircleHelp, LogOut, UserRound } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import type { ElementType } from "react";
 import { NavLink } from "react-router";
 
@@ -43,15 +43,12 @@ const AppSideBar = ({
 }: SideBarProps) => {
   const { t } = useLanguage();
   return (
-    <aside
-      className="flex h-full min-h-0 w-full flex-col px-5 pb-5 pt-6 text-left"
-      style={{ backgroundColor: "#ffffff", color: "#202124" }}
-    >
+    <aside className="flex h-full min-h-0 w-full flex-col bg-sidebar px-4 pb-5 pt-6 text-left text-sidebar-foreground">
       <NavLink
         to="/dashboard"
         aria-label={`${brandName} - ${t("Tổng quan")}`}
         onClick={onNavigate}
-        className="mb-7 flex w-full shrink-0 items-center justify-center rounded-lg py-1 outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-[#b88d3e]/60"
+        className="mb-6 flex w-full shrink-0 items-center justify-center rounded-lg py-1 outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-[#b88d3e]/60"
       >
         <img
           src="/images/ldn-logo.png"
@@ -66,8 +63,8 @@ const AppSideBar = ({
           {sections.map((section, sectionIndex) => (
             <section key={section.title || sectionIndex}>
               {section.title && (
-                <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  {section.title && t(section.title)}
+                <p className="mb-2 px-3 text-xs font-medium text-muted-foreground">
+                  {t(section.title)}
                 </p>
               )}
 
@@ -78,18 +75,11 @@ const AppSideBar = ({
                       to={item.url}
                       end={item.url === "/"}
                       onClick={onNavigate}
-                      style={({ isActive }) => ({
-                        backgroundColor: isActive ? "#deb975" : "transparent",
-                        color: isActive ? "#1a1409" : "#4f4b43",
-                        boxShadow: isActive
-                          ? "0 7px 16px rgba(184, 141, 62, 0.24)"
-                          : "none",
-                      })}
                       className={({ isActive }) =>
                         cn(
-                          "group flex h-11 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-[#4f4b43] outline-none transition-colors hover:bg-[#fcf9f2] hover:text-[#855f1b] focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35",
+                          "group flex min-h-11 items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9",
                           isActive &&
-                            "bg-[#deb975] text-[#1a1409] shadow-[0_7px_16px_rgba(184,141,62,0.24)] hover:bg-[#cfa65a] hover:text-[#1a1409]",
+                            "bg-[#f6ebd5] font-semibold text-[#6d4d13] hover:bg-[#f0e1c2] hover:text-[#6d4d13] dark:bg-sidebar-accent dark:text-sidebar-accent-foreground",
                         )
                       }
                     >
@@ -97,9 +87,13 @@ const AppSideBar = ({
                         <>
                           <item.icon
                             aria-hidden="true"
-                            className="size-[19px] shrink-0 transition-colors"
-                            style={{ color: isActive ? "#1a1409" : "#6b6150" }}
-                            strokeWidth={2}
+                            className={cn(
+                              "size-[18px] shrink-0 transition-colors",
+                              isActive
+                                ? "text-[#6d4d13] dark:text-sidebar-accent-foreground"
+                                : "text-muted-foreground group-hover:text-foreground",
+                            )}
+                            strokeWidth={1.75}
                           />
                           <span className="truncate">{t(item.title)}</span>
                         </>
@@ -113,43 +107,32 @@ const AppSideBar = ({
         </nav>
       </div>
 
-      <div className="mt-5 shrink-0 space-y-1">
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-10 w-full justify-start gap-3 px-4 text-xs font-medium text-slate-600 hover:bg-[#fcf9f2] hover:text-[#855f1b]"
-        >
-          <CircleHelp className="size-[17px]" />
-          {t("Hỗ trợ")}
-        </Button>
+      <div className="mt-5 shrink-0 space-y-1 border-t border-sidebar-border pt-3">
         <NavLink
           to="/account"
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              "flex h-10 w-full items-center gap-3 rounded-xl px-4 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35",
+              "flex min-h-11 w-full items-center gap-3 rounded-lg px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9",
               isActive
-                ? "bg-[#f6ebd5] font-semibold text-[#6d4d13]"
-                : "text-slate-600 hover:bg-[#fcf9f2] hover:text-[#855f1b]",
+                ? "bg-[#f6ebd5] font-semibold text-[#6d4d13] dark:bg-sidebar-accent dark:text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
             )
           }
         >
-          <UserRound className="size-[17px]" />
+          <UserRound className="size-[17px]" aria-hidden="true" />
           <span>{t("Tài khoản")}</span>
         </NavLink>
 
         {user && (
-          <div
-            className="mt-4 flex items-center gap-3 rounded-2xl border p-3"
-            style={{ backgroundColor: "#fcf9f2", borderColor: "#e9dec6" }}
-          >
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-sidebar-border bg-muted/40 p-3">
             <NavLink
               to="/account"
               onClick={onNavigate}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35"
-              title="Xem thông tin tài khoản"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              title={t("Xem thông tin tài khoản")}
             >
-              <Avatar className="size-10 shrink-0 border border-white shadow-sm">
+              <Avatar className="size-9 shrink-0 border border-border">
                 {user.avatarUrl ? (
                   <img
                     src={user.avatarUrl}
@@ -157,18 +140,18 @@ const AppSideBar = ({
                     className="size-full object-cover"
                   />
                 ) : (
-                  <AvatarFallback className="bg-[#deb975] text-xs font-bold text-[#1a1409]">
+                  <AvatarFallback className="bg-[#f6ebd5] text-xs font-semibold text-[#6d4d13]">
                     {user.initials || user.name.charAt(0).toUpperCase()}
                   </AvatarFallback>
                 )}
               </Avatar>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold leading-4 text-slate-900">
+                <p className="truncate text-sm font-semibold leading-4 text-foreground">
                   {user.name}
                 </p>
-                <p className="mt-1 truncate text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  {user.role}
+                <p className="mt-1 truncate text-xs text-muted-foreground">
+                  {t(user.role)}
                 </p>
               </div>
             </NavLink>
@@ -183,9 +166,9 @@ const AppSideBar = ({
                 onNavigate?.();
                 onLogout?.();
               }}
-              className="text-slate-600 hover:bg-white hover:text-rose-600"
+              className="min-h-9 min-w-9 text-muted-foreground hover:bg-card hover:text-destructive"
             >
-              <LogOut className="size-4" />
+              <LogOut className="size-4" aria-hidden="true" />
             </Button>
           </div>
         )}

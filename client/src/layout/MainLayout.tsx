@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import AppHeader from "@/components/Layout/Header";
 import AppSideBar from "@/components/Layout/SideBar";
 import {
@@ -25,13 +25,20 @@ interface MainLayoutProps {
 const MainLayout = (props: MainLayoutProps) => {
   const { children } = props;
   const user = useSelector((state: RootState) => state.users);
-  const [view, setView] = useState("Quản lý Công trường");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState("");
   const [unreadNotifications, setUnreadNotifications] = useState<number>(() =>
     getUnreadNotificationCount(),
   );
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const isDashboard = location.pathname === "/dashboard";
+  const headerSearchValue = isDashboard
+    ? (searchParams.get("q") ?? "")
+    : navSearch;
 
   useEffect(() => {
     const syncUnread = () =>
@@ -44,6 +51,25 @@ const MainLayout = (props: MainLayoutProps) => {
     };
   }, []);
 
+  const handleSearchChange = (value: string) => {
+    if (isDashboard) {
+      const next = new URLSearchParams(searchParams);
+      if (value.trim()) {
+        next.set("q", value);
+      } else {
+        next.delete("q");
+      }
+      setSearchParams(next, { replace: true });
+    } else {
+      setNavSearch(value);
+    }
+  };
+
+  const handleQuickNavigate = (url: string) => {
+    setNavSearch("");
+    navigate(url);
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -53,14 +79,14 @@ const MainLayout = (props: MainLayoutProps) => {
       localStorage.removeItem("access_token");
       localStorage.removeItem("refresh_token");
       navigate("/login", { replace: true });
-      setView("dashboard");
     }
   };
 
   const sidebarUserData = user
     ? {
         name: user.name,
-        role: user.role === "instructor" ? "Site Superintendent" : "Học viên",
+        role:
+          user.role === "instructor" ? "Chỉ huy trưởng" : "Thành viên dự án",
         avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix",
       }
     : undefined;
@@ -70,26 +96,26 @@ const MainLayout = (props: MainLayoutProps) => {
         name: user.name,
         email: user.email,
         phone: user.phone,
-        role: user.role === "instructor" ? "Chỉ huy trưởng · Quản lý" : "Thành viên dự án",
+        role:
+          user.role === "instructor"
+            ? "Chỉ huy trưởng · Quản lý"
+            : "Thành viên dự án",
         avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix",
       }
     : undefined;
 
   return (
-    <div className="flex min-h-dvh w-full bg-[#faf8f4]">
+    <div className="flex min-h-dvh w-full bg-[#faf8f4] text-foreground dark:bg-background">
       {/* Desktop Persistent Sidebar */}
-      <aside className="sticky top-0 z-10 hidden h-dvh w-[280px] shrink-0 border-r border-slate-100 bg-white shadow-none lg:block">
-        <AppSideBar
-          user={sidebarUserData}
-          onLogout={handleLogout}
-        />
+      <aside className="sticky top-0 z-10 hidden h-dvh w-[264px] shrink-0 border-r border-sidebar-border bg-sidebar shadow-none lg:block">
+        <AppSideBar user={sidebarUserData} onLogout={handleLogout} />
       </aside>
 
       {/* Mobile Responsive Drawer Sidebar */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent
           side="left"
-          className="w-[285px] sm:w-[320px] max-w-[85vw] p-0 border-r border-slate-200 bg-white shadow-2xl focus:outline-none"
+          className="w-[285px] max-w-[85vw] border-r border-sidebar-border bg-sidebar p-0 shadow-2xl focus:outline-none sm:w-[320px]"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Menu điều hướng</SheetTitle>
@@ -106,23 +132,24 @@ const MainLayout = (props: MainLayoutProps) => {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-[#faf8f4]">
+      <div className="flex min-w-0 flex-1 flex-col bg-[#faf8f4] dark:bg-background">
         <div className="sticky top-0 z-30 shrink-0">
           <AppHeader
-            title={view}
             notificationCount={unreadNotifications}
             user={headerUserData}
+            searchValue={headerSearchValue}
+            onSearchChange={handleSearchChange}
+            onQuickNavigate={handleQuickNavigate}
             onNotificationClick={() => navigate("/notifications")}
             onNotificationNavigate={(url) => navigate(url)}
             onSettingsClick={() => navigate("/settings")}
             onProfileClick={() => navigate("/account")}
             onLogoutClick={handleLogout}
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
-            onNavigationChange={(item) => setView(item)}
           />
         </div>
 
-        <main className="min-w-0 flex-1 p-3 sm:p-5 md:p-6">
+        <main className="min-w-0 flex-1 p-4 sm:p-6">
           <div className="mx-auto w-full min-w-0">{children}</div>
         </main>
       </div>
