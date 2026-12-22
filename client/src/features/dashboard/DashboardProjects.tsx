@@ -17,12 +17,15 @@ interface DashboardProjectsProps {
 function getStatusPillClasses(status: string): string {
   const lower = status.toLocaleLowerCase("vi");
   if (lower.includes("hoàn thành")) {
-    return "bg-[#dcfae5] text-[#04250e] dark:bg-[#172a1d] dark:text-[#3fc07a]";
+    return "border border-[#a7f3d0] bg-[#ecfdf5] text-[#047857] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]";
   }
-  if (lower.includes("đang thi công") || lower.includes("đang nghiệm thu")) {
-    return "bg-[#f6ebd5] text-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]";
+  if (lower.includes("nghiệm thu")) {
+    return "border border-[#fde68a] bg-[#fffbeb] text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]";
   }
-  return "bg-muted text-muted-foreground";
+  if (lower.includes("đang thi công")) {
+    return "border border-[#bfdbfe] bg-[#eff6ff] text-[#1d4ed8] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]";
+  }
+  return "border border-border bg-muted text-muted-foreground";
 }
 
 function ProjectThumbnail({ project }: { project: ProjectItem }) {
@@ -33,7 +36,7 @@ function ProjectThumbnail({ project }: { project: ProjectItem }) {
     return (
       <div
         aria-hidden="true"
-        className="grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-muted text-muted-foreground sm:h-14 sm:w-20"
+        className="grid size-12 shrink-0 place-items-center rounded-lg border border-[#e6ce9e] bg-[#faf6ec] text-[#855f1b] sm:h-14 sm:w-20 dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]"
       >
         <Building2 className="size-5" />
       </div>
@@ -65,25 +68,33 @@ export function DashboardProjects({
       aria-labelledby="dashboard-projects-heading"
       className="overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
-        <div>
-          <h2
-            id="dashboard-projects-heading"
-            className="text-base font-semibold text-foreground"
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-[#fffefb] px-5 py-4 dark:bg-card">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#e6ce9e] bg-[#f6ebd5] text-[#6d4d13] dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]"
           >
-            {t("Công trường đang hoạt động")}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-            {loading
-              ? t("Đang tải danh sách công trình...")
-              : error
-                ? t("Dữ liệu công trình tạm thời chưa khả dụng")
-                : `${projects.length} ${t("dự án trong phạm vi hiển thị")}`}
-          </p>
+            <Building2 className="size-4" />
+          </span>
+          <div>
+            <h2
+              id="dashboard-projects-heading"
+              className="text-sm font-semibold text-foreground"
+            >
+              {t("Công trường đang hoạt động")}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+              {loading
+                ? t("Đang tải danh sách công trình...")
+                : error
+                  ? t("Dữ liệu công trình tạm thời chưa khả dụng")
+                  : `${projects.length} ${t("dự án trong phạm vi hiển thị")}`}
+            </p>
+          </div>
         </div>
         <Link
           to="/projects"
-          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-[#855f1b] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 dark:text-[#deb975]"
+          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[#855f1b] hover:bg-[#faf6ec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 dark:text-[#deb975] dark:hover:bg-accent"
         >
           <span>{t("Xem tất cả")}</span>
           <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -105,10 +116,10 @@ export function DashboardProjects({
         </div>
       ) : error ? (
         <div role="alert" className="p-5">
-          <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-[#fecdd3] bg-[#fff1f2] p-4 sm:flex-row sm:items-center dark:border-[#682135] dark:bg-[#2c151b]/40">
             <div className="flex items-start gap-2.5">
               <AlertTriangle
-                className="mt-0.5 size-4 shrink-0 text-[#c4242a] dark:text-[#f28b9c]"
+                className="mt-0.5 size-4 shrink-0 text-[#e11d48] dark:text-[#fda4af]"
                 aria-hidden="true"
               />
               <div>
@@ -148,51 +159,66 @@ export function DashboardProjects({
       ) : (
         <>
           <ul className="divide-y divide-border">
-            {visibleProjects.map((project) => (
-              <li key={project.id}>
-                <Link
-                  to={`/projects/${project.id}`}
-                  state={{ project }}
-                  className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <ProjectThumbnail project={project} />
+            {visibleProjects.map((project) => {
+              const clamped = Math.min(100, Math.max(0, project.progress));
+              return (
+                <li key={project.id}>
+                  <Link
+                    to={`/projects/${project.id}`}
+                    state={{ project }}
+                    className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[#faf6ec]/75 hover:shadow-[inset_3px_0_0_#b88d3e] focus-visible:bg-[#faf6ec]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-muted/40"
+                  >
+                    <ProjectThumbnail project={project} />
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-sm font-semibold text-foreground">
-                        {project.name}
-                      </h3>
-                      <span
-                        className={`inline-flex shrink-0 items-center rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap ${getStatusPillClasses(project.status)}`}
-                      >
-                        {project.status}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                        <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{project.location}</span>
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                        <Users className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>
-                          {project.expectedPersonnel} {t("người")}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate text-[13px] font-semibold text-foreground">
+                          {project.name}
+                        </h3>
+                        <span
+                          className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${getStatusPillClasses(project.status)}`}
+                        >
+                          {project.status}
                         </span>
-                      </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                          <MapPin className="size-3.5 shrink-0 text-[#b88d3e] dark:text-[#deb975]" aria-hidden="true" />
+                          <span className="truncate">{project.location}</span>
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+                          <Users className="size-3.5 shrink-0 text-[#059669] dark:text-[#34d399]" aria-hidden="true" />
+                          <span>
+                            {project.expectedPersonnel} {t("người")}
+                          </span>
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="shrink-0 text-right tabular-nums">
-                    <div className="text-sm font-semibold text-foreground">
-                      {project.progress}%
+                    <div className="w-16 shrink-0 text-right tabular-nums">
+                      <div className="text-xs font-bold text-foreground">
+                        {clamped}%
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                      >
+                        <div
+                          className={`h-full rounded-full ${
+                            clamped >= 80
+                              ? "bg-[#059669] dark:bg-[#34d399]"
+                              : clamped >= 50
+                                ? "bg-[#2563eb] dark:bg-[#60a5fa]"
+                                : "bg-[#d97706] dark:bg-[#fbbf24]"
+                          }`}
+                          style={{ width: `${clamped}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="text-xs text-muted-foreground">
-                      {t("Hoàn thành")}
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="flex items-center justify-between border-t border-border bg-muted/25 px-5 py-3">
@@ -202,7 +228,7 @@ export function DashboardProjects({
             </span>
             <Link
               to="/projects"
-              className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-foreground hover:text-[#855f1b] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 dark:hover:text-[#deb975]"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-foreground hover:text-[#855f1b] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 dark:hover:text-[#deb975]"
             >
               <span>{t("Quản lý dự án")}</span>
               <ArrowRight className="size-3.5" aria-hidden="true" />

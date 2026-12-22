@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   Eye,
   EyeOff,
   Headphones,
@@ -293,14 +292,16 @@ const LoginPage = () => {
   return (
     <main className="login-page">
       <header className="login-header">
-        <a className="brand" href="/login" aria-label="ConstructFriendly login">
-          <span className="brand__mark">
-            <Building2 size={19} strokeWidth={2.1} />
-          </span>
-          <span>
-            <strong>ConstructFriendly</strong>
-            <small>Enterprise Construction Cloud</small>
-          </span>
+        <a
+          className="brand"
+          href="/login"
+          aria-label="LDN Design & Construction login"
+        >
+          <img
+            src="/images/ldn-logo.png"
+            alt="LDN Design & Construction"
+            className="brand__logo"
+          />
         </a>
         <div className="login-header__actions">
           <div className="security-pill">
@@ -331,17 +332,14 @@ const LoginPage = () => {
       <section className="login-content">
         <section className="auth-card" aria-labelledby="auth-title">
           <div className="auth-card__brand-band">
-            <span className="brand__mark" aria-hidden="true">
-              <Building2 size={20} strokeWidth={2.15} />
+            <img
+              src="/images/ldn-logo.png"
+              alt="LDN Design & Construction"
+              className="auth-card__logo"
+            />
+            <span className="auth-card__brand-tag">
+              {isVi ? "Cổng xác thực tài khoản" : "Workspace Sign-In"}
             </span>
-            <div>
-              <strong className="auth-card__brand-name">
-                ConstructFriendly
-              </strong>
-              <span className="auth-card__brand-tag">
-                {isVi ? "Cổng xác thực tài khoản" : "Workspace Sign-In"}
-              </span>
-            </div>
           </div>
 
           <div className="auth-card__inner">

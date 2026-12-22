@@ -16,6 +16,7 @@ import {
   Grid2X2,
   HardDrive,
   Image as ImageIcon,
+  Layers,
   List,
   Loader2,
   Pencil,
@@ -91,6 +92,31 @@ interface ApiError {
 }
 
 type ViewMode = "list" | "grid";
+type KindFilter = "all" | "folder" | "docs" | "drawing" | "image" | "other";
+
+const KIND_FILTER_ITEMS: Array<{
+  id: KindFilter;
+  label: string;
+  tone: string;
+  icon: typeof Layers;
+}> = [
+  { id: "all", label: "Tất cả", tone: "all", icon: Layers },
+  { id: "folder", label: "Thư mục", tone: "folder", icon: Folder },
+  { id: "docs", label: "Tài liệu & PDF", tone: "docs", icon: FileText },
+  { id: "drawing", label: "Bản vẽ CAD", tone: "drawing", icon: DraftingCompass },
+  { id: "image", label: "Hình ảnh", tone: "image", icon: ImageIcon },
+  { id: "other", label: "Khác", tone: "other", icon: FileArchive },
+];
+
+function getKindFilterGroup(kind: fileKind): Exclude<KindFilter, "all"> {
+  if (kind === "folder") return "folder";
+  if (kind === "pdf" || kind === "doc" || kind === "sheet" || kind === "slide") {
+    return "docs";
+  }
+  if (kind === "drawing") return "drawing";
+  if (kind === "image") return "image";
+  return "other";
+}
 
 const USER_FOLDERS_KEY = "cm_files_user_folders_v1";
 
@@ -472,6 +498,7 @@ const FilesPage = () => {
   const [uploading, setUploading] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [currentFolder, setCurrentFolder] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -943,8 +970,8 @@ const FilesPage = () => {
     setPreviewItem(item);
   };
 
-  // Real items inside current folder scope
-  const displayedFiles = useMemo(() => {
+  // Real items inside current folder scope (before kind tab filter)
+  const scopedFiles = useMemo(() => {
     const activeFolder = normalizeFolderPath(currentFolder);
 
     const list = searchQuery.trim()
@@ -975,6 +1002,26 @@ const FilesPage = () => {
       return item;
     });
   }, [files, currentFolder, searchQuery]);
+
+  const kindCounts = useMemo(() => {
+    const counts: Record<KindFilter, number> = {
+      all: scopedFiles.length,
+      folder: 0,
+      docs: 0,
+      drawing: 0,
+      image: 0,
+      other: 0,
+    };
+    for (const item of scopedFiles) {
+      counts[getKindFilterGroup(item.kind)] += 1;
+    }
+    return counts;
+  }, [scopedFiles]);
+
+  const displayedFiles = useMemo(() => {
+    if (kindFilter === "all") return scopedFiles;
+    return scopedFiles.filter((item) => getKindFilterGroup(item.kind) === kindFilter);
+  }, [scopedFiles, kindFilter]);
 
   // Real storage stats calculated solely from loaded files
   const stats = useMemo(() => {
@@ -1020,12 +1067,17 @@ const FilesPage = () => {
 
       {/* Page Header */}
       <header className="fp-header">
-        <div className="fp-header-copy">
-          <h1 className="fp-h1">Hồ sơ &amp; Bản vẽ</h1>
-          <p className="fp-subtitle">
-            Lưu trữ tập trung bản vẽ kỹ thuật, tài liệu pháp lý và hình ảnh hiện
-            trường theo dữ liệu dự án thực tế.
-          </p>
+        <div className="fp-header-left">
+          <span className="fp-header-mark" aria-hidden="true">
+            <FolderOpen size={20} />
+          </span>
+          <div className="fp-header-copy">
+            <h1 className="fp-h1">Hồ sơ &amp; Bản vẽ</h1>
+            <p className="fp-subtitle">
+              Lưu trữ tập trung bản vẽ kỹ thuật, tài liệu pháp lý và hình ảnh
+              hiện trường theo dữ liệu dự án thực tế.
+            </p>
+          </div>
         </div>
 
         <div className="fp-header-actions">
@@ -1175,6 +1227,36 @@ const FilesPage = () => {
               </span>
             </div>
           </div>
+        </div>
+
+        {/* Color-Coded File Kind Filter Strip */}
+        <div
+          className="fp-kind-tabs"
+          role="tablist"
+          aria-label="Lọc theo loại tài liệu"
+        >
+          {KIND_FILTER_ITEMS.map(({ id, label, tone, icon: TabIcon }) => {
+            const isActive = kindFilter === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                data-tone={tone}
+                aria-selected={isActive}
+                className={`fp-kind-tab ${isActive ? "is-active" : ""}`}
+                onClick={() => setKindFilter(id)}
+              >
+                <span className="fp-kind-tab-icon" aria-hidden="true">
+                  <TabIcon size={13} />
+                </span>
+                <span className="fp-kind-tab-label">{label}</span>
+                <span className="fp-kind-tab-count fp-num">
+                  {kindCounts[id]}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Row 2: Search, Refresh, View Toggle */}
@@ -1534,6 +1616,7 @@ const FilesPage = () => {
                 <article
                   key={`grid-${item.kind}-${item.id}-${item.path || item.name}`}
                   className="fp-card"
+                  style={{ borderTopColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).accent }}
                   onClick={() => handleRowClick(item)}
                 >
                   {hasImagePreview ? (
@@ -1551,7 +1634,14 @@ const FilesPage = () => {
                       <div className="fp-card-top">
                         <div className="flex items-center gap-2">
                           <FileMedia item={item} variant="grid" />
-                          <span className="fp-tag fp-mono">
+                          <span
+                            className="fp-tag fp-mono"
+                            style={{
+                              backgroundColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).tileBg,
+                              borderColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).tileBorder,
+                              color: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).accent,
+                            }}
+                          >
                             {getExtBadgeLabel(item)}
                           </span>
                         </div>
@@ -1592,11 +1682,28 @@ const FilesPage = () => {
           if (!open) setPreviewItem(null);
         }}
       >
-        <SheetContent side="right" className="fp-drawer-sheet">
+        <SheetContent
+          side="right"
+          className="fp-drawer-sheet"
+          style={
+            previewItem
+              ? {
+                  borderTop: `3px solid ${(FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent}`,
+                }
+              : undefined
+          }
+        >
           {previewItem && (
             <>
               <SheetHeader className="fp-drawer-head">
-                <span className="fp-tag is-teal fp-mono w-fit">
+                <span
+                  className="fp-tag fp-mono w-fit"
+                  style={{
+                    backgroundColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBg,
+                    borderColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBorder,
+                    color: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent,
+                  }}
+                >
                   {getExtBadgeLabel(previewItem)}
                 </span>
                 <SheetTitle className="fp-drawer-title">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { LayoutDashboard, Plus, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -108,14 +108,22 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1360px] space-y-4 text-foreground">
-      {/* Operational header: 24px noun h1 + one finding line + freshness/refresh + one primary action */}
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {t("Tổng quan công trường")}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{findingSummary}</p>
+    <div className="w-full space-y-4 text-foreground">
+      {/* Operational header: framed band with brand accent + icon mark + finding + actions */}
+      <header className="flex flex-col justify-between gap-3 rounded-xl border border-border border-t-[3px] border-t-[#b88d3e] bg-[#fffefb] px-5 py-4 sm:flex-row sm:items-center dark:bg-card">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl border border-[#e6ce9e] bg-[#f6ebd5] text-[#6d4d13] dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]"
+          >
+            <LayoutDashboard className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              {t("Tổng quan công trường")}
+            </h1>
+            <p className="mt-0.5 text-xs text-muted-foreground">{findingSummary}</p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -129,7 +137,7 @@ export function DashboardPage() {
             onClick={refresh}
             disabled={isRefreshing}
             aria-label={t("Làm mới dữ liệu")}
-            className="min-h-11 gap-1.5 border-border bg-card text-foreground sm:min-h-9"
+            className="min-h-11 gap-1.5 border-border bg-card text-foreground hover:bg-[#faf6ec] sm:min-h-9 dark:hover:bg-muted"
           >
             <RefreshCw
               className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
@@ -140,7 +148,7 @@ export function DashboardPage() {
           <Button
             type="button"
             onClick={() => setIsCreateOpen(true)}
-            className="min-h-11 gap-1.5 bg-[#1d1f20] px-3.5 text-sm font-medium text-white hover:bg-[#333638] focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
+            className="min-h-11 gap-1.5 bg-[var(--action)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] sm:min-h-9"
           >
             <Plus className="size-4" aria-hidden="true" />
             <span>{t("Tạo công việc")}</span>
@@ -162,7 +170,7 @@ export function DashboardPage() {
           >
             <SelectTrigger
               aria-label={t("Lọc theo dự án")}
-              className="min-h-11 w-full min-w-[200px] border-border bg-card text-sm text-foreground sm:min-h-9 sm:w-auto"
+              className="min-h-11 w-full min-w-[200px] border-border bg-card text-xs text-foreground sm:min-h-9 sm:w-auto"
             >
               <SelectValue>
                 <span className="inline-flex items-center gap-2 truncate">
@@ -199,10 +207,10 @@ export function DashboardPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setTimeWindow(option.value)}
-                  className={`min-h-10 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
+                  className={`min-h-10 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
                     active
-                      ? "bg-card text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "border-[#fcd34d] bg-[#fffbeb] font-semibold text-[#92400e] dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#f3c669]"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {t(option.labelKey)}
