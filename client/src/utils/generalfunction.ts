@@ -7,6 +7,7 @@ import {
   ListTodo,
   Package,
   Settings,
+  Sparkles,
   Users,
 } from "lucide-react";
 
@@ -15,6 +16,7 @@ export const defaultSections: MenuSection[] = [
     title: "Chính",
     items: [
       { title: "Tổng quan", url: "/dashboard", icon: Home },
+      { title: "AI Workspace", url: "/chat", icon: Sparkles },
       { title: "Dự án", url: "/projects", icon: Building },
       { title: "Hồ sơ & bản vẽ", url: "/files", icon: Files },
       { title: "Công việc", url: "/tasks", icon: ListTodo },

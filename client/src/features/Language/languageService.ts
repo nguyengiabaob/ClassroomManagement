@@ -253,6 +253,8 @@ const catalogs: Record<string, LanguageCatalog> = {
     "Thêm ngôn ngữ": "Add language",
     "Quay lại": "Back",
     "Kết nối MCP": "MCP Server",
+    "AI Workspace": "AI Workspace",
+    "Trợ lý AI": "AI Assistant",
   },
 };
 
@@ -311,7 +313,9 @@ export function syncActiveCatalog() {
         ...trans,
       };
     }
-  } catch {}
+  } catch {
+    // Ignore storage read errors
+  }
 }
 
 export function setActiveCompany(companyId: string) {
@@ -366,7 +370,9 @@ export function getCompanyTranslations(companyId: string, lang: string): Transla
         return parsed as TranslationMap;
       }
     }
-  } catch {}
+  } catch {
+    // Ignore storage read errors
+  }
 
   // Fallback sang catalog in-memory của ngôn ngữ đó
   return { ...(catalogs[normalizedLang] || {}) };
