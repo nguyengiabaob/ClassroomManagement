@@ -9,6 +9,15 @@ export interface ProviderModel {
   label: string;
 }
 
+export type ModelSource = "live" | "fallback";
+
+export interface ProviderModelsResponse {
+  provider: ProviderId;
+  source: ModelSource;
+  models: ProviderModel[];
+  warning?: string;
+}
+
 export interface ProviderCatalogItem {
   id: ProviderId;
   label: string;

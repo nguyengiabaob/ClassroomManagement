@@ -4,6 +4,7 @@ import type {
   McpBuiltInInfo,
   ProviderCatalogItem,
   ProviderId,
+  ProviderModel,
   ToolEvent,
   WorkspaceSseEvent,
 } from "./chatWorkspaceTypes.ts";
@@ -64,9 +65,10 @@ export const DEFAULT_PROVIDER_CATALOG: ProviderCatalogItem[] = [
     keyHint: null,
     updatedAt: null,
     models: [
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
-      { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash" },
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" },
+      { id: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
+      { id: "gemini-3.1-pro", label: "Gemini 3.1 Pro" },
     ],
   },
   {
@@ -76,9 +78,10 @@ export const DEFAULT_PROVIDER_CATALOG: ProviderCatalogItem[] = [
     keyHint: null,
     updatedAt: null,
     models: [
+      { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
+      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+      { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
       { id: "claude-sonnet-4-20250514", label: "Claude Sonnet 4" },
-      { id: "claude-3-7-sonnet-latest", label: "Claude 3.7 Sonnet" },
-      { id: "claude-3-5-haiku-latest", label: "Claude 3.5 Haiku" },
     ],
   },
   {
@@ -88,9 +91,11 @@ export const DEFAULT_PROVIDER_CATALOG: ProviderCatalogItem[] = [
     keyHint: null,
     updatedAt: null,
     models: [
+      { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
+      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+      { id: "gpt-6-luna", label: "GPT-6 Luna" },
+      { id: "gpt-4.1-mini", label: "GPT-4.1 Mini" },
       { id: "gpt-4o", label: "GPT-4o" },
-      { id: "gpt-4o-mini", label: "GPT-4o Mini" },
-      { id: "o3-mini", label: "o3-mini" },
     ],
   },
   {
@@ -100,9 +105,9 @@ export const DEFAULT_PROVIDER_CATALOG: ProviderCatalogItem[] = [
     keyHint: null,
     updatedAt: null,
     models: [
-      { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash (OR)" },
-      { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4 (OR)" },
-      { id: "openai/gpt-4o", label: "GPT-4o (OR)" },
+      { id: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (OR)" },
+      { id: "anthropic/claude-sonnet-5-6", label: "Claude Sonnet 5.6 (OR)" },
+      { id: "openai/gpt-6.1-terra", label: "GPT-6.1 Terra (OR)" },
     ],
   },
 ];
@@ -239,6 +244,76 @@ export function normalizeProviderSelection(
     provider: chosen.id,
     model: chosen.models[0]?.id || "",
   };
+}
+
+export function normalizeProviderModels(
+  rawModels: Array<ProviderModel | string> | null | undefined,
+): ProviderModel[] {
+  if (!Array.isArray(rawModels)) return [];
+  const seen = new Set<string>();
+  const normalized: ProviderModel[] = [];
+
+  for (const item of rawModels) {
+    const id =
+      typeof item === "string"
+        ? item.trim()
+        : typeof item?.id === "string"
+          ? item.id.trim()
+          : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const label =
+      typeof item === "object" &&
+      item !== null &&
+      typeof item.label === "string" &&
+      item.label.trim()
+        ? item.label.trim()
+        : id;
+    normalized.push({ id, label });
+  }
+
+  return normalized;
+}
+
+export function resolveRecommendedModel(
+  models: ProviderModel[],
+  currentModel: string | null | undefined,
+): { isListed: boolean; recommendedModel: string | null } {
+  const trimmed = (currentModel || "").trim();
+  const firstModel = models[0]?.id ?? null;
+  if (!trimmed) {
+    return { isListed: false, recommendedModel: firstModel };
+  }
+  const isListed = models.some((item) => item.id === trimmed);
+  return {
+    isListed,
+    recommendedModel: firstModel,
+  };
+}
+
+export function classifyChatError(
+  message: string,
+  code?: string,
+): {
+  isKeyRelated: boolean;
+  isModelRelated: boolean;
+  isQuotaRelated: boolean;
+} {
+  const haystack = `${code || ""} ${message || ""}`;
+  const isKeyRelated =
+    /api.?key|unauthoriz|invalid.?key|authentication|permission.?denied|credential|missing.?key|forbidden|401|403/i.test(
+      haystack,
+    );
+  const isQuotaRelated =
+    /quota|rate.?limit|resource.?exhausted|too.?many.?requests|billing|credit|429/i.test(
+      haystack,
+    );
+  const isModelRelated =
+    /model.?(not.?found|unavailable|deprecated|unsupported|invalid|does.?not.?exist)|not.?found.?for.?api.?version|unsupported.?model|unknown.?model|404/i.test(
+      haystack,
+    );
+
+  return { isKeyRelated, isModelRelated, isQuotaRelated };
 }
 
 const VALID_SSE_EVENTS = new Set([

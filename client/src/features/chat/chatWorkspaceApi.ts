@@ -1,4 +1,7 @@
-import { parseSseChunk } from "./chatWorkspaceHelpers";
+import {
+  normalizeProviderModels,
+  parseSseChunk,
+} from "./chatWorkspaceHelpers";
 import type {
   ActionApprovalItem,
   ApproveActionResponse,
@@ -6,7 +9,9 @@ import type {
   ChatThreadSummary,
   CreateThreadPayload,
   DeleteKeyResponse,
+  ModelSource,
   ProviderId,
+  ProviderModelsResponse,
   ProvidersResponse,
   RejectActionResponse,
   SaveKeyPayload,
@@ -172,6 +177,34 @@ export async function fetchProviders(): Promise<ProvidersResponse> {
   return requestJson<ProvidersResponse>(`${BASE_PATH}/providers`, {
     method: "GET",
   });
+}
+
+export async function fetchProviderModels(
+  provider: ProviderId,
+  ephemeralApiKey?: string,
+): Promise<ProviderModelsResponse> {
+  const headers: Record<string, string> = {};
+  const trimmedKey = ephemeralApiKey?.trim();
+  if (trimmedKey) {
+    headers["x-ephemeral-api-key"] = trimmedKey;
+  }
+
+  const raw = await requestJson<{
+    provider?: ProviderId;
+    source?: ModelSource;
+    models?: Array<{ id: string; label: string } | string>;
+    warning?: string;
+  }>(`${BASE_PATH}/providers/${encodeURIComponent(provider)}/models`, {
+    method: "GET",
+    headers,
+  });
+
+  return {
+    provider: raw.provider ?? provider,
+    source: raw.source === "live" ? "live" : "fallback",
+    models: normalizeProviderModels(raw.models),
+    warning: raw.warning,
+  };
 }
 
 export async function saveProviderKey(

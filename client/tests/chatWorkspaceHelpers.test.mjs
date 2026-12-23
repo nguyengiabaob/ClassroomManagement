@@ -5,12 +5,15 @@ import {
   DEFAULT_PROVIDER_CATALOG,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
+  classifyChatError,
   formatFileSize,
   formatRelativeTime,
   isSupportedAttachmentType,
   maskApiKeyHint,
+  normalizeProviderModels,
   normalizeProviderSelection,
   parseSseChunk,
+  resolveRecommendedModel,
   upsertApproval,
   upsertToolEvent,
   validateAttachmentFile,
@@ -109,14 +112,19 @@ test("validateAttachmentFile enforces type, size (5 MB), and max count (4)", () 
   );
 });
 
-test("normalizeProviderSelection prefers configured or ephemeral provider", () => {
+test("normalizeProviderSelection defaults to December 2026 models and prefers configured keys", () => {
+  assert.deepEqual(normalizeProviderSelection(DEFAULT_PROVIDER_CATALOG), {
+    provider: "google",
+    model: "gemini-3.5-flash-lite",
+  });
+
   const providers = DEFAULT_PROVIDER_CATALOG.map((p) =>
     p.id === "anthropic" ? { ...p, hasKey: true, keyHint: "sk-a...1234" } : p,
   );
 
   assert.deepEqual(normalizeProviderSelection(providers), {
     provider: "anthropic",
-    model: "claude-sonnet-4-20250514",
+    model: "claude-sonnet-5-6",
   });
 
   assert.deepEqual(
@@ -125,7 +133,15 @@ test("normalizeProviderSelection prefers configured or ephemeral provider", () =
     }),
     {
       provider: "openrouter",
-      model: "google/gemini-2.5-flash",
+      model: "google/gemini-3.5-flash-lite",
+    },
+  );
+
+  assert.deepEqual(
+    normalizeProviderSelection(providers, "openai", null),
+    {
+      provider: "openai",
+      model: "gpt-6.1-terra",
     },
   );
 
@@ -135,6 +151,48 @@ test("normalizeProviderSelection prefers configured or ephemeral provider", () =
       provider: "openai",
       model: "custom-gpt-model",
     },
+  );
+});
+
+test("normalizeProviderModels and resolveRecommendedModel handle live lists and deprecated models", () => {
+  const liveModels = normalizeProviderModels([
+    { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+    "gemini-3.6-flash",
+    { id: "gemini-3.5-flash-lite", label: "Duplicate" },
+    { id: "  ", label: "Blank" },
+  ]);
+
+  assert.deepEqual(liveModels, [
+    { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+    { id: "gemini-3.6-flash", label: "gemini-3.6-flash" },
+  ]);
+
+  assert.deepEqual(resolveRecommendedModel(liveModels, "gemini-2.5-flash"), {
+    isListed: false,
+    recommendedModel: "gemini-3.5-flash-lite",
+  });
+
+  assert.deepEqual(resolveRecommendedModel(liveModels, "gemini-3.6-flash"), {
+    isListed: true,
+    recommendedModel: "gemini-3.5-flash-lite",
+  });
+});
+
+test("classifyChatError distinguishes key, quota, and model errors", () => {
+  assert.deepEqual(
+    classifyChatError("API key not valid. Please pass a valid API key.", "401"),
+    { isKeyRelated: true, isModelRelated: false, isQuotaRelated: false },
+  );
+  assert.deepEqual(
+    classifyChatError("You exceeded your current quota, check billing.", "429"),
+    { isKeyRelated: false, isModelRelated: false, isQuotaRelated: true },
+  );
+  assert.deepEqual(
+    classifyChatError(
+      "models/gemini-2.5-flash is not found for API version v1beta",
+      "404",
+    ),
+    { isKeyRelated: false, isModelRelated: true, isQuotaRelated: false },
   );
 });
 

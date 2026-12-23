@@ -26,6 +26,7 @@ import {
   Pencil,
   Plug,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
@@ -52,8 +53,10 @@ import { cn } from "@/lib/utils";
 import { ActionApprovalCard } from "./ActionApprovalCard";
 import { ApiKeyVaultDialog } from "./ApiKeyVaultDialog";
 import {
+  ChatWorkspaceApiError,
   deleteThread,
   extractChatErrorMessage,
+  fetchProviderModels,
   fetchProviders,
   fetchThreadDetail,
   fetchThreads,
@@ -61,6 +64,7 @@ import {
   updateThread,
 } from "./chatWorkspaceApi";
 import {
+  classifyChatError,
   DEFAULT_MCP_BUILT_IN,
   DEFAULT_PROVIDER_CATALOG,
   formatFileSize,
@@ -71,6 +75,7 @@ import {
   MAX_ATTACHMENTS,
   normalizeProviderSelection,
   PROVIDER_META,
+  resolveRecommendedModel,
   upsertApproval,
   upsertToolEvent,
   validateAttachmentFile,
@@ -82,6 +87,7 @@ import type {
   ChatThreadSummary,
   ExecutionMode,
   McpBuiltInInfo,
+  ModelSource,
   PendingAttachment,
   ProviderCatalogItem,
   ProviderId,
@@ -617,6 +623,12 @@ export default function ChatPage() {
   const [selectedModel, setSelectedModel] = useState<string>(
     DEFAULT_PROVIDER_CATALOG[0].models[0].id,
   );
+  const [modelSources, setModelSources] = useState<
+    Partial<Record<ProviderId, ModelSource>>
+  >({});
+  const [refreshingProvider, setRefreshingProvider] =
+    useState<ProviderId | null>(null);
+  const [isManualCustomModel, setIsManualCustomModel] = useState(false);
   const [mcpEnabled, setMcpEnabled] = useState(true);
   const [executionMode, setExecutionMode] = useState<ExecutionMode>("approve");
 
@@ -651,7 +663,10 @@ export default function ChatPage() {
   );
   const [streamError, setStreamError] = useState<{
     message: string;
-    isKeyRelated?: boolean;
+    code?: string;
+    isKeyRelated: boolean;
+    isModelRelated: boolean;
+    isQuotaRelated: boolean;
   } | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
@@ -660,6 +675,17 @@ export default function ChatPage() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const autoScrollLockedRef = useRef(true);
+  const selectedProviderRef = useRef<ProviderId>(selectedProvider);
+  const selectedModelRef = useRef<string>(selectedModel);
+  const ephemeralKeysRef = useRef(ephemeralKeys);
+  const isManualCustomModelRef = useRef(isManualCustomModel);
+
+  useEffect(() => {
+    selectedProviderRef.current = selectedProvider;
+    selectedModelRef.current = selectedModel;
+    ephemeralKeysRef.current = ephemeralKeys;
+    isManualCustomModelRef.current = isManualCustomModel;
+  }, [selectedProvider, selectedModel, ephemeralKeys, isManualCustomModel]);
 
   const activeProviderObj = useMemo(
     () =>
@@ -671,8 +697,94 @@ export default function ChatPage() {
   const activeEphemeralKey = ephemeralKeys[selectedProvider]?.trim() || "";
   const hasActiveProviderKey =
     Boolean(activeEphemeralKey) || Boolean(activeProviderObj.hasKey);
+  const activeModelSource = modelSources[selectedProvider];
+  const modelResolution = useMemo(
+    () => resolveRecommendedModel(activeProviderObj.models, selectedModel),
+    [activeProviderObj.models, selectedModel],
+  );
+  const showUnlistedModelBanner =
+    activeModelSource === "live" &&
+    !isManualCustomModel &&
+    !modelResolution.isListed &&
+    Boolean(modelResolution.recommendedModel);
 
-  // Initial load: providers catalog
+  const loadProviderModels = useCallback(
+    async (
+      providerId: ProviderId,
+      options?: {
+        ephemeralKey?: string;
+        notifyOnResult?: boolean;
+        autoSwitchIfUnlisted?: boolean;
+      },
+    ) => {
+      const ephKey =
+        options?.ephemeralKey !== undefined
+          ? options.ephemeralKey
+          : ephemeralKeysRef.current[providerId];
+
+      setRefreshingProvider(providerId);
+      try {
+        const res = await fetchProviderModels(providerId, ephKey);
+        setModelSources((prev) => ({ ...prev, [providerId]: res.source }));
+
+        if (res.models.length > 0) {
+          setProviders((prev) =>
+            prev.map((item) =>
+              item.id === providerId ? { ...item, models: res.models } : item,
+            ),
+          );
+
+          if (
+            res.source === "live" &&
+            options?.autoSwitchIfUnlisted &&
+            selectedProviderRef.current === providerId &&
+            !isManualCustomModelRef.current
+          ) {
+            const resolved = resolveRecommendedModel(
+              res.models,
+              selectedModelRef.current,
+            );
+            if (!resolved.isListed && resolved.recommendedModel) {
+              setSelectedModel(resolved.recommendedModel);
+            }
+          }
+        }
+
+        if (options?.notifyOnResult) {
+          if (res.source === "live") {
+            toast.success(
+              isEn
+                ? `Loaded ${res.models.length} live ${PROVIDER_META[providerId].shortLabel} models.`
+                : `Đã tải ${res.models.length} model Live của ${PROVIDER_META[providerId].shortLabel}.`,
+            );
+          } else {
+            toast.info(
+              res.warning ||
+                (isEn
+                  ? `Showing default ${PROVIDER_META[providerId].shortLabel} model catalog.`
+                  : `Đang hiển thị danh sách model mặc định của ${PROVIDER_META[providerId].shortLabel}.`),
+            );
+          }
+        }
+      } catch (error) {
+        if (options?.notifyOnResult) {
+          toast.error(
+            extractChatErrorMessage(
+              error,
+              isEn
+                ? "Could not refresh models."
+                : "Không thể tải danh sách model.",
+            ),
+          );
+        }
+      } finally {
+        setRefreshingProvider((prev) => (prev === providerId ? null : prev));
+      }
+    },
+    [isEn],
+  );
+
+  // Initial load: providers catalog + live models for active configured provider
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -690,6 +802,15 @@ export default function ChatPage() {
         const initial = normalizeProviderSelection(catalog);
         setSelectedProvider(initial.provider);
         setSelectedModel(initial.model);
+        selectedProviderRef.current = initial.provider;
+        selectedModelRef.current = initial.model;
+
+        const initialProvider = catalog.find((p) => p.id === initial.provider);
+        if (initialProvider?.hasKey) {
+          void loadProviderModels(initial.provider, {
+            autoSwitchIfUnlisted: true,
+          });
+        }
       } catch {
         // Keep fallback catalog silently so workspace remains usable
       }
@@ -697,7 +818,7 @@ export default function ChatPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadProviderModels]);
 
   // Load threads list (with debounced search)
   useEffect(() => {
@@ -805,16 +926,35 @@ export default function ChatPage() {
     [],
   );
 
-  const handleSelectModel = (provider: ProviderId, model: string) => {
+  const handleSelectModel = (
+    provider: ProviderId,
+    model: string,
+    isCustom = false,
+  ) => {
     const trimmedModel = model.trim();
     if (!trimmedModel) return;
+    const providerChanged = provider !== selectedProvider;
     setSelectedProvider(provider);
     setSelectedModel(trimmedModel);
+    setIsManualCustomModel(isCustom);
     setModelPickerOpen(false);
+    setStreamError((prev) => (prev?.isModelRelated ? null : prev));
     void syncThreadSettings(activeThreadId, {
       provider,
       model: trimmedModel,
     });
+
+    if (providerChanged) {
+      const targetProvider = providers.find((item) => item.id === provider);
+      const hasKey =
+        Boolean(targetProvider?.hasKey) ||
+        Boolean(ephemeralKeys[provider]?.trim());
+      if (hasKey) {
+        void loadProviderModels(provider, {
+          autoSwitchIfUnlisted: !isCustom,
+        });
+      }
+    }
   };
 
   const handleToggleMcp = () => {
@@ -838,6 +978,14 @@ export default function ChatPage() {
     setMessages([]);
     setApprovals([]);
     setStreamError(null);
+    setIsManualCustomModel(false);
+    if (
+      activeModelSource === "live" &&
+      !modelResolution.isListed &&
+      modelResolution.recommendedModel
+    ) {
+      setSelectedModel(modelResolution.recommendedModel);
+    }
     setMobileThreadsOpen(false);
     window.setTimeout(() => textareaRef.current?.focus(), 0);
   };
@@ -861,10 +1009,21 @@ export default function ChatPage() {
       setActiveThreadTitle(detail.title);
       setSelectedProvider(detail.provider);
       setSelectedModel(detail.model);
+      setIsManualCustomModel(false);
       setMcpEnabled(detail.mcpEnabled);
       setExecutionMode(detail.executionMode);
       setMessages(Array.isArray(detail.messages) ? detail.messages : []);
       setApprovals(Array.isArray(detail.approvals) ? detail.approvals : []);
+
+      const threadProvider = providers.find((p) => p.id === detail.provider);
+      if (
+        threadProvider?.hasKey ||
+        Boolean(ephemeralKeys[detail.provider]?.trim())
+      ) {
+        void loadProviderModels(detail.provider, {
+          autoSwitchIfUnlisted: false,
+        });
+      }
     } catch (error) {
       toast.error(
         extractChatErrorMessage(
@@ -1043,6 +1202,26 @@ export default function ChatPage() {
       return;
     }
 
+    let modelToUse = selectedModel;
+    if (
+      activeModelSource === "live" &&
+      !isManualCustomModel &&
+      !modelResolution.isListed &&
+      modelResolution.recommendedModel
+    ) {
+      modelToUse = modelResolution.recommendedModel;
+      setSelectedModel(modelToUse);
+      void syncThreadSettings(activeThreadId, {
+        provider: selectedProvider,
+        model: modelToUse,
+      });
+      toast.info(
+        isEn
+          ? `Switched from unlisted model to ${getModelLabel(providers, selectedProvider, modelToUse)}.`
+          : `Đã tự động chuyển sang model Live: ${getModelLabel(providers, selectedProvider, modelToUse)}.`,
+      );
+    }
+
     const attachmentsToSend = [...pendingAttachments];
     const nowIso = new Date().toISOString();
     const userMsgId = nextLocalMessageId("local-user");
@@ -1095,7 +1274,7 @@ export default function ChatPage() {
           threadId: activeThreadId ?? undefined,
           message: text,
           provider: selectedProvider,
-          model: selectedModel,
+          model: modelToUse,
           ephemeralApiKey: activeEphemeralKey || undefined,
           mcpEnabled,
           executionMode,
@@ -1175,11 +1354,12 @@ export default function ChatPage() {
             const msgText =
               err.message ||
               (isEn ? "Stream failed." : "Phản hồi bị gián đoạn.");
-            const isKeyRelated =
-              /api.?key|unauthoriz|invalid.?key|credential|quota|missing.?key/i.test(
-                `${err.code || ""} ${msgText}`,
-              );
-            setStreamError({ message: msgText, isKeyRelated });
+            const flags = classifyChatError(msgText, err.code);
+            setStreamError({
+              message: msgText,
+              code: err.code,
+              ...flags,
+            });
             toast.error(msgText);
           },
         },
@@ -1195,11 +1375,14 @@ export default function ChatPage() {
             ? "Could not complete the AI request."
             : "Không thể hoàn tất yêu cầu AI.",
         );
-        const isKeyRelated =
-          /api.?key|unauthoriz|invalid.?key|credential|missing.?key/i.test(
-            msgText,
-          );
-        setStreamError({ message: msgText, isKeyRelated });
+        const errCode =
+          error instanceof ChatWorkspaceApiError ? error.code : undefined;
+        const flags = classifyChatError(msgText, errCode);
+        setStreamError({
+          message: msgText,
+          code: errCode,
+          ...flags,
+        });
         toast.error(msgText);
       }
     } finally {
@@ -1263,6 +1446,13 @@ export default function ChatPage() {
         item.id === providerId ? { ...item, ...update } : item,
       ),
     );
+    if (update.hasKey) {
+      void loadProviderModels(providerId, {
+        autoSwitchIfUnlisted: true,
+      });
+    } else {
+      setModelSources((prev) => ({ ...prev, [providerId]: "fallback" }));
+    }
   };
 
   const handleSetEphemeralKey = (providerId: ProviderId, key: string | null) => {
@@ -1275,6 +1465,12 @@ export default function ChatPage() {
       }
       return next;
     });
+    if (key?.trim()) {
+      void loadProviderModels(providerId, {
+        ephemeralKey: key.trim(),
+        autoSwitchIfUnlisted: true,
+      });
+    }
   };
 
   const filteredThreads = useMemo(() => {
@@ -1402,12 +1598,12 @@ export default function ChatPage() {
             </Button>
 
             {/* Provider & Model Selector */}
-            <div ref={modelPickerRef} className="relative min-w-0">
+            <div ref={modelPickerRef} className="relative flex min-w-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => setModelPickerOpen((prev) => !prev)}
                 aria-expanded={modelPickerOpen}
-                className="inline-flex h-8.5 max-w-[240px] items-center gap-2 rounded-lg border border-[#e0d8c8] bg-white px-2.5 text-[13px] font-medium text-[#1a1409] transition-colors hover:border-[#b88d3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/30 sm:max-w-[300px] dark:border-border dark:bg-background dark:text-foreground"
+                className="inline-flex h-8.5 max-w-[235px] items-center gap-2 rounded-lg border border-[#e0d8c8] bg-white px-2.5 text-[13px] font-medium text-[#1a1409] transition-colors hover:border-[#b88d3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/30 sm:max-w-[320px] dark:border-border dark:bg-background dark:text-foreground"
               >
                 <span
                   aria-hidden="true"
@@ -1426,6 +1622,11 @@ export default function ChatPage() {
                 <span className="truncate text-[#1a1409] dark:text-foreground">
                   {activeModelLabel}
                 </span>
+                {activeModelSource === "live" && (
+                  <span className="hidden shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-700 sm:inline-flex dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    Live
+                  </span>
+                )}
                 <ChevronDown
                   className={cn(
                     "size-3.5 shrink-0 text-[#5d5f60] transition-transform",
@@ -1434,17 +1635,49 @@ export default function ChatPage() {
                 />
               </button>
 
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={refreshingProvider === selectedProvider}
+                onClick={() =>
+                  void loadProviderModels(selectedProvider, {
+                    notifyOnResult: true,
+                    autoSwitchIfUnlisted: messages.length === 0,
+                  })
+                }
+                aria-label={isEn ? "Refresh models" : "Làm mới danh sách model"}
+                title={isEn ? "Refresh live models" : "Làm mới danh sách model Live"}
+                className="size-8 shrink-0 text-[#5d5f60] hover:bg-[#f6ebd5] hover:text-[#6d4d13] dark:text-muted-foreground"
+              >
+                <RefreshCw
+                  className={cn(
+                    "size-3.5",
+                    refreshingProvider === selectedProvider && "animate-spin",
+                  )}
+                />
+              </Button>
+
               {modelPickerOpen && (
-                <div className="absolute top-full left-0 z-40 mt-1.5 w-[310px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#e6e2d8] bg-white shadow-[0_14px_34px_-10px_rgba(26,20,9,0.18)] dark:border-border dark:bg-popover">
-                  <div className="max-h-[320px] overflow-y-auto p-1.5 [scrollbar-width:thin]">
+                <div className="absolute top-full left-0 z-40 mt-1.5 w-[330px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#e6e2d8] bg-white shadow-[0_14px_34px_-10px_rgba(26,20,9,0.18)] dark:border-border dark:bg-popover">
+                  <div className="max-h-[330px] overflow-y-auto p-1.5 [scrollbar-width:thin]">
                     {providers.map((provider) => {
                       const hasEph = Boolean(ephemeralKeys[provider.id]?.trim());
                       const configured = provider.hasKey || hasEph;
+                      const isLive = modelSources[provider.id] === "live";
+                      const isRefreshingThis = refreshingProvider === provider.id;
                       return (
                         <div key={provider.id} className="mb-1.5 last:mb-0">
-                          <div className="flex items-center justify-between px-2 py-1 text-[11.5px] font-semibold text-[#5d5f60] dark:text-muted-foreground">
-                            <span>{provider.label}</span>
-                            <span className="inline-flex items-center gap-1 text-[11px] font-normal">
+                          <div className="flex items-center justify-between gap-2 px-2 py-1 text-[11.5px] font-semibold text-[#5d5f60] dark:text-muted-foreground">
+                            <span className="flex items-center gap-1.5">
+                              <span>{provider.label}</span>
+                              {isLive && (
+                                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                  Live
+                                </span>
+                              )}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-normal">
                               <span
                                 className={cn(
                                   "size-1.5 rounded-full",
@@ -1464,6 +1697,35 @@ export default function ChatPage() {
                                     ? "No key"
                                     : "Chưa có key"}
                               </span>
+                              {configured && (
+                                <button
+                                  type="button"
+                                  disabled={isRefreshingThis}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void loadProviderModels(provider.id, {
+                                      notifyOnResult: true,
+                                      autoSwitchIfUnlisted: false,
+                                    });
+                                  }}
+                                  aria-label={
+                                    isEn
+                                      ? `Refresh ${provider.label} models`
+                                      : `Làm mới model ${provider.label}`
+                                  }
+                                  title={
+                                    isEn ? "Refresh models" : "Làm mới model"
+                                  }
+                                  className="rounded p-0.5 text-[#6b6b6b] hover:bg-[#f6ebd5] hover:text-[#6d4d13] dark:hover:bg-muted"
+                                >
+                                  <RefreshCw
+                                    className={cn(
+                                      "size-3",
+                                      isRefreshingThis && "animate-spin",
+                                    )}
+                                  />
+                                </button>
+                              )}
                             </span>
                           </div>
 
@@ -1477,7 +1739,7 @@ export default function ChatPage() {
                                   key={`${provider.id}:${model.id}`}
                                   type="button"
                                   onClick={() =>
-                                    handleSelectModel(provider.id, model.id)
+                                    handleSelectModel(provider.id, model.id, false)
                                   }
                                   className={cn(
                                     "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors",
@@ -1530,11 +1792,11 @@ export default function ChatPage() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && customModelId.trim()) {
                             e.preventDefault();
-                            handleSelectModel(customProvider, customModelId);
+                            handleSelectModel(customProvider, customModelId, true);
                             setCustomModelId("");
                           }
                         }}
-                        placeholder="e.g. anthropic/claude-opus-4"
+                        placeholder="e.g. google/gemini-3.5-flash-lite"
                         className="h-7.5 flex-1 border-[#d9d4c7] bg-white font-mono text-[12px] dark:border-border dark:bg-background"
                       />
                       <Button
@@ -1542,7 +1804,7 @@ export default function ChatPage() {
                         size="sm"
                         disabled={!customModelId.trim()}
                         onClick={() => {
-                          handleSelectModel(customProvider, customModelId);
+                          handleSelectModel(customProvider, customModelId, true);
                           setCustomModelId("");
                         }}
                         className="h-7.5 bg-[#2563eb] px-2.5 text-[12px] font-semibold text-white hover:bg-[#1d4ed8]"
@@ -1641,6 +1903,36 @@ export default function ChatPage() {
             )}
           </div>
         </header>
+
+        {/* Unlisted / Deprecated Model Notice */}
+        {showUnlistedModelBanner && modelResolution.recommendedModel && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e6ce9e] bg-[#fcf9f2] px-3 py-2 text-[12.5px] text-[#6d4d13] sm:px-6 dark:border-[#855f1b]/50 dark:bg-[#2b200c]/50 dark:text-[#deb975]">
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertCircle className="size-4 shrink-0" />
+              <span className="truncate">
+                {isEn
+                  ? `Model "${selectedModel}" is not in ${activeProviderObj.label}'s live model list.`
+                  : `Model "${selectedModel}" không có trong danh sách Live của ${activeProviderObj.label}.`}
+              </span>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() =>
+                handleSelectModel(
+                  selectedProvider,
+                  modelResolution.recommendedModel!,
+                  false,
+                )
+              }
+              className="h-7 shrink-0 bg-[#2563eb] px-2.5 text-[12px] font-semibold text-white hover:bg-[#1d4ed8]"
+            >
+              {isEn
+                ? `Switch to ${getModelLabel(providers, selectedProvider, modelResolution.recommendedModel)}`
+                : `Chuyển sang ${getModelLabel(providers, selectedProvider, modelResolution.recommendedModel)}`}
+            </Button>
+          </div>
+        )}
 
         {/* Message Feed */}
         <div
@@ -1868,33 +2160,101 @@ export default function ChatPage() {
             {streamError && (
               <div
                 role="alert"
-                className="mt-4 flex flex-col justify-between gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] text-red-800 sm:flex-row sm:items-center dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+                className="mt-4 rounded-xl border border-red-200 bg-red-50/90 p-3.5 text-[13px] text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-100"
               >
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                  <span>{streamError.message}</span>
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold">
+                          {streamError.isKeyRelated
+                            ? isEn
+                              ? "API key authentication failed"
+                              : "Lỗi xác thực API key"
+                            : streamError.isQuotaRelated
+                              ? isEn
+                                ? "Provider quota or rate limit reached"
+                                : "Hết hạn mức hoặc vượt giới hạn gọi API"
+                              : streamError.isModelRelated
+                                ? isEn
+                                  ? "Selected model is unavailable"
+                                  : "Model đã chọn không khả dụng"
+                                : isEn
+                                  ? "AI provider returned an error"
+                                  : "Nhà cung cấp AI trả về lỗi"}
+                        </p>
+                        {streamError.code && (
+                          <span className="rounded border border-red-200 bg-white px-1.5 py-0.2 font-mono text-[11px] text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
+                            {streamError.code}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 break-words text-[12.5px] leading-relaxed text-red-800 dark:text-red-200">
+                        {streamError.message}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStreamError(null)}
+                    aria-label={isEn ? "Dismiss error" : "Đóng thông báo lỗi"}
+                    className="shrink-0 rounded p-1 text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-900/50"
+                  >
+                    <X className="size-3.5" />
+                  </button>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {streamError.isKeyRelated && (
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 pl-6.5">
+                  {(streamError.isKeyRelated ||
+                    streamError.isQuotaRelated ||
+                    !hasActiveProviderKey) && (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => setKeyDialogOpen(true)}
-                      className="h-7.5 border-red-300 bg-white px-2.5 text-[12px] text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                      className="h-7.5 gap-1.5 border-red-300 bg-white px-2.5 text-[12px] font-medium text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
                     >
                       <KeyRound className="size-3.5" />
-                      <span>{isEn ? "API Keys" : "Mở API Keys"}</span>
+                      <span>{isEn ? "Open API Keys" : "Mở API Keys"}</span>
                     </Button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setStreamError(null)}
-                    aria-label={isEn ? "Dismiss error" : "Đóng thông báo lỗi"}
-                    className="rounded p-1 hover:bg-red-100 dark:hover:bg-red-900/50"
-                  >
-                    <X className="size-3.5" />
-                  </button>
+
+                  {streamError.isModelRelated &&
+                    modelResolution.recommendedModel &&
+                    modelResolution.recommendedModel !== selectedModel && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          handleSelectModel(
+                            selectedProvider,
+                            modelResolution.recommendedModel!,
+                            false,
+                          );
+                          setStreamError(null);
+                        }}
+                        className="h-7.5 bg-[#2563eb] px-3 text-[12px] font-semibold text-white hover:bg-[#1d4ed8]"
+                      >
+                        {isEn
+                          ? `Use ${getModelLabel(providers, selectedProvider, modelResolution.recommendedModel)}`
+                          : `Dùng ${getModelLabel(providers, selectedProvider, modelResolution.recommendedModel)}`}
+                      </Button>
+                    )}
+
+                  {(streamError.isModelRelated ||
+                    streamError.isQuotaRelated) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setModelPickerOpen(true)}
+                      className="h-7.5 border-red-300 bg-white px-2.5 text-[12px] font-medium text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                    >
+                      <span>{isEn ? "Switch model" : "Đổi model khác"}</span>
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
