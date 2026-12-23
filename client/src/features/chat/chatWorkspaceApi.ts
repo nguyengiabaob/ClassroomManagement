@@ -1,10 +1,12 @@
 import {
   normalizeProviderModels,
   parseSseChunk,
+  sanitizeChatSources,
 } from "./chatWorkspaceHelpers";
 import type {
   ActionApprovalItem,
   ApproveActionResponse,
+  ChatSourceItem,
   ChatThreadDetail,
   ChatThreadSummary,
   CreateThreadPayload,
@@ -300,6 +302,7 @@ export interface StreamWorkspaceCallbacks {
   onTextDelta?: (delta: string) => void;
   onToolStatus?: (event: ToolEvent) => void;
   onActionApproval?: (approval: ActionApprovalItem) => void;
+  onSources?: (sources: ChatSourceItem[]) => void;
   onDone?: (data: { threadId: string; messageId: string }) => void;
   onError?: (error: { message: string; code?: string }) => void;
 }
@@ -345,6 +348,13 @@ export async function streamWorkspaceChat(
       case "action_approval":
         callbacks.onActionApproval?.(evt.data);
         break;
+      case "sources": {
+        const safeSources = sanitizeChatSources(evt.data?.sources);
+        if (safeSources.length > 0) {
+          callbacks.onSources?.(safeSources);
+        }
+        break;
+      }
       case "done":
         callbacks.onDone?.(evt.data);
         break;

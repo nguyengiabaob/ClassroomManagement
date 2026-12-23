@@ -16,7 +16,9 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  ExternalLink,
   FileText,
+  Globe,
   Image as ImageIcon,
   KeyRound,
   Loader2,
@@ -71,11 +73,13 @@ import {
   formatRelativeTime,
   getModelLabel,
   getProviderLabel,
+  getSourceHostname,
   maskApiKeyHint,
   MAX_ATTACHMENTS,
   normalizeProviderSelection,
   PROVIDER_META,
   resolveRecommendedModel,
+  sanitizeChatSources,
   upsertApproval,
   upsertToolEvent,
   validateAttachmentFile,
@@ -84,6 +88,7 @@ import type {
   ActionApprovalItem,
   ChatLanguage,
   ChatMessageItem,
+  ChatSourceItem,
   ChatThreadSummary,
   ExecutionMode,
   McpBuiltInInfo,
@@ -226,6 +231,20 @@ function ToolEventsPanel({
   const isOpen = manualExpanded ?? hasRunning;
   const doneCount = events.filter((e) => e.status === "done").length;
   const errorCount = events.filter((e) => e.status === "error").length;
+  const allWebSearch = events.every((e) => e.toolName === "web_search");
+  const hasWebSearch = events.some((e) => e.toolName === "web_search");
+
+  const headerLabel = allWebSearch
+    ? isEn
+      ? "Web Search"
+      : "Tìm kiếm Web"
+    : hasWebSearch
+      ? isEn
+        ? "Tools & Web Search"
+        : "Công cụ & Tìm kiếm Web"
+      : isEn
+        ? "myoffice MCP tool calls"
+        : "Gọi công cụ myoffice MCP";
 
   return (
     <div className="mb-2.5 rounded-xl border border-[#e6e2d8] bg-[#faf8f4] dark:border-border dark:bg-muted/35">
@@ -239,11 +258,13 @@ function ToolEventsPanel({
             <Loader2 className="size-3.5 shrink-0 animate-spin text-[#855f1b] dark:text-[#deb975]" />
           ) : errorCount > 0 ? (
             <AlertCircle className="size-3.5 shrink-0 text-red-600 dark:text-red-400" />
+          ) : allWebSearch ? (
+            <Globe className="size-3.5 shrink-0 text-[#855f1b] dark:text-[#deb975]" />
           ) : (
             <Wrench className="size-3.5 shrink-0 text-[#855f1b] dark:text-[#deb975]" />
           )}
           <span className="truncate font-semibold text-[#1a1409] dark:text-foreground">
-            {isEn ? "myoffice MCP tool calls" : "Gọi công cụ myoffice MCP"}
+            {headerLabel}
           </span>
           <span className="rounded-full border border-[#e6e2d8] bg-white px-2 py-0.5 text-[11px] text-[#5d5f60] tabular-nums dark:border-border dark:bg-card dark:text-muted-foreground">
             {doneCount}/{events.length}
@@ -261,6 +282,7 @@ function ToolEventsPanel({
         <div className="divide-y divide-[#ece7dc] border-t border-[#ece7dc] dark:divide-border dark:border-border">
           {events.map((evt) => {
             const showDetails = Boolean(expandedToolIds[evt.toolCallId]);
+            const isWebSearch = evt.toolName === "web_search";
             const hasArgs =
               evt.args !== undefined &&
               evt.args !== null &&
@@ -281,9 +303,16 @@ function ToolEventsPanel({
                       <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-red-600 dark:text-red-400" />
                     )}
                     <div className="min-w-0">
-                      <span className="font-mono text-[12px] font-medium text-[#1a1409] dark:text-foreground">
-                        {evt.toolName}
-                      </span>
+                      {isWebSearch ? (
+                        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#1a1409] dark:text-foreground">
+                          <Globe className="size-3.5 shrink-0 text-[#855f1b] dark:text-[#deb975]" />
+                          <span>{isEn ? "Web Search" : "Tìm kiếm Web"}</span>
+                        </span>
+                      ) : (
+                        <span className="font-mono text-[12px] font-medium text-[#1a1409] dark:text-foreground">
+                          {evt.toolName}
+                        </span>
+                      )}
                       {evt.summary && (
                         <p className="mt-0.5 text-[12px] text-[#5d5f60] dark:text-muted-foreground">
                           {evt.summary}
@@ -326,6 +355,59 @@ function ToolEventsPanel({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+function SourcesCitationSection({
+  sources,
+  isEn,
+}: {
+  sources: ChatSourceItem[];
+  isEn: boolean;
+}) {
+  const safeSources = useMemo(() => sanitizeChatSources(sources), [sources]);
+  if (safeSources.length === 0) return null;
+
+  return (
+    <div className="mt-3 border-t border-[#efe9dc] pt-3 dark:border-border">
+      <div className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#855f1b] dark:text-[#deb975]">
+        <Globe className="size-3.5 shrink-0" />
+        <span>{isEn ? "Sources" : "Nguồn tham khảo"}</span>
+        <span className="rounded-full border border-[#e6ce9e] bg-[#fcf9f2] px-1.5 py-0.2 text-[10.5px] font-medium text-[#6d4d13] tabular-nums dark:border-[#855f1b]/50 dark:bg-[#2b200c] dark:text-[#deb975]">
+          {safeSources.length}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {safeSources.map((source) => {
+          const hostname = getSourceHostname(source.url);
+          return (
+            <a
+              key={source.url}
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`${source.title} — ${source.url}`}
+              className="group inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#e6ce9e] bg-[#fcf9f2] px-2.5 py-1 text-[12px] text-[#6d4d13] transition-colors hover:border-[#b88d3e] hover:bg-[#f6ebd5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b88d3e]/35 dark:border-[#855f1b]/50 dark:bg-[#2b200c]/60 dark:text-[#deb975] dark:hover:border-[#deb975]/70 dark:hover:bg-[#2b200c]"
+            >
+              <Globe className="size-3 shrink-0 text-[#855f1b] dark:text-[#deb975]" />
+              <span className="shrink-0 font-semibold">{hostname}</span>
+              {source.title && source.title !== hostname && (
+                <>
+                  <span aria-hidden="true" className="opacity-45">
+                    ·
+                  </span>
+                  <span className="max-w-[200px] truncate font-normal text-[#4b3b1e] dark:text-zinc-200">
+                    {source.title}
+                  </span>
+                </>
+              )}
+              <ExternalLink className="size-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
+            </a>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1340,6 +1422,21 @@ export default function ChatPage() {
           onActionApproval: (approval) => {
             setApprovals((prev) => upsertApproval(prev, approval));
           },
+          onSources: (incomingSources) => {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantTempId
+                  ? {
+                      ...msg,
+                      sources: sanitizeChatSources([
+                        ...(msg.sources ?? []),
+                        ...incomingSources,
+                      ]),
+                    }
+                  : msg,
+              ),
+            );
+          },
           onDone: (done) => {
             resolvedThreadId = done.threadId || resolvedThreadId;
             setMessages((prev) =>
@@ -2108,6 +2205,13 @@ export default function ChatPage() {
                               </span>
                             </div>
                           ) : null}
+
+                          {msg.sources && msg.sources.length > 0 && (
+                            <SourcesCitationSection
+                              sources={msg.sources}
+                              isEn={isEn}
+                            />
+                          )}
                         </div>
 
                         {!isCurrentlyStreaming && msg.content.trim() && (

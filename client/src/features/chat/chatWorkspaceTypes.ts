@@ -110,12 +110,18 @@ export interface RejectActionResponse {
   status: "REJECTED";
 }
 
+export interface ChatSourceItem {
+  title: string;
+  url: string;
+}
+
 export interface ChatMessageItem {
   id: string;
   role: "user" | "assistant";
   content: string;
   attachments?: ChatAttachmentMeta[];
   toolEvents?: ToolEvent[];
+  sources?: ChatSourceItem[];
   createdAt: string;
 }
 
@@ -194,6 +200,13 @@ export interface SseActionApprovalEvent {
   data: ActionApprovalItem;
 }
 
+export interface SseSourcesEvent {
+  event: "sources";
+  data: {
+    sources: ChatSourceItem[];
+  };
+}
+
 export interface SseDoneEvent {
   event: "done";
   data: {
@@ -215,5 +228,6 @@ export type WorkspaceSseEvent =
   | SseTextDeltaEvent
   | SseToolStatusEvent
   | SseActionApprovalEvent
+  | SseSourcesEvent
   | SseDoneEvent
   | SseErrorEvent;

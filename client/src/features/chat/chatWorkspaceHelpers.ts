@@ -1,6 +1,7 @@
 import type {
   ActionApprovalItem,
   ChatLanguage,
+  ChatSourceItem,
   McpBuiltInInfo,
   ProviderCatalogItem,
   ProviderId,
@@ -316,11 +317,56 @@ export function classifyChatError(
   return { isKeyRelated, isModelRelated, isQuotaRelated };
 }
 
+export function isSafeHttpUrl(url: string | null | undefined): boolean {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function getSourceHostname(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "");
+  } catch {
+    return url;
+  }
+}
+
+export function sanitizeChatSources(rawSources: unknown): ChatSourceItem[] {
+  if (!Array.isArray(rawSources)) return [];
+  const seen = new Set<string>();
+  const result: ChatSourceItem[] = [];
+
+  for (const item of rawSources) {
+    if (!item || typeof item !== "object") continue;
+    const rawUrl = (item as { url?: unknown }).url;
+    if (typeof rawUrl !== "string") continue;
+    const url = rawUrl.trim();
+    if (!isSafeHttpUrl(url) || seen.has(url)) continue;
+
+    seen.add(url);
+    const rawTitle = (item as { title?: unknown }).title;
+    const title =
+      typeof rawTitle === "string" && rawTitle.trim()
+        ? rawTitle.trim()
+        : getSourceHostname(url);
+    result.push({ title, url });
+  }
+
+  return result;
+}
+
 const VALID_SSE_EVENTS = new Set([
   "meta",
   "text_delta",
   "tool_status",
   "action_approval",
+  "sources",
   "done",
   "error",
 ]);

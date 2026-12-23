@@ -8,12 +8,15 @@ import {
   classifyChatError,
   formatFileSize,
   formatRelativeTime,
+  getSourceHostname,
+  isSafeHttpUrl,
   isSupportedAttachmentType,
   maskApiKeyHint,
   normalizeProviderModels,
   normalizeProviderSelection,
   parseSseChunk,
   resolveRecommendedModel,
+  sanitizeChatSources,
   upsertApproval,
   upsertToolEvent,
   validateAttachmentFile,
@@ -226,6 +229,48 @@ test("upsertToolEvent and upsertApproval update entries immutably", () => {
   });
   assert.equal(approvals[0].status, "PENDING");
   assert.equal(approved[0].status, "APPROVED");
+});
+
+test("parseSseChunk parses event: sources frames cleanly", () => {
+  const frame =
+    'event: sources\ndata: {"sources":[{"title":"Google Cloud Docs","url":"https://cloud.google.com/docs"},{"title":"Bad XSS","url":"javascript:alert(1)"}]}\n\n';
+
+  const parsed = parseSseChunk(frame);
+  assert.equal(parsed.events.length, 1);
+  assert.equal(parsed.events[0].event, "sources");
+  assert.equal(parsed.events[0].data.sources.length, 2);
+
+  const safe = sanitizeChatSources(parsed.events[0].data.sources);
+  assert.deepEqual(safe, [
+    { title: "Google Cloud Docs", url: "https://cloud.google.com/docs" },
+  ]);
+});
+
+test("isSafeHttpUrl and sanitizeChatSources allow only http/https URLs and deduplicate", () => {
+  assert.equal(isSafeHttpUrl("https://example.com/news"), true);
+  assert.equal(isSafeHttpUrl("http://localhost:3000/docs"), true);
+  assert.equal(isSafeHttpUrl("javascript:alert(1)"), false);
+  assert.equal(isSafeHttpUrl("data:text/html,<script>alert(1)</script>"), false);
+  assert.equal(isSafeHttpUrl("vbscript:msgbox(1)"), false);
+  assert.equal(isSafeHttpUrl("file:///etc/passwd"), false);
+  assert.equal(isSafeHttpUrl("not a url"), false);
+  assert.equal(isSafeHttpUrl(""), false);
+
+  assert.equal(getSourceHostname("https://www.reuters.com/world/news"), "reuters.com");
+
+  const sanitized = sanitizeChatSources([
+    { title: "Reuters Article", url: "https://www.reuters.com/world/news" },
+    { title: "Duplicate", url: "https://www.reuters.com/world/news" },
+    { title: "", url: "https://docs.python.org/3/" },
+    { title: "XSS", url: "javascript:void(0)" },
+    { title: "Data URI", url: "data:text/plain,hello" },
+    null,
+  ]);
+
+  assert.deepEqual(sanitized, [
+    { title: "Reuters Article", url: "https://www.reuters.com/world/news" },
+    { title: "docs.python.org", url: "https://docs.python.org/3/" },
+  ]);
 });
 
 test("formatting helpers mask keys, sizes, and relative timestamps", () => {
