@@ -283,3 +283,25 @@ export function suggestNextEmployeeCode(employees: EmployeeItem[]): string {
   return candidate;
 }
 
+function normalizePersonKey(name: string): string {
+  return name
+    .replace(/^(KS\.|KTS\.|TS\.|Tổ trưởng|Đội)\s*/i, "")
+    .replace(/\(.*?\)/g, "")
+    .trim()
+    .toLocaleLowerCase("vi");
+}
+
+export function lookupEmployeeMeta(
+  name?: string | null,
+): { role?: string; department?: string } | undefined {
+  if (!name?.trim()) return undefined;
+  const target = normalizePersonKey(name);
+  if (!target) return undefined;
+  const employees = loadEmployeesFromStorage();
+  const match = employees.find(
+    (emp) => normalizePersonKey(emp.fullName) === target,
+  );
+  if (!match) return undefined;
+  return { role: match.role, department: match.department };
+}
+

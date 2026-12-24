@@ -20,7 +20,10 @@ import {
   FileText,
   HardHat,
   Layers,
+  LayoutDashboard,
+  ListChecks,
   MapPin,
+  Package,
   Pencil,
   Settings2,
   Share2,
@@ -48,6 +51,69 @@ type ProjectTabId =
   | "files"
   | "settings";
 
+type StatusTone = {
+  accent: string;
+  bg: string;
+  border: string;
+  ink: string;
+  track: string;
+};
+
+function getProjectStatusTone(status: string, progress: number): StatusTone {
+  const s = status.toLowerCase();
+  if (
+    s.includes("hoàn thành") ||
+    s.includes("bàn giao") ||
+    s.includes("complete") ||
+    progress >= 100
+  ) {
+    return {
+      accent: "#059669",
+      bg: "#ecfdf5",
+      border: "#a7f3d0",
+      ink: "#047857",
+      track: "#d1fae5",
+    };
+  }
+  if (
+    s.includes("chậm") ||
+    s.includes("trễ") ||
+    s.includes("hủy") ||
+    s.includes("delay") ||
+    s.includes("cancel")
+  ) {
+    return {
+      accent: "#e11d48",
+      bg: "#fff1f2",
+      border: "#fecdd3",
+      ink: "#be123c",
+      track: "#ffe4e6",
+    };
+  }
+  if (
+    s.includes("tạm dừng") ||
+    s.includes("chờ") ||
+    s.includes("chuẩn bị") ||
+    s.includes("pause") ||
+    s.includes("plan")
+  ) {
+    return {
+      accent: "#d97706",
+      bg: "#fffbeb",
+      border: "#fde68a",
+      ink: "#b45309",
+      track: "#fef3c7",
+    };
+  }
+  return {
+    accent: "#2563eb",
+    bg: "#eff6ff",
+    border: "#bfdbfe",
+    ink: "#1d4ed8",
+    track: "#dbeafe",
+  };
+}
+
 export default function ProjectDetail() {
   const { language } = useLanguage();
   const isEn = language.toLowerCase().startsWith("en");
@@ -56,17 +122,44 @@ export default function ProjectDetail() {
   const projectTabs: Array<{
     id: ProjectTabId;
     label: string;
-    showSettingsIcon?: boolean;
+    tone: "gold" | "blue" | "amber" | "emerald" | "teal" | "slate";
+    icon: typeof LayoutDashboard;
   }> = [
-    { id: "overview", label: isEn ? "Overview" : "Tổng quan" },
-    { id: "tasks", label: isEn ? "Tasks" : "Công việc" },
-    { id: "materials", label: isEn ? "Materials" : "Vật tư" },
-    { id: "people", label: isEn ? "Workforce" : "Nhân sự" },
-    { id: "files", label: isEn ? "Documents" : "Tài liệu" },
+    {
+      id: "overview",
+      label: isEn ? "Overview" : "Tổng quan",
+      tone: "gold",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "tasks",
+      label: isEn ? "Tasks" : "Công việc",
+      tone: "blue",
+      icon: ListChecks,
+    },
+    {
+      id: "materials",
+      label: isEn ? "Materials" : "Vật tư",
+      tone: "amber",
+      icon: Package,
+    },
+    {
+      id: "people",
+      label: isEn ? "Workforce" : "Nhân sự",
+      tone: "emerald",
+      icon: UsersRound,
+    },
+    {
+      id: "files",
+      label: isEn ? "Documents" : "Tài liệu",
+      tone: "teal",
+      icon: FileText,
+    },
     {
       id: "settings",
       label: isEn ? "Permissions & Settings" : "Phân quyền & Cài đặt",
-      showSettingsIcon: true,
+      tone: "slate",
+      icon: Settings2,
     },
   ];
 
@@ -256,21 +349,23 @@ export default function ProjectDetail() {
       label: "Vật tư kết cấu (Bê tông & Cốt thép)",
       share: 48,
       amount: formatVnd(project.budget * 0.48),
-      tone: "is-done" as const,
+      tone: "is-gold" as const,
     },
     {
       label: "Hệ thống cơ điện & PCCC (M&E)",
       share: 27,
       amount: formatVnd(project.budget * 0.27),
-      tone: "is-active" as const,
+      tone: "is-blue" as const,
     },
     {
       label: "Nhân công & Vận hành hiện trường",
       share: 25,
       amount: formatVnd(project.budget * 0.25),
-      tone: "is-done" as const,
+      tone: "is-emerald" as const,
     },
   ];
+
+  const statusTone = getProjectStatusTone(project.status, project.progress);
 
   const defaultCover =
     "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1000&q=85";
@@ -278,19 +373,35 @@ export default function ProjectDetail() {
     project.image?.trim() || project.imageUrl?.trim() || defaultCover;
 
   return (
-    <div className="project-detail-app">
+    <div
+      className="project-detail-app"
+      style={
+        {
+          "--pd-status-accent": statusTone.accent,
+          "--pd-status-bg": statusTone.bg,
+          "--pd-status-border": statusTone.border,
+          "--pd-status-ink": statusTone.ink,
+          "--pd-status-track": statusTone.track,
+        } as React.CSSProperties
+      }
+    >
       <main className="project-detail-main">
         <section className="project-detail-content">
           <div className="project-detail-title-row">
             <div className="project-detail-title-copy">
               <div className="project-detail-badges">
-                <Badge variant="secondary">{project.projectCode}</Badge>
-                <Badge variant="outline">{project.status}</Badge>
+                <Badge variant="secondary" className="project-detail-code-badge">
+                  {project.projectCode}
+                </Badge>
+                <Badge variant="outline" className="project-detail-status-badge">
+                  <span className="project-detail-status-dot" aria-hidden="true" />
+                  {project.status}
+                </Badge>
               </div>
               <h1>{project.name}</h1>
               <div className="project-detail-meta">
                 <span>
-                  <MapPin size={17} />
+                  <MapPin size={15} />
                   {project.location}
                 </span>
               </div>
@@ -298,11 +409,11 @@ export default function ProjectDetail() {
 
             <div className="project-detail-title-actions">
               <Button type="button" variant="outline" className="project-detail-edit-button" onClick={() => setIsEditOpen(true)}>
-                <Pencil size={18} />
+                <Pencil size={15} />
                 Chỉnh sửa
               </Button>
               <Button type="button" className="project-detail-export-button" onClick={handleExport}>
-                <Share2 size={18} />
+                <Share2 size={15} />
                 Xuất báo cáo
               </Button>
             </div>
@@ -313,12 +424,18 @@ export default function ProjectDetail() {
               <div className="project-detail-card-title">
                 <h2>Tiến độ tổng thể</h2>
                 <span>
-                  <TrendingUp size={21} />
+                  <TrendingUp size={18} />
                 </span>
               </div>
 
               <div className="project-detail-progress-body">
-                <div className="project-detail-progress-ring" aria-label={`Tiến độ hoàn thành ${project.progress}%`} style={{ background: `conic-gradient(from -90deg, #deb975 0 ${project.progress}%, #efe8d8 ${project.progress}% 100%)` }}>
+                <div
+                  className="project-detail-progress-ring"
+                  aria-label={`Tiến độ hoàn thành ${project.progress}%`}
+                  style={{
+                    background: `conic-gradient(from -90deg, ${statusTone.accent} 0 ${project.progress}%, ${statusTone.track} ${project.progress}% 100%)`,
+                  }}
+                >
                   <div>
                     <strong>{project.progress}%</strong>
                     <span>Hoàn thành</span>
@@ -339,23 +456,25 @@ export default function ProjectDetail() {
               </div>
             </Card>
 
-            <Card className="project-detail-workforce-card block gap-0 border-0 py-0 text-white">
+            <Card className="project-detail-workforce-card block gap-0 py-0">
               <div className="project-detail-workforce-title">
                 <h2>
-                  <UsersRound size={21} />
+                  <span className="project-detail-workforce-icon">
+                    <UsersRound size={18} />
+                  </span>
                   {project.rightLabel}
                 </h2>
-                <ChevronRight size={30} />
+                <ChevronRight size={20} />
               </div>
 
               <div className="project-detail-workforce-stats">
-                <div>
+                <div className="is-blue">
                   <span>Kỹ sư giám sát</span>
                   <strong>
                     {engineersCount} <small>người</small>
                   </strong>
                 </div>
-                <div>
+                <div className="is-emerald">
                   <span>Công nhân thi công</span>
                   <strong>
                     {workersCount} <small>người</small>
@@ -363,27 +482,29 @@ export default function ProjectDetail() {
                 </div>
               </div>
 
-              <Button type="button" variant="secondary" onClick={() => setActiveTab("people")}>
+              <Button type="button" onClick={() => setActiveTab("people")}>
                 Quản lý chấm công
               </Button>
             </Card>
           </div>
 
           <nav className="project-detail-tabs" aria-label="Nội dung dự án">
-            {projectTabs.map((tab) => (
-              <Button
-                key={tab.id}
-                type="button"
-                variant="ghost"
-                className={activeTab === tab.id ? "active" : ""}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.showSettingsIcon && (
-                  <Settings2 size={14} className="mr-1.5 inline-block" aria-hidden="true" />
-                )}
-                {tab.label}
-              </Button>
-            ))}
+            {projectTabs.map((tab) => {
+              const TabIcon = tab.icon;
+              return (
+                <Button
+                  key={tab.id}
+                  type="button"
+                  variant="ghost"
+                  data-tone={tab.tone}
+                  className={activeTab === tab.id ? "active" : ""}
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  <TabIcon size={14} className="mr-1.5 inline-block shrink-0" aria-hidden="true" />
+                  {tab.label}
+                </Button>
+              );
+            })}
           </nav>
 
           <section className="project-detail-tab-panel" aria-live="polite">
@@ -395,7 +516,7 @@ export default function ProjectDetail() {
             {activeTab === "overview" && (
               <div className="project-overview-grid">
                 <div className="project-overview-stack">
-                  <article className="project-overview-card">
+                  <article className="project-overview-card is-status-accent">
                     <div className="project-overview-hero">
                       <img
                         src={coverImage}
@@ -434,35 +555,33 @@ export default function ProjectDetail() {
                       </p>
 
                       <div className="project-overview-metrics">
-                        <div className="project-overview-metric-box">
+                        <div className="project-overview-metric-box is-gold">
                           <span>Tổng ngân sách dự kiến</span>
                           <strong>{project.leftValue}</strong>
                         </div>
-                        <div className="project-overview-metric-box">
+                        <div className="project-overview-metric-box is-emerald">
                           <span>Hạn mức còn lại</span>
-                          <strong className="is-teal">
-                            {formatVnd(remainingBudget)}
-                          </strong>
+                          <strong>{formatVnd(remainingBudget)}</strong>
                         </div>
-                        <div className="project-overview-metric-box">
+                        <div className="project-overview-metric-box is-blue">
                           <span>Quy mô nhân sự</span>
                           <strong>{project.rightValue}</strong>
                         </div>
-                        <div className="project-overview-metric-box">
+                        <div className="project-overview-metric-box is-teal">
                           <span>Tình trạng an toàn (HSE)</span>
-                          <strong className="is-teal">100% đạt chuẩn</strong>
+                          <strong>100% đạt chuẩn</strong>
                         </div>
                       </div>
                     </div>
                   </article>
 
-                  <article className="project-overview-card">
-                    <div className="project-overview-section-header">
+                  <article className="project-overview-card is-blue-accent">
+                    <div className="project-overview-section-header is-blue">
                       <h3>
-                        <Layers size={19} />
+                        <Layers size={17} />
                         Lộ trình & Mốc thi công chính
                       </h3>
-                      <span className="project-overview-eyebrow">
+                      <span className="project-overview-eyebrow is-blue">
                         {project.progress}% hoàn thành
                       </span>
                     </div>
@@ -471,7 +590,7 @@ export default function ProjectDetail() {
                       {milestones.map((milestone) => (
                         <div
                           key={milestone.step}
-                          className="project-milestone-item"
+                          className={`project-milestone-item is-${milestone.state}`}
                         >
                           <div
                             className={`project-milestone-icon is-${milestone.state}`}
@@ -506,13 +625,13 @@ export default function ProjectDetail() {
                 </div>
 
                 <div className="project-overview-stack">
-                  <article className="project-overview-card">
-                    <div className="project-overview-section-header">
+                  <article className="project-overview-card is-emerald-accent">
+                    <div className="project-overview-section-header is-emerald">
                       <h3>
-                        <Banknote size={19} />
+                        <Banknote size={17} />
                         Cơ cấu phân bổ ngân sách
                       </h3>
-                      <span className="project-overview-eyebrow">
+                      <span className="project-overview-eyebrow is-emerald">
                         {project.projectCode}
                       </span>
                     </div>
@@ -525,7 +644,7 @@ export default function ProjectDetail() {
                         >
                           <div className="project-allocation-copy">
                             <span>{item.label}</span>
-                            <strong>{item.share}%</strong>
+                            <strong className={item.tone}>{item.share}%</strong>
                           </div>
                           <div className="project-milestone-bar">
                             <span
@@ -542,18 +661,18 @@ export default function ProjectDetail() {
                     </div>
                   </article>
 
-                  <article className="project-overview-card">
-                    <div className="project-overview-section-header">
+                  <article className="project-overview-card is-amber-accent">
+                    <div className="project-overview-section-header is-amber">
                       <h3>
-                        <HardHat size={19} />
+                        <HardHat size={17} />
                         Nhịp độ công trường hôm nay
                       </h3>
                     </div>
 
                     <div className="project-site-pulse">
-                      <div className="project-pulse-item">
+                      <div className="project-pulse-item is-amber">
                         <div className="project-pulse-icon is-amber">
-                          <CloudSun size={19} />
+                          <CloudSun size={18} />
                         </div>
                         <div className="project-pulse-copy">
                           <strong>Thời tiết thuận lợi · 29°C Nắng nhẹ</strong>
@@ -563,9 +682,9 @@ export default function ProjectDetail() {
                         </div>
                       </div>
 
-                      <div className="project-pulse-item">
-                        <div className="project-pulse-icon is-teal">
-                          <ShieldCheck size={19} />
+                      <div className="project-pulse-item is-emerald">
+                        <div className="project-pulse-icon is-emerald">
+                          <ShieldCheck size={18} />
                         </div>
                         <div className="project-pulse-copy">
                           <strong>Kiểm định an toàn đầu ca hoàn tất</strong>
@@ -575,9 +694,9 @@ export default function ProjectDetail() {
                         </div>
                       </div>
 
-                      <div className="project-pulse-item">
-                        <div className="project-pulse-icon is-terracotta">
-                          <Clock size={19} />
+                      <div className="project-pulse-item is-blue">
+                        <div className="project-pulse-icon is-blue">
+                          <Clock size={18} />
                         </div>
                         <div className="project-pulse-copy">
                           <strong>Báo cáo nghiệm thu giai đoạn</strong>
@@ -592,6 +711,7 @@ export default function ProjectDetail() {
                       <button
                         type="button"
                         className="project-quick-link-btn"
+                        data-tone="blue"
                         onClick={() => setActiveTab("tasks")}
                       >
                         <span>Hạng mục công việc</span>
@@ -600,18 +720,24 @@ export default function ProjectDetail() {
                       <button
                         type="button"
                         className="project-quick-link-btn"
+                        data-tone="amber"
                         onClick={() => setActiveTab("materials")}
                       >
                         <span>Định mức vật tư</span>
                         <ArrowUpRight size={15} />
                       </button>
-                      <Link to="/files" className="project-quick-link-btn">
+                      <Link
+                        to="/files"
+                        className="project-quick-link-btn"
+                        data-tone="teal"
+                      >
                         <span>Hồ sơ & Bản vẽ CAD</span>
                         <ArrowUpRight size={15} />
                       </Link>
                       <Link
                         to="/managed-fields"
                         className="project-quick-link-btn"
+                        data-tone="emerald"
                       >
                         <span>Nhật ký hiện trường</span>
                         <ArrowUpRight size={15} />
@@ -652,13 +778,13 @@ export default function ProjectDetail() {
             )}
 
             {activeTab === "files" && (
-              <article className="project-overview-card">
-                <div className="project-overview-section-header">
+              <article className="project-overview-card is-teal-accent">
+                <div className="project-overview-section-header is-teal">
                   <h3>
-                    <FileText size={19} />
+                    <FileText size={17} />
                     Phân hệ Tài liệu · {project.name}
                   </h3>
-                  <span className="project-overview-eyebrow">
+                  <span className="project-overview-eyebrow is-teal">
                     {project.projectCode}
                   </span>
                 </div>

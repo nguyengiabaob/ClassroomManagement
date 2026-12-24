@@ -11,6 +11,7 @@ import {
   Table2,
   Undo2,
   User,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -23,10 +24,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { UserBadge } from "@/components/ui/user-badge";
 import { WorkflowNodeIcon } from "./WorkflowCanvas";
 import { formatDateTimeVi, formatVnd } from "./workflowEngine";
 import {
   FIELD_CATALOG,
+  WORKFLOW_USERS,
   type InstanceStatus,
   type NodeExecution,
   type WorkflowInstance,
@@ -192,7 +195,10 @@ export function WorkflowInstanceDetailSheet({
         {instance && (
           <div className="wf-root is-embedded">
             {/* Header */}
-            <div className="wfi-header">
+            <div
+              className="wfi-header"
+              data-status={instance.status}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="wf-pill is-module">
@@ -217,12 +223,19 @@ export function WorkflowInstanceDetailSheet({
               <DialogDescription className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-[#475569]">
                 <span className="wf-code">{instance.businessRef}</span>
                 <span>·</span>
-                <span className="inline-flex items-center gap-1">
-                  <User size={12} className="text-[#64748b]" />
-                  <span>
-                    {instance.requesterName} ({instance.requesterDepartment})
-                  </span>
-                </span>
+                <UserBadge
+                  name={instance.requesterName}
+                  role={
+                    WORKFLOW_USERS.find(
+                      (u) =>
+                        u.id === instance.requesterId ||
+                        u.name === instance.requesterName,
+                    )?.title
+                  }
+                  department={instance.requesterDepartment}
+                  size="xs"
+                  nameClassName="text-[12.5px] text-[#334155]"
+                />
                 {instance.projectCode && (
                   <>
                     <span>·</span>
@@ -234,35 +247,111 @@ export function WorkflowInstanceDetailSheet({
 
             {/* Summary Strip */}
             <div className="wfi-summary-strip">
-              <div className="wfi-summary-cell">
-                <span className="wfi-summary-label">Bước hiện tại</span>
+              <div
+                className="wfi-summary-cell"
+                data-tone={
+                  instance.status === "Completed"
+                    ? "done"
+                    : instance.status === "ConfigError" ||
+                        instance.status === "Rejected"
+                      ? "error"
+                      : "step"
+                }
+              >
+                <div className="wfi-summary-head">
+                  <span className="wfi-summary-label">Bước hiện tại</span>
+                  <span className="wfi-summary-icon" aria-hidden="true">
+                    {instance.status === "Completed" ? (
+                      <CheckCircle2 size={13} />
+                    ) : instance.status === "ConfigError" ||
+                        instance.status === "Rejected" ? (
+                      <AlertCircle size={13} />
+                    ) : (
+                      <ListChecks size={13} />
+                    )}
+                  </span>
+                </div>
                 <span className="wfi-summary-value">
                   {instance.status === "Completed"
                     ? "Đã hoàn tất"
                     : currentExecution?.nodeTitle ?? "—"}
                 </span>
-                <span className="wfi-summary-note wf-num">
-                  {completedCount}/{instance.executions.length} bước đã qua
-                </span>
+                <div className="wfi-summary-progress-wrap">
+                  <div className="wfi-summary-track" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${
+                          instance.executions.length > 0
+                            ? Math.round(
+                                (completedCount / instance.executions.length) *
+                                  100,
+                              )
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                  <span className="wfi-summary-note wf-num">
+                    {completedCount}/{instance.executions.length} bước đã qua
+                  </span>
+                </div>
               </div>
-              <div className="wfi-summary-cell">
-                <span className="wfi-summary-label">Người giữ bước</span>
-                <span className="wfi-summary-value">
-                  {pendingTask ? pendingTask.assigneeName : "—"}
-                </span>
+
+              <div className="wfi-summary-cell" data-tone="owner">
+                <div className="wfi-summary-head">
+                  <span className="wfi-summary-label">Người giữ bước</span>
+                  <span className="wfi-summary-icon" aria-hidden="true">
+                    <User size={13} />
+                  </span>
+                </div>
+                <div className="wfi-summary-value">
+                  {pendingTask ? (
+                    <UserBadge
+                      name={pendingTask.assigneeName}
+                      role={pendingTask.assigneeRoleLabel}
+                      department={
+                        WORKFLOW_USERS.find(
+                          (u) =>
+                            u.id === pendingTask.assigneeId ||
+                            u.name === pendingTask.assigneeName,
+                        )?.department
+                      }
+                      size="xs"
+                      nameClassName="text-[13px] font-bold text-[#111111]"
+                    />
+                  ) : (
+                    "—"
+                  )}
+                </div>
                 <span className="wfi-summary-note">
-                  {pendingTask ? pendingTask.assigneeRoleLabel : "Không chờ duyệt"}
+                  {pendingTask
+                    ? pendingTask.assigneeRoleLabel
+                    : "Không chờ duyệt"}
                 </span>
               </div>
-              <div className="wfi-summary-cell">
-                <span className="wfi-summary-label">Giá trị hồ sơ</span>
+
+              <div className="wfi-summary-cell" data-tone="value">
+                <div className="wfi-summary-head">
+                  <span className="wfi-summary-label">Giá trị hồ sơ</span>
+                  <span className="wfi-summary-icon" aria-hidden="true">
+                    <Wallet size={13} />
+                  </span>
+                </div>
                 <span className="wfi-summary-value wf-num">
                   {getSummaryAmount(instance.payload)}
                 </span>
-                <span className="wfi-summary-note">{instance.definitionName}</span>
+                <span className="wfi-summary-note">
+                  {instance.definitionName}
+                </span>
               </div>
-              <div className="wfi-summary-cell">
-                <span className="wfi-summary-label">Cập nhật gần nhất</span>
+
+              <div className="wfi-summary-cell" data-tone="time">
+                <div className="wfi-summary-head">
+                  <span className="wfi-summary-label">Cập nhật gần nhất</span>
+                  <span className="wfi-summary-icon" aria-hidden="true">
+                    <Clock size={13} />
+                  </span>
+                </div>
                 <span className="wfi-summary-value wf-num text-[13px]">
                   {formatDateTimeVi(instance.updatedAt)}
                 </span>
@@ -308,11 +397,23 @@ export function WorkflowInstanceDetailSheet({
                           <span className="wf-code">{pendingTask.code}</span>
                         </span>
                       </div>
-                      <div className="mt-0.5 text-[12px] text-[#475569]">
-                        Giao cho <strong>{pendingTask.assigneeName}</strong> (
-                        {pendingTask.assigneeRoleLabel})
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[#475569]">
+                        <span>Giao cho</span>
+                        <UserBadge
+                          name={pendingTask.assigneeName}
+                          role={pendingTask.assigneeRoleLabel}
+                          department={
+                            WORKFLOW_USERS.find(
+                              (u) =>
+                                u.id === pendingTask.assigneeId ||
+                                u.name === pendingTask.assigneeName,
+                            )?.department
+                          }
+                          size="xs"
+                          nameClassName="text-[12px] font-bold text-[#111111]"
+                        />
                         {pendingTask.delegatedFromName
-                          ? ` · ủy quyền từ ${pendingTask.delegatedFromName}`
+                          ? `· ủy quyền từ ${pendingTask.delegatedFromName}`
                           : ""}{" "}
                         · Hạn:{" "}
                         <span className="wf-num">
@@ -473,9 +574,25 @@ export function WorkflowInstanceDetailSheet({
                               </div>
 
                               {matchingApproval?.note && (
-                                <div className="wfi-step-quote">
-                                  <strong>{matchingApproval.actorName}:</strong>{" "}
-                                  {matchingApproval.note}
+                                <div className="wfi-step-quote flex flex-wrap items-center gap-1.5">
+                                  <UserBadge
+                                    name={matchingApproval.actorName}
+                                    role={
+                                      WORKFLOW_USERS.find(
+                                        (u) =>
+                                          u.name === matchingApproval.actorName,
+                                      )?.title
+                                    }
+                                    department={
+                                      WORKFLOW_USERS.find(
+                                        (u) =>
+                                          u.name === matchingApproval.actorName,
+                                      )?.department
+                                    }
+                                    size="xs"
+                                    nameClassName="text-[12px] font-semibold text-[#111111]"
+                                  />
+                                  <span>{matchingApproval.note}</span>
                                 </div>
                               )}
                             </div>

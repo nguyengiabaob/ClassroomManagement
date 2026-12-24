@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, ClipboardCheck, Plus } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { UserBadge } from "@/components/ui/user-badge";
 import { useLanguage } from "@/features/Language/LanguageContext";
 import type {
   TaskPriority,
@@ -11,6 +12,7 @@ import {
   formatShortDateVi,
   type TaskWithProject,
 } from "@/features/Task/detailTaskData";
+import { lookupEmployeeMeta } from "@/features/UserManagement/UserManagementService";
 
 interface DashboardTasksProps {
   tasks: TaskWithProject[];
@@ -113,7 +115,7 @@ export function DashboardTasks({
               variant="outline"
               size="sm"
               onClick={onCreateTask}
-              className="mt-3 min-h-11 gap-1.5 sm:min-h-8"
+              className="mt-3 min-h-11 gap-1.5 text-xs sm:min-h-8"
             >
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{t("Tạo công việc")}</span>
@@ -149,9 +151,17 @@ export function DashboardTasks({
                     </span>
                     {task.title}
                   </Link>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {task.assignee} · {task.projectName}
-                  </p>
+                  <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <UserBadge
+                      name={task.assignee}
+                      role={lookupEmployeeMeta(task.assignee)?.role}
+                      department={lookupEmployeeMeta(task.assignee)?.department}
+                      size="xs"
+                      nameClassName="text-xs font-medium text-muted-foreground"
+                    />
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate">{task.projectName}</span>
+                  </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                       <span

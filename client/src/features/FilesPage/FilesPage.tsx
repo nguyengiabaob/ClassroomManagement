@@ -55,11 +55,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { UserBadge } from "@/components/ui/user-badge";
 import { getProjects, type ProjectItem } from "@/features/Project/projectService";
 import {
   loadAppSettings,
   parseAllowedExtensions,
 } from "@/features/Settings/settingsService";
+import { lookupEmployeeMeta } from "@/features/UserManagement/UserManagementService";
 import type { RootState } from "@/redux/store";
 import { AxiosClient } from "@/shared/axios.client";
 import {
@@ -1410,15 +1412,10 @@ const FilesPage = () => {
                 <tbody>
                   {displayedFiles.map((item) => {
                     const ownerInfo = resolveOwnerDisplay(item);
+                    const ownerMeta = lookupEmployeeMeta(ownerInfo.name);
                     const projectInfo = item.projectId
                       ? projectNameById.get(item.projectId)
                       : undefined;
-                    const avatarClass =
-                      item.ownerTone === "amber"
-                        ? "is-amber"
-                        : item.ownerTone === "slate"
-                          ? "is-slate"
-                          : "is-teal";
 
                     return (
                       <tr
@@ -1452,12 +1449,17 @@ const FilesPage = () => {
                         </td>
 
                         <td>
-                          <div className="fp-owner-cell">
-                            <span className={`fp-avatar ${avatarClass}`}>
-                              {ownerInfo.initials}
-                            </span>
-                            <span>{ownerInfo.name}</span>
-                          </div>
+                          <UserBadge
+                            name={ownerInfo.name}
+                            role={
+                              ownerMeta?.role ??
+                              (currentUser?.name === ownerInfo.name
+                                ? currentUser.role
+                                : undefined)
+                            }
+                            department={ownerMeta?.department}
+                            size="sm"
+                          />
                         </td>
 
                         <td className="is-num fp-num">{item.size}</td>
@@ -1663,7 +1665,18 @@ const FilesPage = () => {
                   )}
 
                   <div className="fp-card-foot fp-num">
-                    <span className="truncate">{ownerInfo.name}</span>
+                    <UserBadge
+                      name={ownerInfo.name}
+                      role={
+                        lookupEmployeeMeta(ownerInfo.name)?.role ??
+                        (currentUser?.name === ownerInfo.name
+                          ? currentUser.role
+                          : undefined)
+                      }
+                      department={lookupEmployeeMeta(ownerInfo.name)?.department}
+                      size="xs"
+                      nameClassName="text-[12px] text-[#434f59]"
+                    />
                     <span>
                       {item.size} · {item.modified}
                     </span>
@@ -1741,7 +1754,27 @@ const FilesPage = () => {
                   </div>
                   <div className="fp-spec-box">
                     <small>Người tải lên</small>
-                    <strong>{resolveOwnerDisplay(previewItem).name}</strong>
+                    <div className="mt-1">
+                      <UserBadge
+                        name={resolveOwnerDisplay(previewItem).name}
+                        role={
+                          lookupEmployeeMeta(
+                            resolveOwnerDisplay(previewItem).name,
+                          )?.role ??
+                          (currentUser?.name ===
+                          resolveOwnerDisplay(previewItem).name
+                            ? currentUser.role
+                            : undefined)
+                        }
+                        department={
+                          lookupEmployeeMeta(
+                            resolveOwnerDisplay(previewItem).name,
+                          )?.department
+                        }
+                        size="xs"
+                        nameClassName="text-[13px] font-semibold text-[#111820]"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

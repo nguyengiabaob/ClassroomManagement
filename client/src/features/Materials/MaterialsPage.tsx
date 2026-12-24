@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownUp,
+  Calendar,
   Download,
   Hammer,
+  Hash,
   Layers,
   LayoutGrid,
+  MapPin,
   Package,
   PaintRoller,
   Pencil,
   Plus,
   RotateCcw,
+  Scale,
   Search,
   ShieldCheck,
   Table2,
   Trash2,
+  Truck,
+  Wallet,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -2434,264 +2440,436 @@ export default function MaterialsPage({
 
       {/* Modal 2: Create / Edit Material */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogContent className="sm:max-w-[580px]">
-          <DialogHeader>
-            <DialogTitle>
-              {editingItem ? "Chỉnh sửa thông tin vật tư" : "Thêm vật tư mới"}
-            </DialogTitle>
-            <DialogDescription>
-              Thiết lập định mức dự toán, đơn giá và vị trí tập kết vật tư tại
-              công trường.
-            </DialogDescription>
-          </DialogHeader>
+        {(() => {
+          const parsedStock = Math.max(0, Number(formStockQty) || 0);
+          const parsedPlanned = Math.max(0, Number(formPlannedQty) || 0);
+          const parsedPrice = Math.max(0, Number(formUnitPrice) || 0);
+          const liveStatus = computeMaterialStatus({
+            stockQty: parsedStock,
+            plannedQty: parsedPlanned,
+          });
+          const liveStatusClass =
+            liveStatus === "Đủ định mức"
+              ? "is-ok"
+              : liveStatus === "Sắp hết"
+                ? "is-low"
+                : "is-wait";
+          const fillPct =
+            parsedPlanned > 0
+              ? Math.min(100, Math.round((parsedStock / parsedPlanned) * 100))
+              : 0;
+          const stockValue = parsedStock * parsedPrice;
+          const catColor = CATEGORY_COLORS[formCategory];
 
-          <form
-            onSubmit={handleSaveMaterial}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <DialogBody className="grid gap-3.5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-code-input">
-                    Mã vật tư
-                  </label>
-                  <input
-                    id="mat-code-input"
-                    type="text"
-                    className="mp-input mp-num"
-                    value={formCode}
-                    onChange={(e) => {
-                      setFormCode(e.target.value);
-                      setFormError("");
+          return (
+            <DialogContent
+              className="mp-edit-modal sm:max-w-[680px]"
+              data-mode={editingItem ? "edit" : "create"}
+            >
+              <DialogHeader className="mp-edit-modal__header">
+                <div className="flex items-start gap-3">
+                  <span
+                    className="mp-edit-modal__icon-mark"
+                    style={{
+                      borderColor: catColor,
+                      color: catColor,
                     }}
-                    placeholder="VD: VT-THEP-D20"
-                  />
-                </div>
-
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-category-select">
-                    Nhóm vật tư
-                  </label>
-                  <Select
-                    value={formCategory}
-                    onValueChange={(v) => {
-                      if (v) setFormCategory(v as MaterialCategory);
-                    }}
+                    aria-hidden="true"
                   >
-                    <SelectTrigger
-                      id="mat-category-select"
-                      className="mp-select-trigger is-full"
-                    >
-                      <SelectValue>
-                        <span className="flex items-center gap-2">
-                          <span
-                            className="size-2 shrink-0 rounded-[2px]"
-                            style={{
-                              backgroundColor: CATEGORY_COLORS[formCategory],
-                            }}
-                          />
-                          <span>{formCategory}</span>
+                    <Package size={19} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <DialogTitle>
+                        {editingItem
+                          ? "Chỉnh sửa thông tin vật tư"
+                          : "Thêm vật tư mới"}
+                      </DialogTitle>
+                      {formCode.trim() && (
+                        <span className="mp-edit-modal__code-badge mp-num">
+                          {formCode.trim().toUpperCase()}
                         </span>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent
-                      className="mp-select-menu"
-                      align="start"
-                      alignItemWithTrigger={false}
-                      sideOffset={6}
-                    >
-                      {MATERIAL_CATEGORIES.map((cat) => (
-                        <SelectItem
-                          className="mp-select-item"
-                          value={cat}
-                          key={cat}
+                      )}
+                      <span
+                        className={`mp-edit-modal__status-pill ${liveStatusClass}`}
+                      >
+                        {liveStatus}
+                      </span>
+                    </div>
+                    <DialogDescription className="mt-1">
+                      Thiết lập định mức dự toán, đơn giá và vị trí tập kết vật
+                      tư tại công trường.
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+
+              <form
+                onSubmit={handleSaveMaterial}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <DialogBody className="flex flex-col gap-3.5">
+                  {/* Section 1: Material Identity */}
+                  <div className="mp-modal-section" data-tone="identity">
+                    <div className="mp-modal-section__head">
+                      <span
+                        className="mp-modal-section__icon"
+                        aria-hidden="true"
+                      >
+                        <Package size={14} />
+                      </span>
+                      <span>Thông tin vật tư &amp; phân loại</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-code-input"
                         >
-                          <span
-                            className="size-2 shrink-0 rounded-[2px]"
-                            style={{ backgroundColor: CATEGORY_COLORS[cat] }}
+                          Mã vật tư
+                        </label>
+                        <div className="mp-input-wrap">
+                          <Hash size={14} aria-hidden="true" />
+                          <input
+                            id="mat-code-input"
+                            type="text"
+                            className="mp-input mp-num"
+                            value={formCode}
+                            onChange={(e) => {
+                              setFormCode(e.target.value);
+                              setFormError("");
+                            }}
+                            placeholder="VD: VT-THEP-D20"
                           />
-                          <span>{cat}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+                        </div>
+                      </div>
 
-              <div className="mp-field-group">
-                <label className="mp-field-label" htmlFor="mat-name-input">
-                  Tên vật tư / Quy cách kỹ thuật
-                </label>
-                <input
-                  id="mat-name-input"
-                  type="text"
-                  className="mp-input"
-                  value={formName}
-                  onChange={(e) => {
-                    setFormName(e.target.value);
-                    setFormError("");
-                  }}
-                  placeholder="VD: Thép thanh vằn CB400-V D20 (Hòa Phát)"
-                />
-              </div>
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-category-select"
+                        >
+                          Nhóm vật tư
+                        </label>
+                        <Select
+                          value={formCategory}
+                          onValueChange={(v) => {
+                            if (v) setFormCategory(v as MaterialCategory);
+                          }}
+                        >
+                          <SelectTrigger
+                            id="mat-category-select"
+                            className="mp-select-trigger is-full bg-white"
+                          >
+                            <SelectValue>
+                              <span className="flex items-center gap-2">
+                                <span
+                                  className="size-2 shrink-0 rounded-[2px]"
+                                  style={{ backgroundColor: catColor }}
+                                />
+                                <span>{formCategory}</span>
+                              </span>
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent
+                            className="mp-select-menu"
+                            align="start"
+                            alignItemWithTrigger={false}
+                            sideOffset={6}
+                          >
+                            {MATERIAL_CATEGORIES.map((cat) => (
+                              <SelectItem
+                                className="mp-select-item"
+                                value={cat}
+                                key={cat}
+                              >
+                                <span
+                                  className="size-2 shrink-0 rounded-[2px]"
+                                  style={{
+                                    backgroundColor: CATEGORY_COLORS[cat],
+                                  }}
+                                />
+                                <span>{cat}</span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-unit-input">
-                    Đơn vị tính
-                  </label>
-                  <input
-                    id="mat-unit-input"
-                    type="text"
-                    className="mp-input"
-                    value={formUnit}
-                    onChange={(e) => setFormUnit(e.target.value)}
-                    placeholder="Tấn, m³, Bao..."
-                  />
-                </div>
+                    <div className="mp-field-group">
+                      <label
+                        className="mp-field-label"
+                        htmlFor="mat-name-input"
+                      >
+                        Tên vật tư / Quy cách kỹ thuật
+                      </label>
+                      <input
+                        id="mat-name-input"
+                        type="text"
+                        className="mp-input"
+                        value={formName}
+                        onChange={(e) => {
+                          setFormName(e.target.value);
+                          setFormError("");
+                        }}
+                        placeholder="VD: Thép thanh vằn CB400-V D20 (Hòa Phát)"
+                      />
+                    </div>
+                  </div>
 
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-stock-input">
-                    Thực nhận tại kho
-                  </label>
-                  <input
-                    id="mat-stock-input"
-                    type="number"
-                    min="0"
-                    step="any"
-                    className="mp-input mp-num"
-                    value={formStockQty}
-                    onChange={(e) => setFormStockQty(e.target.value)}
-                  />
-                </div>
+                  {/* Section 2: Quota & Pricing */}
+                  <div className="mp-modal-section" data-tone="quota">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="mp-modal-section__head">
+                        <span
+                          className="mp-modal-section__icon"
+                          aria-hidden="true"
+                        >
+                          <Scale size={14} />
+                        </span>
+                        <span>Định mức &amp; giá trị dự toán</span>
+                      </div>
+                      <span className="mp-value-preview mp-num">
+                        <Wallet size={12} aria-hidden="true" />
+                        <span>
+                          Giá trị kho:{" "}
+                          <strong>{formatVnd(stockValue)}</strong>
+                        </span>
+                      </span>
+                    </div>
 
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-planned-input">
-                    Định mức dự toán
-                  </label>
-                  <input
-                    id="mat-planned-input"
-                    type="number"
-                    min="0.01"
-                    step="any"
-                    className="mp-input mp-num"
-                    value={formPlannedQty}
-                    onChange={(e) => setFormPlannedQty(e.target.value)}
-                  />
-                </div>
-              </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-unit-input"
+                        >
+                          Đơn vị tính
+                        </label>
+                        <input
+                          id="mat-unit-input"
+                          type="text"
+                          className="mp-input"
+                          value={formUnit}
+                          onChange={(e) => setFormUnit(e.target.value)}
+                          placeholder="Tấn, m³, Bao..."
+                        />
+                      </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-price-input">
-                    Đơn giá (VNĐ)
-                  </label>
-                  <input
-                    id="mat-price-input"
-                    type="number"
-                    min="0"
-                    className="mp-input mp-num"
-                    value={formUnitPrice}
-                    onChange={(e) => setFormUnitPrice(e.target.value)}
-                  />
-                </div>
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-stock-input"
+                        >
+                          Thực nhận tại kho
+                        </label>
+                        <input
+                          id="mat-stock-input"
+                          type="number"
+                          min="0"
+                          step="any"
+                          className="mp-input mp-num"
+                          value={formStockQty}
+                          onChange={(e) => setFormStockQty(e.target.value)}
+                        />
+                      </div>
 
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-project-input">
-                    Mã dự án
-                  </label>
-                  <input
-                    id="mat-project-input"
-                    type="text"
-                    className="mp-input mp-num"
-                    value={formProjectCode}
-                    disabled={Boolean(embedded && project)}
-                    onChange={(e) => setFormProjectCode(e.target.value)}
-                  />
-                </div>
-              </div>
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-planned-input"
+                        >
+                          Định mức dự toán
+                        </label>
+                        <input
+                          id="mat-planned-input"
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          className="mp-input mp-num"
+                          value={formPlannedQty}
+                          onChange={(e) => setFormPlannedQty(e.target.value)}
+                        />
+                      </div>
+                    </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-supplier-input">
-                    Nhà cung cấp
-                  </label>
-                  <input
-                    id="mat-supplier-input"
-                    type="text"
-                    className="mp-input"
-                    value={formSupplier}
-                    onChange={(e) => setFormSupplier(e.target.value)}
-                    placeholder="VD: Thép Hòa Phát miền Nam"
-                  />
-                </div>
+                    <div className="mp-modal-progress-box">
+                      <div className="flex items-center justify-between text-[11.5px]">
+                        <span className="font-medium text-[#475569]">
+                          Tỷ lệ đáp ứng định mức
+                        </span>
+                        <span className="mp-num font-bold text-[#1d4ed8]">
+                          {fillPct}%
+                        </span>
+                      </div>
+                      <div
+                        className="mp-modal-progress-track"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className={liveStatusClass}
+                          style={{ width: `${fillPct}%` }}
+                        />
+                      </div>
+                    </div>
 
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-zone-input">
-                    Khu vực lưu trữ
-                  </label>
-                  <input
-                    id="mat-zone-input"
-                    type="text"
-                    className="mp-input"
-                    value={formZone}
-                    onChange={(e) => setFormZone(e.target.value)}
-                    placeholder="VD: Bãi gia công Block A"
-                  />
-                </div>
-              </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-price-input"
+                        >
+                          Đơn giá (VNĐ)
+                        </label>
+                        <input
+                          id="mat-price-input"
+                          type="number"
+                          min="0"
+                          className="mp-input mp-num"
+                          value={formUnitPrice}
+                          onChange={(e) => setFormUnitPrice(e.target.value)}
+                        />
+                      </div>
 
-              <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
-                <div className="mp-field-group">
-                  <label className="mp-field-label" htmlFor="mat-eta-input">
-                    Ngày giao đợt tiếp theo (tùy chọn)
-                  </label>
-                  <input
-                    id="mat-eta-input"
-                    type="date"
-                    className="mp-input mp-num"
-                    value={formEtaDate}
-                    onChange={(e) => setFormEtaDate(e.target.value)}
-                  />
-                </div>
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-project-input"
+                        >
+                          Mã dự án
+                        </label>
+                        <input
+                          id="mat-project-input"
+                          type="text"
+                          className="mp-input mp-num"
+                          value={formProjectCode}
+                          disabled={Boolean(embedded && project)}
+                          onChange={(e) => setFormProjectCode(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
 
-                <label className="mp-check-label">
-                  <input
-                    type="checkbox"
-                    checked={formCocqVerified}
-                    onChange={(e) => setFormCocqVerified(e.target.checked)}
-                  />
-                  <span>Đã kiểm tra chứng chỉ CO/CQ</span>
-                </label>
-              </div>
+                  {/* Section 3: Supplier, Location & CO/CQ */}
+                  <div className="mp-modal-section" data-tone="logistics">
+                    <div className="mp-modal-section__head">
+                      <span
+                        className="mp-modal-section__icon"
+                        aria-hidden="true"
+                      >
+                        <Truck size={14} />
+                      </span>
+                      <span>Nhà cung cấp, vị trí &amp; chứng chỉ</span>
+                    </div>
 
-              {formError && (
-                <p
-                  className="rounded-[6px] border border-[#f5c2be] bg-[#ffedea] px-3 py-2 text-[12.5px] font-medium text-[#831c1e]"
-                  role="alert"
-                >
-                  {formError}
-                </p>
-              )}
-            </DialogBody>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-supplier-input"
+                        >
+                          Nhà cung cấp
+                        </label>
+                        <input
+                          id="mat-supplier-input"
+                          type="text"
+                          className="mp-input"
+                          value={formSupplier}
+                          onChange={(e) => setFormSupplier(e.target.value)}
+                          placeholder="VD: Thép Hòa Phát miền Nam"
+                        />
+                      </div>
 
-            <DialogFooter>
-              <button
-                type="button"
-                className="mp-btn mp-btn-secondary mp-btn-dialog"
-                onClick={() => setIsFormOpen(false)}
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                className="mp-btn mp-btn-primary mp-btn-dialog"
-              >
-                {editingItem ? "Lưu thay đổi" : "Thêm vật tư"}
-              </button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-zone-input"
+                        >
+                          Khu vực lưu trữ
+                        </label>
+                        <div className="mp-input-wrap">
+                          <MapPin size={14} aria-hidden="true" />
+                          <input
+                            id="mat-zone-input"
+                            type="text"
+                            className="mp-input"
+                            value={formZone}
+                            onChange={(e) => setFormZone(e.target.value)}
+                            placeholder="VD: Bãi gia công Block A"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+                      <div className="mp-field-group">
+                        <label
+                          className="mp-field-label"
+                          htmlFor="mat-eta-input"
+                        >
+                          Ngày giao đợt tiếp theo (tùy chọn)
+                        </label>
+                        <div className="mp-input-wrap">
+                          <Calendar size={14} aria-hidden="true" />
+                          <input
+                            id="mat-eta-input"
+                            type="date"
+                            className="mp-input mp-num"
+                            value={formEtaDate}
+                            onChange={(e) => setFormEtaDate(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      <label
+                        className={`mp-cocq-card ${
+                          formCocqVerified ? "is-checked" : ""
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={formCocqVerified}
+                          onChange={(e) =>
+                            setFormCocqVerified(e.target.checked)
+                          }
+                        />
+                        <ShieldCheck size={16} aria-hidden="true" />
+                        <span>Đã kiểm tra chứng chỉ CO/CQ</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {formError && (
+                    <p
+                      className="rounded-[8px] border border-[#fda4af] bg-[#fff1f2] px-3 py-2 text-[12.5px] font-medium text-[#be123c]"
+                      role="alert"
+                    >
+                      {formError}
+                    </p>
+                  )}
+                </DialogBody>
+
+                <DialogFooter>
+                  <button
+                    type="button"
+                    className="mp-btn mp-btn-secondary mp-btn-dialog"
+                    onClick={() => setIsFormOpen(false)}
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    className="mp-btn mp-btn-primary mp-btn-dialog"
+                  >
+                    {editingItem ? "Lưu thay đổi" : "Thêm vật tư"}
+                  </button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          );
+        })()}
       </Dialog>
 
       {/* Modal 3: Delete Confirmation */}

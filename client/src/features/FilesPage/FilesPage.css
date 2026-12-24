@@ -164,6 +164,7 @@
   border: 1px solid var(--action);
   background: var(--action);
   color: var(--action-ink);
+  font-size: 12px;
 }
 
 .fp-btn-action:hover:not(:disabled) {

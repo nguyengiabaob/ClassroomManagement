@@ -7,6 +7,7 @@ import {
   MapPin,
   Search,
   ShieldCheck,
+  TrendingUp,
   Users,
 } from "lucide-react";
 
@@ -36,6 +37,48 @@ import {
 
 export type ProjectStatus = "Đang thi công" | "Lập kế hoạch" | "Hoàn thành";
 
+type ProjectModalTone = {
+  accent: string;
+  bg: string;
+  border: string;
+  ink: string;
+  track: string;
+};
+
+function getModalStatusTone(status: string): ProjectModalTone {
+  const s = status.toLowerCase();
+  if (s.includes("hoàn thành") || s.includes("complete")) {
+    return {
+      accent: "#059669",
+      bg: "#ecfdf5",
+      border: "#a7f3d0",
+      ink: "#047857",
+      track: "#d1fae5",
+    };
+  }
+  if (s.includes("đang thi công") || s.includes("progress")) {
+    return {
+      accent: "#2563eb",
+      bg: "#eff6ff",
+      border: "#bfdbfe",
+      ink: "#1d4ed8",
+      track: "#dbeafe",
+    };
+  }
+  return {
+    accent: "#d97706",
+    bg: "#fffbeb",
+    border: "#fde68a",
+    ink: "#b45309",
+    track: "#fef3c7",
+  };
+}
+
+const formatShortVnd = (amount: number) =>
+  amount > 0
+    ? `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))} VNĐ`
+    : "Chưa nhập";
+
 export type NewProjectValues = {
   id: string;
   name: string;
@@ -58,18 +101,35 @@ type AddProjectModalProps = {
   mode?: "create" | "edit";
 };
 
+type AddProjectFormProps = Omit<AddProjectModalProps, "open"> & {
+  status: string;
+  onStatusChange: (nextStatus: string) => void;
+  onCodeChange: (nextCode: string) => void;
+};
+
 function AddProjectForm({
   existingIds,
   onCancel,
   onCreate,
   initialValues,
   mode = "create",
-}: Omit<AddProjectModalProps, "open">) {
+  status,
+  onStatusChange,
+  onCodeChange,
+}: AddProjectFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [status, setStatus] = useState(initialValues?.status ?? "Lập kế hoạch");
+  const [progressValue, setProgressValue] = useState<number>(
+    initialValues?.progress ?? 0,
+  );
+  const [budgetValue, setBudgetValue] = useState<number>(
+    initialValues?.budget ?? 0,
+  );
   const [idError, setIdError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+
+  const statusTone = getModalStatusTone(status);
+  const clampedProgress = Math.max(0, Math.min(100, Number(progressValue) || 0));
 
   const [availableUsers, setAvailableUsers] = useState<ProjectUserOption[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -167,7 +227,7 @@ function AddProjectForm({
       });
       if (result === false) return;
       formRef.current?.reset();
-      setStatus(initialValues?.status ?? "Lập kế hoạch");
+      onStatusChange(initialValues?.status ?? "Lập kế hoạch");
       setIdError("");
     } catch (error) {
       setSubmitError(
@@ -191,297 +251,337 @@ function AddProjectForm({
           disabled={isSubmitting}
           className="m-0 grid min-w-0 gap-4 border-0 p-0"
         >
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor="project-name" className="text-[13px] font-medium text-[#131416]">
-                Tên dự án
-              </Label>
-              <div className="add-project-dialog__input">
-                <Building2 size={15} aria-hidden="true" />
-                <Input
-                  id="project-name"
-                  name="name"
-                  defaultValue={initialValues?.name}
-                  maxLength={80}
-                  placeholder="VD: Central Park Residence"
-                  required
-                />
-              </div>
+          {/* Section 1: Identity (Gold) */}
+          <div className="add-project-dialog__section is-gold">
+            <div className="add-project-dialog__section-head">
+              <Building2 size={15} aria-hidden="true" />
+              <span>Thông tin định danh</span>
             </div>
 
-            <div className="grid gap-1.5">
-              <Label htmlFor="project-id" className="text-[13px] font-medium text-[#131416]">
-                Mã dự án
-              </Label>
-              <div
-                className={`add-project-dialog__input ${idError ? "is-error" : ""}`}
-              >
-                <Hash size={15} aria-hidden="true" />
-                <Input
-                  id="project-id"
-                  name="id"
-                  defaultValue={initialValues?.id}
-                  pattern="[A-Za-z0-9-]+"
-                  placeholder="BF-2026-001"
-                  className="tabular-nums"
-                  aria-invalid={Boolean(idError)}
-                  onInput={(event) => {
-                    event.currentTarget.value =
-                      event.currentTarget.value.toUpperCase();
-                    setIdError("");
-                  }}
-                  required
-                />
-              </div>
-              {idError && (
-                <p role="alert" className="text-[12px] font-medium text-[#c4242a]">
-                  {idError}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="project-location" className="text-[13px] font-medium text-[#131416]">
-              Địa điểm công trình
-            </Label>
-            <div className="add-project-dialog__input">
-              <MapPin size={15} aria-hidden="true" />
-              <Input
-                id="project-location"
-                name="location"
-                defaultValue={initialValues?.location}
-                maxLength={120}
-                placeholder="Quận / Thành phố / Tỉnh"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label className="text-[13px] font-medium text-[#131416]">
-                Trạng thái
-              </Label>
-              <Select
-                value={status}
-                disabled={isSubmitting}
-                onValueChange={(value) => value && setStatus(value)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    <span className="flex items-center gap-2">
-                      <span
-                        className="size-2 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor:
-                            status === "Hoàn thành"
-                              ? "#1e7b4f"
-                              : status === "Đang thi công"
-                                ? "#deb975"
-                                : "#855f1b",
-                        }}
-                      />
-                      <span>{status}</span>
-                    </span>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {!["Lập kế hoạch", "Đang thi công", "Hoàn thành"].includes(status) && (
-                    <SelectItem value={status}>{status}</SelectItem>
-                  )}
-                  <SelectItem value="Lập kế hoạch">
-                    <span className="size-2 shrink-0 rounded-full bg-[#855f1b]" />
-                    <span>Lập kế hoạch</span>
-                  </SelectItem>
-                  <SelectItem value="Đang thi công">
-                    <span className="size-2 shrink-0 rounded-full bg-[#deb975]" />
-                    <span>Đang thi công</span>
-                  </SelectItem>
-                  <SelectItem value="Hoàn thành">
-                    <span className="size-2 shrink-0 rounded-full bg-[#1e7b4f]" />
-                    <span>Hoàn thành</span>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-1.5">
-              <Label htmlFor="project-progress" className="text-[13px] font-medium text-[#131416]">
-                Tiến độ hiện tại
-              </Label>
-              <div className="add-project-dialog__number">
-                <Input
-                  id="project-progress"
-                  name="progress"
-                  type="number"
-                  min={0}
-                  max={100}
-                  className="tabular-nums"
-                  defaultValue={initialValues?.progress ?? 0}
-                  required
-                />
-                <span className="tabular-nums">%</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="project-budget" className="text-[13px] font-medium text-[#131416]">
-                Ngân sách dự kiến
-              </Label>
-              <div className="add-project-dialog__input add-project-dialog__number">
-                <Banknote size={15} aria-hidden="true" />
-                <Input
-                  id="project-budget"
-                  name="budget"
-                  defaultValue={initialValues?.budget}
-                  type="number"
-                  min={0}
-                  placeholder="0"
-                  className="tabular-nums"
-                  required
-                />
-                <span>VNĐ</span>
-              </div>
-            </div>
-
-            <div className="grid gap-1.5">
-              <Label htmlFor="project-team" className="text-[13px] font-medium text-[#131416]">
-                Nhân lực dự kiến
-              </Label>
-              <div className="add-project-dialog__input add-project-dialog__number">
-                <Users size={15} aria-hidden="true" />
-                <Input
-                  id="project-team"
-                  name="teamSize"
-                  type="number"
-                  min={0}
-                  className="tabular-nums"
-                  defaultValue={initialValues?.teamSize ?? 1}
-                  required
-                />
-                <span>người</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="project-image" className="text-[13px] font-medium text-[#131416]">
-              Ảnh công trình <span className="font-normal text-[#5d5f60]">(không bắt buộc)</span>
-            </Label>
-            <div className="add-project-dialog__input">
-              <Image size={15} aria-hidden="true" />
-              <Input
-                id="project-image"
-                name="image"
-                defaultValue={initialValues?.image}
-                type="url"
-                placeholder="https://cdn.constructfriendly.vn/sites/horizon-tower.jpg"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-2 rounded-lg border border-[#e6e4de] bg-[#fcfbf8] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#131416]">
-                <ShieldCheck size={14} className="text-[#855f1b]" aria-hidden="true" />
-                <span>Phân quyền thành viên</span>
-                <span className="font-normal text-[#5d5f60]">(không bắt buộc)</span>
-              </span>
-              <span className="text-[11.5px] font-medium text-[#6b6b6b] tabular-nums">
-                {managerIds.length} Quản lý · {participantIds.length} Thành viên
-              </span>
-            </div>
-
-            {usersLoading ? (
-              <p className="text-[12px] text-[#6b6b6b]">
-                Đang tải danh sách tài khoản...
-              </p>
-            ) : availableUsers.length === 0 ? (
-              <p className="text-[12px] text-[#6b6b6b]">
-                Bạn có thể phân quyền quản lý và thành viên sau trong tab Phân quyền & Cài đặt.
-              </p>
-            ) : (
-              <>
+            <div className="grid gap-3.5 sm:grid-cols-3">
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label htmlFor="project-name" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Tên dự án
+                </Label>
                 <div className="add-project-dialog__input">
-                  <Search size={14} aria-hidden="true" />
+                  <Building2 size={15} aria-hidden="true" />
                   <Input
-                    type="search"
-                    value={userSearch}
-                    onChange={(event) => setUserSearch(event.target.value)}
-                    placeholder="Tìm nhanh theo tên hoặc email..."
-                    aria-label="Tìm thành viên phân quyền"
+                    id="project-name"
+                    name="name"
+                    defaultValue={initialValues?.name}
+                    maxLength={80}
+                    placeholder="VD: Central Park Residence"
+                    required
                   />
                 </div>
+              </div>
 
-                <div className="max-h-[168px] overflow-y-auto rounded-md border border-[#e6e4de] bg-white divide-y divide-[#f0efeb]">
-                  {filteredUsers.length === 0 ? (
-                    <p className="px-3 py-2.5 text-[12px] text-[#6b6b6b]">
-                      Không tìm thấy tài khoản khớp từ khóa.
-                    </p>
-                  ) : (
-                    filteredUsers.map((user) => {
-                      const assigned: "none" | "participant" | "manager" =
-                        managerIds.includes(user.id)
-                          ? "manager"
-                          : participantIds.includes(user.id)
-                            ? "participant"
-                            : "none";
-
-                      return (
-                        <div
-                          key={user.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-[12.5px] font-medium text-[#131416]">
-                              {user.name}
-                            </p>
-                            {user.email && (
-                              <p className="truncate text-[11px] text-[#6b6b6b]">
-                                {user.email}
-                              </p>
-                            )}
-                          </div>
-                          <div className="inline-flex shrink-0 items-center rounded-md border border-[#e6e4de] bg-[#f8f7f4] p-0.5">
-                            {(
-                              [
-                                ["none", "Không"],
-                                ["participant", "Thành viên"],
-                                ["manager", "Quản lý"],
-                              ] as const
-                            ).map(([roleKey, roleLabel]) => {
-                              const active = assigned === roleKey;
-                              return (
-                                <button
-                                  key={roleKey}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => setMemberRole(user.id, roleKey)}
-                                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                                    active
-                                      ? roleKey === "manager"
-                                        ? "bg-[#f6ebd5] text-[#6d4d13]"
-                                        : roleKey === "participant"
-                                          ? "bg-[#eff4fb] text-[#1d4c85]"
-                                          : "bg-white text-[#131416] shadow-2xs"
-                                      : "text-[#5f6368] hover:text-[#131416]"
-                                  }`}
-                                >
-                                  {roleLabel}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
+              <div className="grid gap-1.5">
+                <Label htmlFor="project-id" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Mã dự án
+                </Label>
+                <div
+                  className={`add-project-dialog__input ${idError ? "is-error" : ""}`}
+                >
+                  <Hash size={15} aria-hidden="true" />
+                  <Input
+                    id="project-id"
+                    name="id"
+                    defaultValue={initialValues?.id}
+                    pattern="[A-Za-z0-9-]+"
+                    placeholder="BF-2026-001"
+                    className="tabular-nums"
+                    aria-invalid={Boolean(idError)}
+                    onInput={(event) => {
+                      const next = event.currentTarget.value.toUpperCase();
+                      event.currentTarget.value = next;
+                      onCodeChange(next);
+                      setIdError("");
+                    }}
+                    required
+                  />
                 </div>
-              </>
-            )}
+                {idError && (
+                  <p role="alert" className="text-[12px] font-medium text-[#c4242a]">
+                    {idError}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="project-location" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                Địa điểm công trình
+              </Label>
+              <div className="add-project-dialog__input">
+                <MapPin size={15} aria-hidden="true" />
+                <Input
+                  id="project-location"
+                  name="location"
+                  defaultValue={initialValues?.location}
+                  maxLength={120}
+                  placeholder="Quận / Thành phố / Tỉnh"
+                  required
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Progress & Budget (Blue) */}
+          <div className="add-project-dialog__section is-blue">
+            <div className="add-project-dialog__section-head">
+              <TrendingUp size={15} aria-hidden="true" />
+              <span>Tiến độ & Ngân sách</span>
+              <span className="ml-auto rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d4ed8] tabular-nums">
+                {formatShortVnd(budgetValue)}
+              </span>
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Trạng thái
+                </Label>
+                <Select
+                  value={status}
+                  disabled={isSubmitting}
+                  onValueChange={(value) => value && onStatusChange(value)}
+                >
+                  <SelectTrigger className="h-[38px] w-full border-[#cdced1] bg-white">
+                    <SelectValue>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: statusTone.accent }}
+                        />
+                        <span className="font-medium text-[#1e1c22]">{status}</span>
+                      </span>
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!["Lập kế hoạch", "Đang thi công", "Hoàn thành"].includes(status) && (
+                      <SelectItem value={status}>{status}</SelectItem>
+                    )}
+                    <SelectItem value="Lập kế hoạch">
+                      <span className="size-2 shrink-0 rounded-full bg-[#d97706]" />
+                      <span>Lập kế hoạch</span>
+                    </SelectItem>
+                    <SelectItem value="Đang thi công">
+                      <span className="size-2 shrink-0 rounded-full bg-[#2563eb]" />
+                      <span>Đang thi công</span>
+                    </SelectItem>
+                    <SelectItem value="Hoàn thành">
+                      <span className="size-2 shrink-0 rounded-full bg-[#059669]" />
+                      <span>Hoàn thành</span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="project-progress" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                    Tiến độ hiện tại
+                  </Label>
+                  <span
+                    className="text-[11.5px] font-bold tabular-nums"
+                    style={{ color: statusTone.ink }}
+                  >
+                    {clampedProgress}%
+                  </span>
+                </div>
+                <div className="add-project-dialog__number">
+                  <Input
+                    id="project-progress"
+                    name="progress"
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="tabular-nums"
+                    value={progressValue}
+                    onChange={(event) => setProgressValue(Number(event.target.value))}
+                    required
+                  />
+                  <span className="tabular-nums">%</span>
+                </div>
+                <div
+                  className="h-1.5 w-full overflow-hidden rounded-full"
+                  style={{ backgroundColor: statusTone.track }}
+                >
+                  <div
+                    className="h-full rounded-full transition-[width] duration-200"
+                    style={{
+                      width: `${clampedProgress}%`,
+                      backgroundColor: statusTone.accent,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="project-budget" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Ngân sách dự kiến
+                </Label>
+                <div className="add-project-dialog__input add-project-dialog__number">
+                  <Banknote size={15} aria-hidden="true" />
+                  <Input
+                    id="project-budget"
+                    name="budget"
+                    value={budgetValue}
+                    onChange={(event) => setBudgetValue(Number(event.target.value))}
+                    type="number"
+                    min={0}
+                    placeholder="0"
+                    className="tabular-nums"
+                    required
+                  />
+                  <span>VNĐ</span>
+                </div>
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="project-team" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Nhân lực dự kiến
+                </Label>
+                <div className="add-project-dialog__input add-project-dialog__number">
+                  <Users size={15} aria-hidden="true" />
+                  <Input
+                    id="project-team"
+                    name="teamSize"
+                    type="number"
+                    min={0}
+                    className="tabular-nums"
+                    defaultValue={initialValues?.teamSize ?? 1}
+                    required
+                  />
+                  <span>người</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Image & Permissions (Emerald) */}
+          <div className="add-project-dialog__section is-emerald">
+            <div className="add-project-dialog__section-head">
+              <ShieldCheck size={15} aria-hidden="true" />
+              <span>Hình ảnh & Phân quyền</span>
+              <div className="ml-auto flex items-center gap-1.5 text-[11px] font-semibold tabular-nums">
+                <span className="rounded-full border border-[#ead4a8] bg-[#f6ebd5] px-2 py-0.5 text-[#855f1b]">
+                  {managerIds.length} Quản lý
+                </span>
+                <span className="rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-2 py-0.5 text-[#1d4ed8]">
+                  {participantIds.length} Thành viên
+                </span>
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="project-image" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                Ảnh công trình <span className="font-normal text-[#64748b]">(không bắt buộc)</span>
+              </Label>
+              <div className="add-project-dialog__input">
+                <Image size={15} aria-hidden="true" />
+                <Input
+                  id="project-image"
+                  name="image"
+                  defaultValue={initialValues?.image}
+                  type="url"
+                  placeholder="https://cdn.constructfriendly.vn/sites/horizon-tower.jpg"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-2">
+              {usersLoading ? (
+                <p className="text-[12px] text-[#64748b]">
+                  Đang tải danh sách tài khoản...
+                </p>
+              ) : availableUsers.length === 0 ? (
+                <p className="rounded-md border border-[#d1fae5] bg-white px-3 py-2 text-[12px] text-[#475569]">
+                  Bạn có thể phân quyền quản lý và thành viên sau trong tab Phân quyền & Cài đặt.
+                </p>
+              ) : (
+                <>
+                  <div className="add-project-dialog__input">
+                    <Search size={14} aria-hidden="true" />
+                    <Input
+                      type="search"
+                      value={userSearch}
+                      onChange={(event) => setUserSearch(event.target.value)}
+                      placeholder="Tìm nhanh theo tên hoặc email..."
+                      aria-label="Tìm thành viên phân quyền"
+                    />
+                  </div>
+
+                  <div className="max-h-[168px] overflow-y-auto rounded-lg border border-[#d1fae5] bg-white divide-y divide-[#ecfdf5]">
+                    {filteredUsers.length === 0 ? (
+                      <p className="px-3 py-2.5 text-[12px] text-[#64748b]">
+                        Không tìm thấy tài khoản khớp từ khóa.
+                      </p>
+                    ) : (
+                      filteredUsers.map((user) => {
+                        const assigned: "none" | "participant" | "manager" =
+                          managerIds.includes(user.id)
+                            ? "manager"
+                            : participantIds.includes(user.id)
+                              ? "participant"
+                              : "none";
+
+                        return (
+                          <div
+                            key={user.id}
+                            className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-[#f6fefb]"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-[12.5px] font-semibold text-[#1e1c22]">
+                                {user.name}
+                              </p>
+                              {user.email && (
+                                <p className="truncate text-[11px] text-[#64748b]">
+                                  {user.email}
+                                </p>
+                              )}
+                            </div>
+                            <div className="inline-flex shrink-0 items-center rounded-md border border-[#e2e8f0] bg-[#f8fafc] p-0.5">
+                              {(
+                                [
+                                  ["none", "Không"],
+                                  ["participant", "Thành viên"],
+                                  ["manager", "Quản lý"],
+                                ] as const
+                              ).map(([roleKey, roleLabel]) => {
+                                const active = assigned === roleKey;
+                                return (
+                                  <button
+                                    key={roleKey}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => setMemberRole(user.id, roleKey)}
+                                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                                      active
+                                        ? roleKey === "manager"
+                                          ? "bg-[#f6ebd5] text-[#855f1b]"
+                                          : roleKey === "participant"
+                                            ? "bg-[#dbeafe] text-[#1d4ed8]"
+                                            : "bg-white text-[#1e1c22]"
+                                        : "text-[#64748b] hover:text-[#1e1c22]"
+                                    }`}
+                                  >
+                                    {roleLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
           {submitError && (
@@ -495,20 +595,20 @@ function AddProjectForm({
         </fieldset>
       </DialogBody>
 
-      <DialogFooter>
+      <DialogFooter className="border-t border-[#ece9f0] bg-[#fbfbfd]">
         <Button
           type="button"
           variant="outline"
           onClick={handleClose}
           disabled={isSubmitting}
-          className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
+          className="h-9 rounded-[8px] border-[#d4d1d9] bg-white px-4 text-xs font-semibold text-[#36333c] hover:bg-[#f4f6f8]"
         >
           Hủy
         </Button>
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="h-9 rounded-[6px] bg-[var(--action)] px-4 text-[13.5px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
+          className="h-9 rounded-[8px] bg-[var(--action)] px-4 text-xs font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
         >
           {isSubmitting
             ? "Đang lưu..."
@@ -521,7 +621,7 @@ function AddProjectForm({
   );
 }
 
-export default function AddProjectModal({
+function AddProjectModalContent({
   open,
   existingIds,
   onCancel,
@@ -529,34 +629,90 @@ export default function AddProjectModal({
   initialValues,
   mode = "create",
 }: AddProjectModalProps) {
-  return (
-    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onCancel()}>
-      <DialogContent className="add-project-dialog max-w-[640px]">
-        <DialogHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <DialogTitle>
-              {mode === "edit" ? "Chỉnh sửa dự án" : "Khởi tạo dự án mới"}
-            </DialogTitle>
-            {mode === "edit" && initialValues?.id && (
-              <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
-                {initialValues.id}
-              </span>
-            )}
-          </div>
-          <DialogDescription>
-            Nhập thông tin cơ bản về địa điểm, ngân sách và nhân lực dự kiến.
-          </DialogDescription>
-        </DialogHeader>
+  const [liveStatus, setLiveStatus] = useState(
+    initialValues?.status ?? "Lập kế hoạch",
+  );
+  const [liveCode, setLiveCode] = useState(initialValues?.id ?? "");
 
-        <AddProjectForm
-          key={`${initialValues?.id ?? "new"}-${mode}-${open}`}
-          existingIds={existingIds}
-          onCancel={onCancel}
-          onCreate={onCreate}
-          initialValues={initialValues}
-          mode={mode}
-        />
-      </DialogContent>
+  const statusTone = getModalStatusTone(liveStatus);
+
+  return (
+    <DialogContent
+      className="add-project-dialog max-w-[920px] sm:max-w-[920px] overflow-hidden p-0 gap-0"
+      style={{ borderTop: `3px solid ${statusTone.accent}` }}
+    >
+      <DialogHeader
+        className="border-b border-[#ece9f0] px-6 py-4 pr-14"
+        style={{ backgroundColor: statusTone.bg }}
+      >
+        <div className="flex items-start gap-3">
+          <div
+            className="grid size-10 shrink-0 place-items-center rounded-[10px] border"
+            style={{
+              borderColor: statusTone.border,
+              backgroundColor: "#ffffff",
+              color: statusTone.ink,
+            }}
+          >
+            <Building2 size={20} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle className="text-[16px] font-semibold text-[#1e1c22]">
+                {mode === "edit" ? "Chỉnh sửa dự án" : "Khởi tạo dự án mới"}
+              </DialogTitle>
+              {liveCode && (
+                <span className="rounded-[5px] border border-[#ead4a8] bg-[#f6ebd5] px-2 py-0.5 text-[11.5px] font-bold tabular-nums text-[#855f1b]">
+                  {liveCode}
+                </span>
+              )}
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                style={{
+                  borderColor: statusTone.border,
+                  backgroundColor: "#ffffff",
+                  color: statusTone.ink,
+                }}
+              >
+                <span
+                  className="size-1.5 rounded-full"
+                  style={{ backgroundColor: statusTone.accent }}
+                />
+                {liveStatus}
+              </span>
+            </div>
+            <DialogDescription className="mt-1 text-[12.5px] text-[#5b5863]">
+              Nhập thông tin cơ bản về địa điểm, ngân sách và nhân lực dự kiến.
+            </DialogDescription>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <AddProjectForm
+        key={`${initialValues?.id ?? "new"}-${mode}-${open}`}
+        existingIds={existingIds}
+        onCancel={onCancel}
+        onCreate={onCreate}
+        initialValues={initialValues}
+        mode={mode}
+        status={liveStatus}
+        onStatusChange={setLiveStatus}
+        onCodeChange={setLiveCode}
+      />
+    </DialogContent>
+  );
+}
+
+export default function AddProjectModal(props: AddProjectModalProps) {
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={(nextOpen) => !nextOpen && props.onCancel()}
+    >
+      <AddProjectModalContent
+        key={`${props.initialValues?.id ?? "new"}-${props.mode ?? "create"}-${props.open}`}
+        {...props}
+      />
     </Dialog>
   );
 }

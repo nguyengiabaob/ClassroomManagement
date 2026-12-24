@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 import "./index.css";
 
 import "./App.css";
-import { checkToken, getCurrentUser } from "./features/login/loginService";
+import {
+  checkToken,
+  getCurrentUser,
+  isCheckTokenError,
+} from "./features/login/loginService";
 import { saveUserlogined } from "./redux/usersReducer";
 import type { AppDispatch } from "./redux/store";
 import { RoutesApp } from "./routes";
@@ -38,10 +43,28 @@ function App() {
           return;
         }
 
+        const clearSessionAndRedirect = () => {
+          localStorage.removeItem("user_session");
+          localStorage.removeItem("access_token");
+          localStorage.removeItem("refresh_token");
+          dispatch(saveUserlogined(null));
+
+          if (window.location.pathname !== "/login") {
+            window.location.href = "/login";
+          }
+        };
+
         if (userSession) {
           try {
-            const { accessToken, refreshToken } = await checkToken();
-            console.log(accessToken, refreshToken);
+            const tokenResult = await checkToken();
+
+            if (isCheckTokenError(tokenResult)) {
+              console.warn("Token check unauthorized:", tokenResult.message);
+              clearSessionAndRedirect();
+              return;
+            }
+
+            const { accessToken, refreshToken } = tokenResult;
 
             if (
               typeof accessToken !== "string" ||
@@ -68,16 +91,10 @@ function App() {
               window.location.href = "/";
               return;
             }
-          } catch {
-            // localStorage.removeItem("user_session");
-            // localStorage.removeItem("access_token");
-            // localStorage.removeItem("refresh_token");
-            dispatch(saveUserlogined(null));
-
-            if (window.location.pathname !== "/login") {
-              window.location.href = "/login";
-              return;
-            }
+          } catch (error) {
+            console.error("Session verification failed:", error);
+            clearSessionAndRedirect();
+            return;
           }
         }
       } catch (error) {
@@ -107,8 +124,10 @@ function App() {
   return (
     <React.Fragment>
       <LanguageProvider>
-        <RoutesApp />
-        <Toaster position="top-right" richColors />
+        <TooltipProvider delay={120}>
+          <RoutesApp />
+          <Toaster position="top-right" richColors />
+        </TooltipProvider>
       </LanguageProvider>
     </React.Fragment>
   );

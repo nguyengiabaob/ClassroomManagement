@@ -161,6 +161,7 @@
   border-color: var(--action);
   background: var(--action);
   color: var(--action-ink);
+  font-size: 12px;
 }
 
 .td-action-btn:hover {

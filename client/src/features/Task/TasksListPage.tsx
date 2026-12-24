@@ -16,16 +16,16 @@ import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
+import { UserBadge } from "@/components/ui/user-badge";
 import type {
   TaskCategory,
   TaskStatus,
 } from "@/features/Project/Detail/ProjectTasksTab";
-import { getInitials } from "@/features/UserManagement/UserManagementService";
+import { lookupEmployeeMeta } from "@/features/UserManagement/UserManagementService";
 import {
   CATEGORY_OPTIONS,
   deriveProgressForStatus,
   formatDateVi,
-  getAvatarTone,
   getPriorityDotColor,
   getStatusPillClass,
   loadAllAvailableTasks,
@@ -552,7 +552,7 @@ export function TasksListPage() {
                 </thead>
                 <tbody>
                   {filteredTasks.map((task) => {
-                    const tone = getAvatarTone(task.assignee);
+                    const empMeta = lookupEmployeeMeta(task.assignee);
                     const subSummary = subtaskSummaryMap.get(
                       `${task.projectId}:${task.id}`,
                     );
@@ -618,18 +618,12 @@ export function TasksListPage() {
                         </td>
 
                         <td className="whitespace-nowrap">
-                          <span className="inline-flex items-center gap-2 text-[13px] text-[#353736]">
-                            <span
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-                              style={{
-                                backgroundColor: tone.bg,
-                                color: tone.fg,
-                              }}
-                            >
-                              {getInitials(task.assignee)}
-                            </span>
-                            <span>{task.assignee}</span>
-                          </span>
+                          <UserBadge
+                            name={task.assignee}
+                            role={empMeta?.role}
+                            department={empMeta?.department}
+                            size="sm"
+                          />
                         </td>
 
                         <td className="is-num whitespace-nowrap">
@@ -701,7 +695,13 @@ export function TasksListPage() {
 
                     <div className="tl-card-foot td-num">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate">{task.assignee}</span>
+                        <UserBadge
+                          name={task.assignee}
+                          role={lookupEmployeeMeta(task.assignee)?.role}
+                          department={lookupEmployeeMeta(task.assignee)?.department}
+                          size="xs"
+                          nameClassName="text-[12.5px] text-[#353736]"
+                        />
                         <span aria-hidden="true" className="text-[#c5c1b8]">
                           ·
                         </span>

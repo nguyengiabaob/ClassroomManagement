@@ -539,7 +539,7 @@
   border-radius: 8px;
   background: var(--action);
   color: var(--action-ink);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 140ms ease;
@@ -1134,6 +1134,61 @@
 
 .projects-overlay {
   display: none;
+}
+
+.add-project-dialog__body {
+  padding: 18px 24px;
+  background: #faf9fc;
+}
+
+.add-project-dialog__section {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid #e6e3ea;
+  border-left: 3px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.add-project-dialog__section.is-gold {
+  border-color: #ead4a8;
+  border-left-color: #b88d3e;
+  background: #fffdf7;
+}
+
+.add-project-dialog__section.is-blue {
+  border-color: #bfdbfe;
+  border-left-color: #2563eb;
+  background: #f8fbff;
+}
+
+.add-project-dialog__section.is-emerald {
+  border-color: #a7f3d0;
+  border-left-color: #059669;
+  background: #f6fefb;
+}
+
+.add-project-dialog__section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e1c22;
+}
+
+.add-project-dialog__section.is-gold .add-project-dialog__section-head svg {
+  color: #b88d3e;
+}
+
+.add-project-dialog__section.is-blue .add-project-dialog__section-head svg {
+  color: #2563eb;
+}
+
+.add-project-dialog__section.is-emerald .add-project-dialog__section-head svg {
+  color: #059669;
 }
 
 .add-project-dialog__input,

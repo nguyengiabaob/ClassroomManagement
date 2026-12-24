@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { UserBadge } from "@/components/ui/user-badge";
 import type { ProjectItem } from "../projectService";
 
 export type AttendanceStatus =
@@ -116,13 +117,37 @@ const ATTENDANCE_STATUSES: AttendanceStatus[] = [
 function getAttendanceDotColor(status: AttendanceStatus): string {
   switch (status) {
     case "Đúng giờ":
-      return "#1e7b4f";
+      return "#059669";
     case "Đi muộn":
       return "#d97706";
     case "Vắng mặt":
-      return "#c4242a";
+      return "#e11d48";
     default:
-      return "#5d5f60";
+      return "#0284c7";
+  }
+}
+
+function getTeamTone(teamName: string): string {
+  if (teamName.includes("Ban chỉ huy")) return "cmd";
+  if (teamName.includes("Kết cấu")) return "structure";
+  if (teamName.includes("Cơ điện")) return "me";
+  if (teamName.includes("Hoàn thiện")) return "finishing";
+  if (teamName.includes("HSE")) return "hse";
+  return "all";
+}
+
+function getStatusFilterTone(filterName: "Tất cả" | AttendanceStatus): string {
+  switch (filterName) {
+    case "Đúng giờ":
+      return "ontime";
+    case "Đi muộn":
+      return "late";
+    case "Vắng mặt":
+      return "absent";
+    case "Nghỉ phép":
+      return "leave";
+    default:
+      return "all";
   }
 }
 
@@ -887,21 +912,40 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
 
   return (
     <section className="emp-ladder" aria-label="Quản lý chấm công nhân lực">
-      {/* Open Header on Stone Ground */}
+      {/* Framed Header Band */}
       <header className="emp-header">
-        <div className="emp-header__copy">
-          <h2 className="emp-header__title">
-            Điểm danh & Tổ đội hiện trường
-          </h2>
-          <p className="emp-header__finding">
-            Hiện diện{" "}
-            <strong>
-              {stats.presentCount}/{stats.total} người
-            </strong>{" "}
-            ({stats.attendanceRate}%) · {stats.onTime} đúng giờ · {stats.late}{" "}
-            đi muộn · {stats.absent} nghỉ / vắng · Định biên{" "}
-            {project.expectedPersonnel} người
-          </p>
+        <div className="emp-header__left">
+          <span className="emp-header__mark" aria-hidden="true">
+            <UsersRound size={18} />
+          </span>
+          <div className="emp-header__copy">
+            <h2 className="emp-header__title">
+              Điểm danh &amp; Tổ đội hiện trường
+            </h2>
+            <p className="emp-header__finding">
+              Hiện diện{" "}
+              <strong>
+                {stats.presentCount}/{stats.total} người
+              </strong>{" "}
+              ({stats.attendanceRate}%) ·{" "}
+              <span className="emp-finding-chip is-ontime">
+                {stats.onTime} đúng giờ
+              </span>{" "}
+              ·{" "}
+              <span
+                className={`emp-finding-chip ${stats.late > 0 ? "is-late" : ""}`}
+              >
+                {stats.late} đi muộn
+              </span>{" "}
+              ·{" "}
+              <span
+                className={`emp-finding-chip ${stats.absent > 0 ? "is-absent" : ""}`}
+              >
+                {stats.absent} nghỉ / vắng
+              </span>{" "}
+              · Định biên {project.expectedPersonnel} người
+            </p>
+          </div>
         </div>
 
         <div className="emp-header__actions">
@@ -958,6 +1002,7 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
       >
         <button
           type="button"
+          data-tone="all"
           className={`emp-cover-cell ${teamFilter === "Tất cả" ? "is-selected" : ""}`}
           onClick={() => setTeamFilter("Tất cả")}
         >
@@ -994,6 +1039,7 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
             <button
               key={row.team}
               type="button"
+              data-tone={getTeamTone(row.team)}
               className={`emp-cover-cell ${isSelected ? "is-selected" : ""}`}
               onClick={() =>
                 setTeamFilter(isSelected ? "Tất cả" : row.team)
@@ -1039,10 +1085,20 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                 key={filterName}
                 type="button"
                 role="tab"
+                data-tone={getStatusFilterTone(filterName)}
                 aria-selected={active}
                 className={`emp-filter-chip ${active ? "is-active" : ""}`}
                 onClick={() => setStatusFilter(filterName)}
               >
+                {filterName !== "Tất cả" && (
+                  <span
+                    className="emp-status-dot"
+                    style={{
+                      backgroundColor: getAttendanceDotColor(filterName),
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
                 <span>{filterName}</span>
                 <span className="emp-filter-count">{count}</span>
               </button>
@@ -1141,20 +1197,17 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                     return (
                       <tr key={emp.id} onClick={() => openEditModal(emp)}>
                         <td>
-                          <div className="emp-person">
-                            <span
-                              className={`emp-avatar is-${emp.avatarTone}`}
-                            >
-                              {getEmployeeInitials(emp.name)}
+                          <div className="emp-person-copy">
+                            <UserBadge
+                              name={emp.name}
+                              role={emp.role}
+                              department={emp.team}
+                              size="sm"
+                              nameClassName="emp-name-trigger"
+                            />
+                            <span className="emp-person-meta pl-[34px]">
+                              {emp.code} · {TEAM_SHORT_LABELS[emp.team] ?? emp.team}
                             </span>
-                            <div className="emp-person-copy">
-                              <span className="emp-name-trigger">
-                                {emp.name}
-                              </span>
-                              <span className="emp-person-meta">
-                                {emp.code} · {TEAM_SHORT_LABELS[emp.team] ?? emp.team}
-                              </span>
-                            </div>
                           </div>
                         </td>
 
@@ -1252,11 +1305,14 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                 <tbody>
                   {groupedEmployees.map((group) => (
                     <Fragment key={group.team}>
-                      <tr className="emp-group-row">
+                      <tr
+                        className="emp-group-row"
+                        data-tone={getTeamTone(group.team)}
+                      >
                         <td colSpan={4}>
                           <div className="emp-group-head">
                             <strong>{group.team}</strong>
-                            <span>
+                            <span className="emp-group-badge">
                               {group.presentCount}/{group.members.length} có mặt
                             </span>
                           </div>
@@ -1272,33 +1328,22 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                             onClick={() => openEditModal(emp)}
                           >
                             <td>
-                              <div className="emp-person">
-                                <span
-                                  className={`emp-avatar is-${emp.avatarTone}`}
-                                >
-                                  {getEmployeeInitials(emp.name)}
-                                </span>
-                                <div className="emp-person-copy">
-                                  <div className="emp-name-line">
-                                    <button
-                                      type="button"
-                                      className="emp-name-trigger"
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        openEditModal(emp);
-                                      }}
-                                      title="Xem thông tin & lịch sử chấm công"
-                                    >
-                                      {emp.name}
-                                    </button>
-                                    <span className="emp-code-tag">
-                                      {emp.code}
-                                    </span>
-                                  </div>
-                                  <span className="emp-person-meta">
-                                    {emp.role} · {emp.phone}
+                              <div className="emp-person-copy">
+                                <div className="emp-name-line">
+                                  <UserBadge
+                                    name={emp.name}
+                                    role={emp.role}
+                                    department={emp.team}
+                                    size="md"
+                                    nameClassName="emp-name-trigger"
+                                  />
+                                  <span className="emp-code-tag">
+                                    {emp.code}
                                   </span>
                                 </div>
+                                <span className="emp-person-meta pl-[38px]">
+                                  {emp.role} · {emp.phone}
+                                </span>
                               </div>
                             </td>
 
@@ -1374,18 +1419,17 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                     onClick={() => openEditModal(emp)}
                   >
                     <div className="emp-mobile-top">
-                      <div className="emp-person">
-                        <span
-                          className={`emp-avatar is-${emp.avatarTone}`}
-                        >
-                          {getEmployeeInitials(emp.name)}
+                      <div className="emp-person-copy">
+                        <UserBadge
+                          name={emp.name}
+                          role={emp.role}
+                          department={emp.team}
+                          size="sm"
+                          nameClassName="emp-name-trigger"
+                        />
+                        <span className="emp-person-meta pl-[34px]">
+                          {emp.code} · {emp.role}
                         </span>
-                        <div className="emp-person-copy">
-                          <span className="emp-name-trigger">{emp.name}</span>
-                          <span className="emp-person-meta">
-                            {emp.code} · {emp.role}
-                          </span>
-                        </div>
                       </div>
 
                       <div
@@ -1544,26 +1588,57 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
         }}
       >
         <DialogContent
-          className={`task-modal ${
-            editingEmployee ? "max-w-[880px]" : "max-w-[640px]"
+          className={`task-modal emp-modal ${
+            editingEmployee ? "max-w-[900px]" : "max-w-[650px]"
           }`}
+          data-mode={editingEmployee ? "edit" : "create"}
         >
-          <DialogHeader>
-            <div className="flex flex-wrap items-center gap-2">
-              <DialogTitle>
-                {editingEmployee
-                  ? "Cập nhật thông tin & Chấm công"
-                  : "Thêm Kỹ sư / Tổ đội phụ trách"}
-              </DialogTitle>
-              <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
-                {project.projectCode}
-              </span>
+          <DialogHeader className="emp-modal__header">
+            <div className="flex items-start gap-3">
+              {editingEmployee ? (
+                <span
+                  className={`emp-modal__avatar ${getStatusChipClass(status)}`}
+                  aria-hidden="true"
+                >
+                  {getEmployeeInitials(name || editingEmployee.name)}
+                </span>
+              ) : (
+                <span className="emp-modal__icon-mark" aria-hidden="true">
+                  <UserPlus size={18} />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle>
+                    {editingEmployee
+                      ? "Cập nhật thông tin & Chấm công"
+                      : "Thêm Kỹ sư / Tổ đội phụ trách"}
+                  </DialogTitle>
+                  <span className="emp-modal__code-badge">
+                    {project.projectCode}
+                  </span>
+                  {editingEmployee && (
+                    <span
+                      className={`emp-status-pill ${getStatusChipClass(status)}`}
+                    >
+                      <span
+                        className="emp-status-dot"
+                        style={{
+                          backgroundColor: getAttendanceDotColor(status),
+                        }}
+                        aria-hidden="true"
+                      />
+                      {status}
+                    </span>
+                  )}
+                </div>
+                <DialogDescription className="mt-1">
+                  {editingEmployee
+                    ? `Hồ sơ điều phối và nhật ký chấm công của ${editingEmployee.name} tại dự án ${project.name}.`
+                    : `Nhân sự thuộc dự án ${project.name}, đồng bộ trực tiếp vào lựa chọn phụ trách công việc.`}
+                </DialogDescription>
+              </div>
             </div>
-            <DialogDescription>
-              {editingEmployee
-                ? `Hồ sơ điều phối và nhật ký chấm công của ${editingEmployee.name} tại dự án ${project.name}.`
-                : `Nhân sự thuộc dự án ${project.name}, đồng bộ trực tiếp vào lựa chọn phụ trách công việc.`}
-            </DialogDescription>
           </DialogHeader>
 
           <form
@@ -1669,7 +1744,8 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                     <button
                       key={t}
                       type="button"
-                      className={`task-modal__chip ${
+                      data-tone={getTeamTone(t)}
+                      className={`task-modal__chip emp-modal__chip ${
                         team === t ? "is-selected" : ""
                       }`}
                       onClick={() => setTeam(t)}
@@ -1687,18 +1763,26 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                     Trạng thái chấm công & Khung giờ ca
                   </span>
                 </div>
-                <div className="task-modal__progress-panel">
+                <div className="task-modal__progress-panel emp-modal__status-panel">
                   <div className="task-modal__status-pills">
                     {ATTENDANCE_STATUSES.map((st) => (
                       <button
                         key={st}
                         type="button"
-                        className={`task-modal__status-btn ${
+                        data-tone={getStatusFilterTone(st)}
+                        className={`task-modal__status-btn emp-modal__status-btn ${
                           status === st ? "is-selected" : ""
                         }`}
                         onClick={() => setStatus(st)}
                       >
-                        {st}
+                        <span
+                          className="emp-status-dot"
+                          style={{
+                            backgroundColor: getAttendanceDotColor(st),
+                          }}
+                          aria-hidden="true"
+                        />
+                        <span>{st}</span>
                       </button>
                     ))}
                   </div>
@@ -1758,17 +1842,21 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
               {editingEmployee && (
                 <div className="emp-history-section">
                   <div className="emp-history-head">
-                    <div>
-                      <h4 className="emp-history-title">
-                        <CalendarDays size={15} aria-hidden="true" />
-                        Bảng danh sách chấm công tại dự án · {project.name}
-                      </h4>
-                      <p className="emp-history-subtitle">
-                        Lịch sử điểm danh ca trực của{" "}
-                        <strong>{name || editingEmployee.name}</strong> (
-                        {code || editingEmployee.code}) tại công trường{" "}
-                        {project.projectCode}
-                      </p>
+                    <div className="flex items-start gap-2.5">
+                      <span className="emp-history-icon-mark" aria-hidden="true">
+                        <CalendarDays size={16} />
+                      </span>
+                      <div>
+                        <h4 className="emp-history-title">
+                          Bảng danh sách chấm công tại dự án · {project.name}
+                        </h4>
+                        <p className="emp-history-subtitle">
+                          Lịch sử điểm danh ca trực của{" "}
+                          <strong>{name || editingEmployee.name}</strong> (
+                          {code || editingEmployee.code}) tại công trường{" "}
+                          {project.projectCode}
+                        </p>
+                      </div>
                     </div>
 
                     <div className="emp-history-summary">

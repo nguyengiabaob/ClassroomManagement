@@ -179,6 +179,7 @@
   border: 1px solid var(--action);
   background: var(--action);
   color: var(--action-ink);
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1448,6 +1449,238 @@
   width: 16px;
   height: 16px;
   accent-color: var(--mp-teal);
+}
+
+/* ==================== MATERIAL EDIT / CREATE MODAL (VIBRANT) ==================== */
+.mp-edit-modal {
+  border-top: 3px solid #b88d3e !important;
+}
+
+.mp-edit-modal[data-mode="create"] {
+  border-top-color: var(--action) !important;
+}
+
+.mp-edit-modal__header {
+  background: #fffefb;
+}
+
+.mp-edit-modal__icon-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  border: 1.5px solid #e6ce9e;
+  background: #faf6ec;
+  color: #855f1b;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mp-edit-modal__code-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #e6ce9e;
+  background: #f6ebd5;
+  color: #6d4d13;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.mp-edit-modal__status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mp-edit-modal__status-pill.is-ok {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+
+.mp-edit-modal__status-pill.is-low {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #b45309;
+}
+
+.mp-edit-modal__status-pill.is-wait {
+  background: #fff1f2;
+  border-color: #fda4af;
+  color: #be123c;
+}
+
+.mp-modal-section {
+  --mpm-accent: #b88d3e;
+  --mpm-bg: #fffefb;
+  --mpm-bd: #ebe4d5;
+  --mpm-icon-bg: #f6ebd5;
+  --mpm-icon-ink: #6d4d13;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--mpm-bd);
+  border-left: 3px solid var(--mpm-accent);
+  background: var(--mpm-bg);
+}
+
+.mp-modal-section[data-tone="quota"] {
+  --mpm-accent: #2563eb;
+  --mpm-bg: #f8fbff;
+  --mpm-bd: #dce8fa;
+  --mpm-icon-bg: #dbeafe;
+  --mpm-icon-ink: #1d4ed8;
+}
+
+.mp-modal-section[data-tone="logistics"] {
+  --mpm-accent: #059669;
+  --mpm-bg: #f3fbf7;
+  --mpm-bd: #ccead9;
+  --mpm-icon-bg: #d1fae5;
+  --mpm-icon-ink: #047857;
+}
+
+.mp-modal-section__head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mpm-icon-ink);
+}
+
+.mp-modal-section__icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--mpm-icon-bg);
+  color: var(--mpm-icon-ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mp-value-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.mp-value-preview strong {
+  font-weight: 700;
+}
+
+.mp-modal-progress-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid #dbeafe;
+  background: #ffffff;
+}
+
+.mp-modal-progress-track {
+  height: 7px;
+  width: 100%;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.mp-modal-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 220ms ease;
+}
+
+.mp-modal-progress-track > span.is-ok {
+  background: #059669;
+}
+
+.mp-modal-progress-track > span.is-low {
+  background: #d97706;
+}
+
+.mp-modal-progress-track > span.is-wait {
+  background: #e11d48;
+}
+
+.mp-input-wrap {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 11px;
+  gap: 8px;
+  border: 1px solid #cdced1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--mpm-icon-ink, #855f1b);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.mp-input-wrap:focus-within {
+  border-color: var(--mpm-accent, #b88d3e);
+  box-shadow: 0 0 0 3px rgba(184, 141, 62, 0.14);
+}
+
+.mp-input-wrap > svg {
+  flex-shrink: 0;
+}
+
+.mp-input-wrap .mp-input {
+  border: 0;
+  padding: 0;
+  height: 36px;
+  box-shadow: none;
+  background: transparent;
+}
+
+.mp-cocq-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #d4d1c9;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.mp-cocq-card input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #059669;
+}
+
+.mp-cocq-card.is-checked {
+  border-color: #6ee7b7;
+  background: #ecfdf5;
+  color: #047857;
 }
 
 @media (max-width: 639px) {

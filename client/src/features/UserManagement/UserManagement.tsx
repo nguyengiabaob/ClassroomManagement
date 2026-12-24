@@ -1,5 +1,23 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import {
+  Activity,
+  BarChart3,
+  Building2,
+  FileText,
+  HardHat,
+  Hash,
+  Mail,
+  Pencil,
+  Phone,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  User,
+  UserPlus,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -18,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { UserBadge } from "@/components/ui/user-badge";
 import {
   DEPARTMENT_OPTIONS,
   EMPLOYEE_STATUS_OPTIONS,
@@ -33,11 +52,11 @@ import {
 import "./UserManagement.css";
 
 const DEPT_COLORS = [
-  "#deb975", // Main data hue (ConstructFriendly champagne gold)
-  "#1d1f20", // Ink
-  "#855f1b", // Bold antique bronze
-  "#8c8f94", // Mid grey
-  "#b8b7b2", // Warm grey
+  "#b88d3e", // Ban chỉ huy — Champagne Gold
+  "#2563eb", // Kết cấu & Thi công — Blue
+  "#00766b", // Cơ điện (M&E) — Teal
+  "#d97706", // An toàn (HSE) — Amber
+  "#059669", // Hồ sơ QA/QC — Emerald
 ];
 
 const DEPT_SHORT_LABELS: Record<string, string> = {
@@ -67,13 +86,28 @@ const SORT_LABELS: Record<"code" | "dailyRate" | "workDays", string> = {
 function getEmployeeStatusDotColor(status: EmployeeStatus): string {
   switch (status) {
     case "Đang làm việc":
-      return "#247b50";
+      return "#059669";
     case "Đi công tác":
-      return "#075985";
+      return "#0284c7";
     case "Nghỉ phép":
-      return "#92400e";
+      return "#d97706";
     default:
-      return "#66696d";
+      return "#e11d48";
+  }
+}
+
+function getStatusTone(status: "Tất cả" | EmployeeStatus): string {
+  switch (status) {
+    case "Đang làm việc":
+      return "active";
+    case "Đi công tác":
+      return "trip";
+    case "Nghỉ phép":
+      return "leave";
+    case "Tạm ngưng":
+      return "paused";
+    default:
+      return "all";
   }
 }
 
@@ -412,18 +446,33 @@ export default function UserManagement() {
 
   return (
     <section className="um-ledger" aria-label="Quản lý danh bạ nhân sự">
-      {/* Page Title & One Finding (§2.2, §4.3) */}
+      {/* Framed Vibrant Page Header */}
       <header className="um-header">
-        <div className="um-title-group">
-          <h1>Danh bạ & Định biên Nhân sự</h1>
-          <p className="um-finding">
-            <strong>
-              {metrics.workingTotal}/{metrics.total} kỹ sư & đội trưởng
-            </strong>{" "}
-            đang điều phối tại {metrics.activeProjectsCount} dự án ·{" "}
-            {metrics.onLeave} người nghỉ phép có đơn và {metrics.paused} hồ sơ
-            tạm ngưng.
-          </p>
+        <div className="um-header-left">
+          <span className="um-header-mark" aria-hidden="true">
+            <Users size={19} />
+          </span>
+          <div className="um-title-group">
+            <h1>Danh bạ &amp; Định biên Nhân sự</h1>
+            <p className="um-finding">
+              <strong>
+                {metrics.workingTotal}/{metrics.total} kỹ sư &amp; đội trưởng
+              </strong>{" "}
+              đang điều phối tại {metrics.activeProjectsCount} dự án ·{" "}
+              <span
+                className={metrics.onLeave > 0 ? "font-semibold text-[#b45309]" : ""}
+              >
+                {metrics.onLeave} người nghỉ phép có đơn
+              </span>{" "}
+              và{" "}
+              <span
+                className={metrics.paused > 0 ? "font-semibold text-[#be123c]" : ""}
+              >
+                {metrics.paused} hồ sơ tạm ngưng
+              </span>
+              .
+            </p>
+          </div>
         </div>
 
         <div className="um-header-actions">
@@ -446,20 +495,25 @@ export default function UserManagement() {
         aria-label="Biểu đồ thống kê nhân sự"
       >
         {/* Chart 1: Attendance Status Distribution Donut Ring */}
-        <article className="um-chart-card">
+        <article className="um-chart-card" data-tone="status">
           <div className="um-chart-head">
-            <div>
-              <h2 className="um-chart-title">Trạng thái hiện diện</h2>
-              <span className="um-chart-sub">
-                <strong>
-                  {metrics.workingTotal}/{metrics.total}
-                </strong>{" "}
-                đang trực & công tác (
-                {metrics.total > 0
-                  ? Math.round((metrics.workingTotal / metrics.total) * 100)
-                  : 0}
-                %)
+            <div className="flex items-center gap-2.5">
+              <span className="um-chart-icon is-status" aria-hidden="true">
+                <Activity size={15} />
               </span>
+              <div>
+                <h2 className="um-chart-title">Trạng thái hiện diện</h2>
+                <span className="um-chart-sub">
+                  <strong>
+                    {metrics.workingTotal}/{metrics.total}
+                  </strong>{" "}
+                  đang trực &amp; công tác (
+                  {metrics.total > 0
+                    ? Math.round((metrics.workingTotal / metrics.total) * 100)
+                    : 0}
+                  %)
+                </span>
+              </div>
             </div>
             {statusFilter !== "Tất cả" && (
               <button
@@ -555,37 +609,42 @@ export default function UserManagement() {
         </article>
 
         {/* Chart 2: Ranked Department Workdays & Payroll Bars */}
-        <article className="um-chart-card">
+        <article className="um-chart-card" data-tone="dept">
           <div className="um-chart-head">
-            <div>
-              <h2 className="um-chart-title">
-                {chartMetric === "workdays"
-                  ? "Ngày công theo phòng ban"
-                  : "Quỹ lương tạm tính theo phòng ban"}
-              </h2>
-              <span className="um-chart-sub">
-                {chartMetric === "workdays" ? (
-                  <>
-                    <strong>
-                      {metrics.totalWorkDays}/{metrics.totalTargetDays} công
-                    </strong>{" "}
-                    (
-                    {metrics.totalTargetDays > 0
-                      ? Math.round(
-                          (metrics.totalWorkDays / metrics.totalTargetDays) *
-                            100,
-                        )
-                      : 0}
-                    % kế hoạch tháng 10)
-                  </>
-                ) : (
-                  <>
-                    Tổng quỹ lương{" "}
-                    <strong>{formatVnd(metrics.totalMonthlyPayroll)}</strong>{" "}
-                    ({metrics.totalWorkDays} công thực tế)
-                  </>
-                )}
+            <div className="flex items-center gap-2.5">
+              <span className="um-chart-icon is-dept" aria-hidden="true">
+                <BarChart3 size={15} />
               </span>
+              <div>
+                <h2 className="um-chart-title">
+                  {chartMetric === "workdays"
+                    ? "Ngày công theo phòng ban"
+                    : "Quỹ lương tạm tính theo phòng ban"}
+                </h2>
+                <span className="um-chart-sub">
+                  {chartMetric === "workdays" ? (
+                    <>
+                      <strong>
+                        {metrics.totalWorkDays}/{metrics.totalTargetDays} công
+                      </strong>{" "}
+                      (
+                      {metrics.totalTargetDays > 0
+                        ? Math.round(
+                            (metrics.totalWorkDays / metrics.totalTargetDays) *
+                              100,
+                          )
+                        : 0}
+                      % kế hoạch tháng 10)
+                    </>
+                  ) : (
+                    <>
+                      Tổng quỹ lương{" "}
+                      <strong>{formatVnd(metrics.totalMonthlyPayroll)}</strong>{" "}
+                      ({metrics.totalWorkDays} công thực tế)
+                    </>
+                  )}
+                </span>
+              </div>
             </div>
 
             <div
@@ -611,18 +670,13 @@ export default function UserManagement() {
           </div>
 
           <div className="um-bar-list">
-            {metrics.deptBreakdown.map((dept) => {
+            {metrics.deptBreakdown.map((dept, deptIdx) => {
               const active = departmentFilter === dept.department;
               const widthPct =
                 chartMetric === "workdays"
                   ? Math.min(100, dept.workPct)
                   : Math.round((dept.payroll / metrics.maxDeptPayroll) * 100);
-              const barColor =
-                chartMetric === "workdays"
-                  ? dept.workPct >= 75
-                    ? "#b88d3e"
-                    : "#d97706"
-                  : "#1d1f20";
+              const barColor = DEPT_COLORS[deptIdx % DEPT_COLORS.length];
               const payrollShare =
                 metrics.totalMonthlyPayroll > 0
                   ? Math.round(
@@ -695,11 +749,21 @@ export default function UserManagement() {
                 key={st}
                 type="button"
                 role="tab"
+                data-tone={getStatusTone(st)}
                 aria-selected={isActive}
                 className={`um-status-tab ${isActive ? "is-active" : ""}`}
                 onClick={() => setStatusFilter(st)}
               >
-                <span>{st}</span>
+                <span className="um-status-tab-label">
+                  {st !== "Tất cả" && (
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: getEmployeeStatusDotColor(st) }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{st}</span>
+                </span>
                 <span className="um-tab-count um-num">{count}</span>
               </button>
             );
@@ -833,7 +897,7 @@ export default function UserManagement() {
                 </tr>
               </thead>
               <tbody>
-                {filteredEmployees.map((emp, idx) => {
+                {filteredEmployees.map((emp) => {
                   const ratio =
                     emp.targetDaysMonth > 0
                       ? Math.min(
@@ -849,15 +913,18 @@ export default function UserManagement() {
                     <tr key={emp.id} onClick={() => openEditModal(emp)}>
                       <td>
                         <div className="um-identity">
-                          <span className={`um-avatar hue-${idx % 5}`}>
-                            {getInitials(emp.fullName)}
-                          </span>
                           <div className="um-identity-text">
                             <div className="um-name-line">
-                              <span className="um-name">{emp.fullName}</span>
+                              <UserBadge
+                                name={emp.fullName}
+                                role={emp.role}
+                                department={emp.department}
+                                size="md"
+                                nameClassName="um-name"
+                              />
                               <span className="um-code">{emp.code}</span>
                             </div>
-                            <span className="um-subline">
+                            <span className="um-subline pl-[38px]">
                               {emp.phone} · {emp.email}
                             </span>
                           </div>
@@ -888,7 +955,13 @@ export default function UserManagement() {
                           <div className="um-workdays-track">
                             <div
                               className={`um-workdays-fill ${
-                                emp.workDaysMonth === 0 ? "is-zero" : ""
+                                emp.workDaysMonth === 0
+                                  ? "is-zero"
+                                  : ratio >= 85
+                                    ? "is-high"
+                                    : ratio >= 60
+                                      ? "is-mid"
+                                      : "is-low"
                               }`}
                               style={{ width: `${ratio}%` }}
                             />
@@ -900,7 +973,9 @@ export default function UserManagement() {
 
                       <td className="is-num">
                         {monthlyTotal > 0 ? (
-                          <strong>{formatVnd(monthlyTotal)}</strong>
+                          <strong className="um-salary-val">
+                            {formatVnd(monthlyTotal)}
+                          </strong>
                         ) : (
                           <span style={{ color: "var(--muted)" }}>0 ₫</span>
                         )}
@@ -979,24 +1054,55 @@ export default function UserManagement() {
           }
         }}
       >
-        <DialogContent className="max-w-[620px]">
-          <DialogHeader>
-            <div className="flex flex-wrap items-center gap-2">
-              <DialogTitle>
-                {editingEmployee
-                  ? "Cập nhật hồ sơ nhân sự"
-                  : "Thêm nhân sự công trường mới"}
-              </DialogTitle>
-              {editingEmployee && (
-                <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
-                  {editingEmployee.code}
+        <DialogContent
+          className="um-edit-modal max-w-[680px]"
+          data-mode={editingEmployee ? "edit" : "create"}
+        >
+          <DialogHeader className="um-edit-modal__header">
+            <div className="flex items-start gap-3">
+              {editingEmployee ? (
+                <span
+                  className={`um-edit-modal__avatar ${getStatusPillClass(status)}`}
+                  aria-hidden="true"
+                >
+                  {getInitials(fullName || editingEmployee.fullName)}
+                </span>
+              ) : (
+                <span className="um-edit-modal__icon-mark" aria-hidden="true">
+                  <UserPlus size={18} />
                 </span>
               )}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle>
+                    {editingEmployee
+                      ? "Cập nhật hồ sơ nhân sự"
+                      : "Thêm nhân sự công trường mới"}
+                  </DialogTitle>
+                  {editingEmployee && (
+                    <span className="um-edit-modal__code-badge">
+                      {editingEmployee.code}
+                    </span>
+                  )}
+                  <span
+                    className={`um-edit-modal__status-pill ${getStatusPillClass(status)}`}
+                  >
+                    <span
+                      className="size-1.5 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor: getEmployeeStatusDotColor(status),
+                      }}
+                      aria-hidden="true"
+                    />
+                    {status}
+                  </span>
+                </div>
+                <DialogDescription className="mt-1">
+                  Điền thông tin định biên, dự án điều phối và đơn giá ngày công
+                  để đồng bộ trực tiếp vào bảng lương tạm tính.
+                </DialogDescription>
+              </div>
             </div>
-            <DialogDescription>
-              Điền thông tin định biên, dự án điều phối và đơn giá ngày công để
-              đồng bộ trực tiếp vào bảng lương tạm tính.
-            </DialogDescription>
           </DialogHeader>
 
           <form
@@ -1004,214 +1110,275 @@ export default function UserManagement() {
             className="flex min-h-0 flex-1 flex-col"
           >
             <DialogBody className="um-modal-form">
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="um-field sm:col-span-2">
-                  <label htmlFor="um-fullname">Họ và tên nhân sự</label>
-                  <input
-                    id="um-fullname"
-                    value={fullName}
-                    onChange={(event) => setFullName(event.target.value)}
-                    placeholder="VD: KS. Nguyễn Văn Nam"
-                    required
-                  />
+              {/* Section 1: Identity */}
+              <div className="um-modal-section" data-tone="identity">
+                <div className="um-modal-section__head">
+                  <span className="um-modal-section__icon" aria-hidden="true">
+                    <User size={14} />
+                  </span>
+                  <span>Thông tin cá nhân &amp; chức vụ</span>
                 </div>
 
-                <div className="um-field">
-                  <label htmlFor="um-code">Mã định danh</label>
-                  <input
-                    id="um-code"
-                    className="um-num"
-                    value={code}
-                    onChange={(event) => {
-                      setCode(event.target.value.toUpperCase());
-                      setCodeError("");
-                    }}
-                    placeholder="CF-NV09"
-                    required
-                  />
-                  {codeError && (
-                    <p className="um-field-error" role="alert">
-                      {codeError}
-                    </p>
-                  )}
-                </div>
-              </div>
+                <div className="grid gap-3.5 sm:grid-cols-3">
+                  <div className="um-field sm:col-span-2">
+                    <label htmlFor="um-fullname">Họ và tên nhân sự</label>
+                    <div className="um-input-wrap">
+                      <User size={14} aria-hidden="true" />
+                      <input
+                        id="um-fullname"
+                        value={fullName}
+                        onChange={(event) => setFullName(event.target.value)}
+                        placeholder="VD: KS. Nguyễn Văn Nam"
+                        required
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="um-field">
-                  <label htmlFor="um-role">Chức vụ chuyên môn</label>
-                  <input
-                    id="um-role"
-                    value={role}
-                    onChange={(event) => setRole(event.target.value)}
-                    placeholder="VD: Kỹ sư Giám sát Kết cấu"
-                    required
-                  />
-                </div>
-
-                <div className="um-field">
-                  <label htmlFor="um-department">Phòng ban / Bộ phận</label>
-                  <Select
-                    value={department}
-                    onValueChange={(value) => {
-                      if (value) setDepartment(value);
-                    }}
-                  >
-                    <SelectTrigger id="um-department" className="w-full">
-                      <SelectValue>{department}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DEPARTMENT_OPTIONS.map((dept, index) => (
-                        <SelectItem key={dept} value={dept}>
-                          <span
-                            className="size-2 shrink-0 rounded-[2px]"
-                            style={{
-                              backgroundColor:
-                                DEPT_COLORS[index % DEPT_COLORS.length],
-                            }}
-                          />
-                          <span>{dept}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="um-field">
-                  <label htmlFor="um-project">Dự án điều phối hiện tại</label>
-                  <Select
-                    value={projectAssignment}
-                    onValueChange={(value) => {
-                      if (value) setProjectAssignment(value);
-                    }}
-                  >
-                    <SelectTrigger id="um-project" className="w-full">
-                      <SelectValue>{projectAssignment}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PROJECT_ASSIGNMENT_OPTIONS.map((proj) => (
-                        <SelectItem key={proj} value={proj}>
-                          {proj}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="um-field">
+                    <label htmlFor="um-code">Mã định danh</label>
+                    <div className={`um-input-wrap ${codeError ? "is-error" : ""}`}>
+                      <Hash size={14} aria-hidden="true" />
+                      <input
+                        id="um-code"
+                        className="um-num"
+                        value={code}
+                        onChange={(event) => {
+                          setCode(event.target.value.toUpperCase());
+                          setCodeError("");
+                        }}
+                        placeholder="CF-NV09"
+                        required
+                      />
+                    </div>
+                    {codeError && (
+                      <p className="um-field-error" role="alert">
+                        {codeError}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                <div className="um-field">
-                  <label htmlFor="um-status">Trạng thái công tác</label>
-                  <Select
-                    value={status}
-                    onValueChange={(value) => {
-                      if (value) setStatus(value as EmployeeStatus);
-                    }}
-                  >
-                    <SelectTrigger id="um-status" className="w-full">
-                      <SelectValue>
-                        <span className="flex items-center gap-2">
-                          <span
-                            className="size-2 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: getEmployeeStatusDotColor(status),
-                            }}
-                          />
-                          <span>{status}</span>
-                        </span>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {EMPLOYEE_STATUS_OPTIONS.map((st) => (
-                        <SelectItem key={st} value={st}>
-                          <span
-                            className="size-2 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: getEmployeeStatusDotColor(st),
-                            }}
-                          />
-                          <span>{st}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="um-field">
+                    <label htmlFor="um-role">Chức vụ chuyên môn</label>
+                    <div className="um-input-wrap">
+                      <HardHat size={14} aria-hidden="true" />
+                      <input
+                        id="um-role"
+                        value={role}
+                        onChange={(event) => setRole(event.target.value)}
+                        placeholder="VD: Kỹ sư Giám sát Kết cấu"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="um-field">
+                    <label htmlFor="um-department">Phòng ban / Bộ phận</label>
+                    <Select
+                      value={department}
+                      onValueChange={(value) => {
+                        if (value) setDepartment(value);
+                      }}
+                    >
+                      <SelectTrigger id="um-department" className="w-full bg-white">
+                        <SelectValue>{department}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DEPARTMENT_OPTIONS.map((dept, index) => (
+                          <SelectItem key={dept} value={dept}>
+                            <span
+                              className="size-2 shrink-0 rounded-[2px]"
+                              style={{
+                                backgroundColor:
+                                  DEPT_COLORS[index % DEPT_COLORS.length],
+                              }}
+                            />
+                            <span>{dept}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="um-field">
-                  <label htmlFor="um-phone">Số điện thoại liên hệ</label>
-                  <input
-                    id="um-phone"
-                    type="tel"
-                    className="um-num"
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    placeholder="0903 128 456"
-                    required
-                  />
+              {/* Section 2: Assignment & Contact */}
+              <div className="um-modal-section" data-tone="contact">
+                <div className="um-modal-section__head">
+                  <span className="um-modal-section__icon" aria-hidden="true">
+                    <Building2 size={14} />
+                  </span>
+                  <span>Điều phối dự án &amp; liên hệ</span>
                 </div>
 
-                <div className="um-field">
-                  <label htmlFor="um-email">Email công việc</label>
-                  <input
-                    id="um-email"
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="ten.ho@constructfriendly.vn"
-                    required
-                  />
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="um-field">
+                    <label htmlFor="um-project">Dự án điều phối hiện tại</label>
+                    <Select
+                      value={projectAssignment}
+                      onValueChange={(value) => {
+                        if (value) setProjectAssignment(value);
+                      }}
+                    >
+                      <SelectTrigger id="um-project" className="w-full bg-white">
+                        <SelectValue>{projectAssignment}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PROJECT_ASSIGNMENT_OPTIONS.map((proj) => (
+                          <SelectItem key={proj} value={proj}>
+                            {proj}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="um-field">
+                    <label htmlFor="um-status">Trạng thái công tác</label>
+                    <Select
+                      value={status}
+                      onValueChange={(value) => {
+                        if (value) setStatus(value as EmployeeStatus);
+                      }}
+                    >
+                      <SelectTrigger id="um-status" className="w-full bg-white">
+                        <SelectValue>
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: getEmployeeStatusDotColor(status),
+                              }}
+                            />
+                            <span>{status}</span>
+                          </span>
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {EMPLOYEE_STATUS_OPTIONS.map((st) => (
+                          <SelectItem key={st} value={st}>
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: getEmployeeStatusDotColor(st),
+                              }}
+                            />
+                            <span>{st}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="um-field">
+                    <label htmlFor="um-phone">Số điện thoại liên hệ</label>
+                    <div className="um-input-wrap">
+                      <Phone size={14} aria-hidden="true" />
+                      <input
+                        id="um-phone"
+                        type="tel"
+                        className="um-num"
+                        value={phone}
+                        onChange={(event) => setPhone(event.target.value)}
+                        placeholder="0903 128 456"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="um-field">
+                    <label htmlFor="um-email">Email công việc</label>
+                    <div className="um-input-wrap">
+                      <Mail size={14} aria-hidden="true" />
+                      <input
+                        id="um-email"
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        placeholder="ten.ho@constructfriendly.vn"
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="um-field">
-                  <label htmlFor="um-rate">Đơn giá / ngày (VNĐ)</label>
-                  <input
-                    id="um-rate"
-                    type="number"
-                    min={0}
-                    step={10000}
-                    className="um-num"
-                    value={dailyRate}
-                    onChange={(event) => setDailyRate(event.target.value)}
-                    required
-                  />
+              {/* Section 3: Payroll & Quota */}
+              <div className="um-modal-section" data-tone="payroll">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="um-modal-section__head">
+                    <span className="um-modal-section__icon" aria-hidden="true">
+                      <Wallet size={14} />
+                    </span>
+                    <span>Định biên công &amp; lương tạm tính</span>
+                  </div>
+                  <span className="um-payroll-preview um-num">
+                    Tạm tính:{" "}
+                    <strong>
+                      {formatVnd(
+                        Math.max(0, Number(dailyRate) || 0) *
+                          Math.max(0, Number(workDaysMonth) || 0),
+                      )}
+                    </strong>
+                  </span>
                 </div>
 
-                <div className="um-field">
-                  <label htmlFor="um-workdays">Ngày công thực tế</label>
-                  <input
-                    id="um-workdays"
-                    type="number"
-                    min={0}
-                    max={31}
-                    className="um-num"
-                    value={workDaysMonth}
-                    onChange={(event) => setWorkDaysMonth(event.target.value)}
-                    required
-                  />
-                </div>
+                <div className="grid gap-3.5 sm:grid-cols-3">
+                  <div className="um-field">
+                    <label htmlFor="um-rate">Đơn giá / ngày (VNĐ)</label>
+                    <input
+                      id="um-rate"
+                      type="number"
+                      min={0}
+                      step={10000}
+                      className="um-num"
+                      value={dailyRate}
+                      onChange={(event) => setDailyRate(event.target.value)}
+                      required
+                    />
+                  </div>
 
-                <div className="um-field">
-                  <label htmlFor="um-targetdays">Định biên công / tháng</label>
-                  <input
-                    id="um-targetdays"
-                    type="number"
-                    min={1}
-                    max={31}
-                    className="um-num"
-                    value={targetDaysMonth}
-                    onChange={(event) => setTargetDaysMonth(event.target.value)}
-                    required
-                  />
+                  <div className="um-field">
+                    <label htmlFor="um-workdays">Ngày công thực tế</label>
+                    <input
+                      id="um-workdays"
+                      type="number"
+                      min={0}
+                      max={31}
+                      className="um-num"
+                      value={workDaysMonth}
+                      onChange={(event) => setWorkDaysMonth(event.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="um-field">
+                    <label htmlFor="um-targetdays">Định biên công / tháng</label>
+                    <input
+                      id="um-targetdays"
+                      type="number"
+                      min={1}
+                      max={31}
+                      className="um-num"
+                      value={targetDaysMonth}
+                      onChange={(event) => setTargetDaysMonth(event.target.value)}
+                      required
+                    />
+                  </div>
                 </div>
               </div>
 
+              {/* Section 4: Note */}
               <div className="um-field">
-                <label htmlFor="um-note">
-                  Ghi chú chứng chỉ / Nhiệm vụ cụ thể
+                <label
+                  htmlFor="um-note"
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <FileText size={13} className="text-[#855f1b]" aria-hidden="true" />
+                  <span>Ghi chú chứng chỉ / Nhiệm vụ cụ thể</span>
                 </label>
                 <textarea
                   id="um-note"

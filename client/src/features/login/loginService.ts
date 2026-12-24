@@ -2,6 +2,8 @@ import axios from "axios";
 import { AxiosClient } from "../../shared/axios.client";
 export interface resultApiString {
   message: string;
+  data:any;
+  statusCode: number
 }
 export interface userLoginData {
   name: string;
@@ -36,6 +38,22 @@ export interface checkTokenData {
   authenticated?: boolean;
   success?: boolean;
 }
+
+export interface checkTokenError {
+  message: string;
+  error: string;
+  statusCode: number;
+}
+
+export type checkTokenResponse = checkTokenData | checkTokenError;
+
+export const isCheckTokenError = (
+  result: checkTokenResponse,
+): result is checkTokenError =>
+  typeof result === "object" &&
+  result !== null &&
+  "statusCode" in result &&
+  typeof result.statusCode === "number";
 
 export interface userRegister {
   name: string;
@@ -85,19 +103,35 @@ export const loginWithGoogle = async (credential: string) =>
 export const getCurrentUser = async () =>
   await AxiosClient.get<currentUserData>("/api/auth/currentuser");
 
-export const checkToken = async () => {
+export const checkToken = async (): Promise<checkTokenResponse> => {
   const accessToken = localStorage.getItem("access_token");
   const refreshToken = localStorage.getItem("refresh_token");
 
-  const { data } = await AxiosClient.post<checkTokenData>(
-    `api/auth/check-token`,
-    {
-      accessToken,
-      refreshToken,
-    },
-  );
+  try {
+    // Bypass AxiosClient's 401 refresh interceptor so check-token's own 401 payload is preserved
+    const { data } = await axios.post<checkTokenResponse>(
+      "/api/auth/check-token",
+      {
+        accessToken,
+        refreshToken,
+      },
+    );
 
-  return data;
+    return data;
+  } catch (error) {
+    if (
+      axios.isAxiosError<checkTokenError>(error) &&
+      error.response?.status === 401 &&
+      error.response.data &&
+      typeof error.response.data === "object" &&
+      typeof error.response.data.message === "string" &&
+      typeof error.response.data.statusCode === "number"
+    ) {
+      return error.response.data;
+    }
+
+    throw error;
+  }
 };
 
 export const forgetPassword = async (email: string) =>

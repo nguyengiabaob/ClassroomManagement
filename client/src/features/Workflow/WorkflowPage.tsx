@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { UserBadge } from "@/components/ui/user-badge";
 import { WorkflowDesignerPage } from "./WorkflowDesignerPage";
 import { WorkflowInstanceDetailSheet } from "./WorkflowInstanceDetailSheet";
 import {
@@ -628,12 +629,30 @@ export function WorkflowPage() {
                           </span>
                         </td>
                         <td>
-                          <div className="text-sm text-[#111111]">
-                            {inst.requesterName}
-                          </div>
-                          <div className="wf-row-sub">
-                            {inst.projectCode || "—"} · {inst.requesterDepartment}
-                          </div>
+                          {(() => {
+                            const reqUser = WORKFLOW_USERS.find(
+                              (u) =>
+                                u.id === inst.requesterId ||
+                                u.name === inst.requesterName,
+                            );
+                            return (
+                              <>
+                                <UserBadge
+                                  name={inst.requesterName}
+                                  role={reqUser?.title}
+                                  department={
+                                    inst.requesterDepartment ||
+                                    reqUser?.department
+                                  }
+                                  size="sm"
+                                />
+                                <div className="wf-row-sub mt-0.5 pl-[34px]">
+                                  {inst.projectCode || "—"} ·{" "}
+                                  {inst.requesterDepartment}
+                                </div>
+                              </>
+                            );
+                          })()}
                         </td>
                         <td>
                           <div className="flex flex-wrap items-center gap-1">
