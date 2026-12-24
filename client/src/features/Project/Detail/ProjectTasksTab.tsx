@@ -1,22 +1,26 @@
 import {
   type FormEvent,
   type MouseEvent,
+  useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
   Clock,
-  List,
-  Hash,
   Layers,
+  List,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
+  SlidersHorizontal,
+  Sparkles,
   Table2,
   Trash2,
   UserCheck,
@@ -35,22 +39,55 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
-  deriveProgressForStatus,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useLanguage } from "@/features/Language/LanguageContext";
+import {
   getAvatarTone,
   getPriorityDotColor,
   getStatusDotColor,
 } from "@/features/Task/detailTaskData";
-import { loadAppSettings } from "@/features/Settings/settingsService";
-import { TaskStatusDialog } from "@/features/Task/TaskStatusDialog";
-import type { ProjectItem } from "../projectService";
 import {
-  getEmployeeInitials,
-  loadProjectEmployees,
-  type ProjectEmployee,
-} from "./employeeManager";
+  BACKEND_TASK_PRIORITIES,
+  BACKEND_TASK_STATUSES,
+  BACKEND_TASK_TYPES,
+  backendPriorityLabel,
+  backendPriorityToUi,
+  backendStatusToUi,
+  backendTypeToLabel,
+  createTask,
+  deleteTask,
+  getTaskError,
+  getTasks,
+  prioritySortRank,
+  statusSortRank,
+  statusToDefaultProgress,
+  uiStatusToBackend,
+  updateTask,
+  type BackendTaskItem,
+  type BackendTaskPriority,
+  type BackendTaskStatus,
+  type BackendTaskType,
+} from "@/features/Task/taskService";
+import { TaskStatusDialog } from "@/features/Task/TaskStatusDialog";
+import {
+  fetchProjectUsers,
+  type ProjectItem,
+  type ProjectUserOption,
+} from "../projectService";
+import {
+  loadProjectTaskSettings,
+  PROJECT_TASK_SETTINGS_EVENT,
+  type ProjectTaskDisplaySettings,
+} from "./projectTaskSettings";
 
+// Exported for existing callers across Dashboard, Settings, and Task detail pages
 export type TaskStatus =
   | "Cần làm"
   | "Đang thực hiện"
@@ -80,120 +117,9 @@ export interface ProjectTask {
   progress: number;
 }
 
-const STATUS_FILTERS: Array<"Tất cả" | TaskStatus> = [
-  "Tất cả",
-  "Cần làm",
-  "Đang thực hiện",
-  "Chờ nghiệm thu",
-  "Hoàn thành",
-];
-
-const CATEGORIES: TaskCategory[] = [
-  "Kết cấu",
-  "Hệ thống M&E",
-  "Hoàn thiện",
-  "An toàn HSE",
-  "Pháp lý & Hồ sơ",
-];
-
-const PRIORITIES: TaskPriority[] = ["Cao", "Trung bình", "Thấp"];
-const STATUSES: TaskStatus[] = [
-  "Cần làm",
-  "Đang thực hiện",
-  "Chờ nghiệm thu",
-  "Hoàn thành",
-];
-
-const PROGRESS_PRESETS = [0, 25, 50, 75, 100];
-
-function getStorageKey(projectId: number) {
-  return `cm_project_tasks_v1_${projectId}`;
-}
-
-function createInitialTasks(project: ProjectItem): ProjectTask[] {
-  const prefix = project.projectCode.split("-")[0] || "CV";
-  const isCompleted = project.progress >= 100;
-  const isPlanning = project.progress <= 15;
-
-  return [
-    {
-      id: 1,
-      code: `${prefix}-T01`,
-      title: "Kiểm định tĩnh tải & Nghiệm thu cốt thép móng",
-      description:
-        "Kiểm tra khoảng cách đai thép, lớp bê tông bảo vệ và lập biên bản nghiệm thu nội bộ trước khi đổ bê tông đài móng.",
-      category: "Kết cấu",
-      status: isPlanning ? "Đang thực hiện" : "Hoàn thành",
-      priority: "Cao",
-      assignee: "KS. Nguyễn Văn Nam",
-      dueDate: "2026-10-28",
-      progress: isPlanning ? 45 : 100,
-    },
-    {
-      id: 2,
-      code: `${prefix}-T02`,
-      title: "Lắp đặt ống chờ cấp thoát nước & Trục điện M&E tầng điển hình",
-      description:
-        "Định vị sleeve xuyên dầm sàn theo bản vẽ shopdrawing đã duyệt, thử áp lực đường ống trục đứng.",
-      category: "Hệ thống M&E",
-      status: isCompleted ? "Hoàn thành" : "Đang thực hiện",
-      priority: "Cao",
-      assignee: "KS. Lê Minh Hiếu",
-      dueDate: "2026-11-05",
-      progress: isCompleted
-        ? 100
-        : Math.min(90, Math.max(30, project.progress)),
-    },
-    {
-      id: 3,
-      code: `${prefix}-T03`,
-      title: "Kiểm tra an toàn giàn giáo & Lưới bao che mặt ngoài",
-      description:
-        "Rà soát toàn bộ neo giằng giáo ngoài, hành lang an toàn và biển cảnh báo khu vực cẩu tháp hoạt động.",
-      category: "An toàn HSE",
-      status: isCompleted ? "Hoàn thành" : "Chờ nghiệm thu",
-      priority: "Trung bình",
-      assignee: "KS. Trần Đình Tú",
-      dueDate: "2026-11-02",
-      progress: isCompleted ? 100 : 85,
-    },
-    {
-      id: 4,
-      code: `${prefix}-T04`,
-      title: "Trình duyệt mẫu vật liệu ốp lát & Sơn hoàn thiện sảnh chính",
-      description:
-        "Tổng hợp bảng mẫu vật liệu (spec sheet), chứng chỉ xuất xứ CO/CQ trình Chủ đầu tư và Tư vấn giám sát phê duyệt.",
-      category: "Pháp lý & Hồ sơ",
-      status: isCompleted ? "Hoàn thành" : "Cần làm",
-      priority: "Thấp",
-      assignee: "KTS. Phạm Thu Hà",
-      dueDate: "2026-11-12",
-      progress: isCompleted ? 100 : 10,
-    },
-  ];
-}
-
-function loadTasks(project: ProjectItem): ProjectTask[] {
-  try {
-    const raw = localStorage.getItem(getStorageKey(project.id));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // Fallback to initial seeded tasks
-  }
-  const seeded = createInitialTasks(project);
-  saveTasks(project.id, seeded);
-  return seeded;
-}
-
-function saveTasks(projectId: number, tasks: ProjectTask[]) {
-  try {
-    localStorage.setItem(getStorageKey(projectId), JSON.stringify(tasks));
-  } catch {
-    // Ignore storage quota errors
-  }
+interface ProjectTasksTabProps {
+  project: ProjectItem;
+  onOpenSettings?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -204,107 +130,584 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function formatDueDate(dateStr: string): string {
-  if (!dateStr) return "Chưa đặt hạn";
+function formatDueDate(dateStr: string, isEn: boolean): string {
+  if (!dateStr) return isEn ? "No due date" : "Chưa đặt hạn";
   const [y, m, d] = dateStr.split("-");
   if (!y || !m || !d) return dateStr;
   return `${d}/${m}/${y}`;
 }
 
-function getStatusClass(status: TaskStatus): string {
+function getStatusClass(status: BackendTaskStatus): string {
   switch (status) {
-    case "Hoàn thành":
+    case "DONE":
       return "is-done";
-    case "Đang thực hiện":
+    case "IN_PROGRESS":
       return "is-progress";
-    case "Chờ nghiệm thu":
+    case "IN_REVIEW":
       return "is-review";
+    case "TODO":
     default:
       return "is-todo";
   }
 }
 
-function getPriorityClass(priority: TaskPriority): string {
+function getPriorityClass(priority: BackendTaskPriority): string {
   switch (priority) {
-    case "Cao":
+    case "HIGHEST":
+    case "HIGH":
       return "is-high";
-    case "Trung bình":
+    case "MEDIUM":
       return "is-medium";
+    case "LOW":
+    case "LOWEST":
     default:
       return "is-low";
   }
 }
 
-export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
+function getPriorityDot(priority: BackendTaskPriority): string {
+  if (priority === "HIGHEST") return "#b91c1c";
+  if (priority === "LOWEST") return "#94a3b8";
+  return getPriorityDotColor(backendPriorityToUi(priority));
+}
+
+function toLegacyNavTask(
+  task: BackendTaskItem,
+  assigneeName: string,
+): ProjectTask {
+  return {
+    id: task.id,
+    parentTaskId: task.parentTaskId ?? undefined,
+    code: task.key,
+    title: task.summary,
+    description: task.description,
+    category: "Kết cấu",
+    status: backendStatusToUi(task.status),
+    priority: backendPriorityToUi(task.priority),
+    assignee: assigneeName,
+    dueDate: task.dueDate,
+    progress: statusToDefaultProgress(task.status),
+  };
+}
+
+export default function ProjectTasksTab({
+  project,
+  onOpenSettings,
+}: ProjectTasksTabProps) {
   const navigate = useNavigate();
-  const [tasks, setTasks] = useState<ProjectTask[]>(() => loadTasks(project));
-  const [employees, setEmployees] = useState<ProjectEmployee[]>(() =>
-    loadProjectEmployees(project),
-  );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"Tất cả" | TaskStatus>(
-    "Tất cả",
+  const { language } = useLanguage();
+  const isEn = language.toLowerCase().startsWith("en");
+
+  // Per-project display settings
+  const [settings, setSettings] = useState<ProjectTaskDisplaySettings>(() =>
+    loadProjectTaskSettings(project.id),
   );
   const [taskView, setTaskView] = useState<"list" | "table">(
-    () => loadAppSettings().tasks.defaultTabView,
+    () => loadProjectTaskSettings(project.id).defaultView,
   );
 
-  // Modal state for Create / Edit
+  // Real backend tasks & users
+  const [tasks, setTasks] = useState<BackendTaskItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const [users, setUsers] = useState<ProjectUserOption[]>([]);
+
+  // Filter state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | BackendTaskStatus>(
+    "ALL",
+  );
+
+  // Quick-add state
+  const [quickSummary, setQuickSummary] = useState("");
+  const [isQuickAdding, setIsQuickAdding] = useState(false);
+
+  // Create / Edit dialog state
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<ProjectTask | null>(null);
+  const [editingTask, setEditingTask] = useState<BackendTaskItem | null>(null);
+  const [isSavingTask, setIsSavingTask] = useState(false);
 
-  // Form controlled values
-  const [title, setTitle] = useState("");
-  const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState("");
+  const [summary, setSummary] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<TaskCategory>(
-    () => loadAppSettings().tasks.defaultCategory,
-  );
-  const [status, setStatus] = useState<TaskStatus>("Cần làm");
-  const [priority, setPriority] = useState<TaskPriority>(
-    () => loadAppSettings().tasks.defaultPriority,
-  );
-  const [assignee, setAssignee] = useState("");
-  const [assigneeSearch, setAssigneeSearch] = useState("");
+  const [taskType, setTaskType] = useState<BackendTaskType>("TASK");
+  const [status, setStatus] = useState<BackendTaskStatus>("TODO");
+  const [priority, setPriority] = useState<BackendTaskPriority>("MEDIUM");
+  const [assigneeId, setAssigneeId] = useState<string>("unassigned");
+  const [parentTaskId, setParentTaskId] = useState<string>("none");
   const [dueDate, setDueDate] = useState("");
-  const [progress, setProgress] = useState(0);
+  const [storyPoints, setStoryPoints] = useState("");
 
-  // Delete & quick status dialog state
-  const [deletingTask, setDeletingTask] = useState<ProjectTask | null>(null);
-  const [statusTargetTask, setStatusTargetTask] = useState<ProjectTask | null>(
+  // Quick status & delete dialogs
+  const [statusTargetTask, setStatusTargetTask] =
+    useState<BackendTaskItem | null>(null);
+  const [deletingTask, setDeletingTask] = useState<BackendTaskItem | null>(
     null,
   );
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleTreeRowClick = (
-    e: MouseEvent<HTMLElement>,
-    task: ProjectTask,
-  ) => {
-    if ((e.target as HTMLElement).closest("a, button")) return;
-    navigate(`/tasks/${task.code}`, { state: { task, project } });
-  };
+  // Sync settings when ProjectSettingsTab saves
+  useEffect(() => {
+    const handleSettingsEvent = (event: Event) => {
+      const custom = event as CustomEvent<{
+        projectId?: number;
+        settings?: ProjectTaskDisplaySettings;
+      }>;
+      if (custom.detail?.projectId && custom.detail.projectId !== project.id) {
+        return;
+      }
+      const next = custom.detail?.settings ?? loadProjectTaskSettings(project.id);
+      setSettings(next);
+      setTaskView(next.defaultView);
+      if (statusFilter !== "ALL" && !next.visibleStatuses[statusFilter]) {
+        setStatusFilter("ALL");
+      }
+    };
 
-  const renderStatusBadge = (task: ProjectTask) => (
-    <button
-      type="button"
-      className={`project-task-status ${getStatusClass(task.status)}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        setStatusTargetTask(task);
-      }}
-      title="Nhấn để cập nhật trạng thái"
-      aria-label={`Cập nhật trạng thái ${task.code}: ${task.status}`}
-    >
-      <span
-        className="project-task-status-dot"
-        style={{ backgroundColor: getStatusDotColor(task.status) }}
-        aria-hidden="true"
-      />
-      {task.status}
-    </button>
+    window.addEventListener(PROJECT_TASK_SETTINGS_EVENT, handleSettingsEvent);
+    return () => {
+      window.removeEventListener(
+        PROJECT_TASK_SETTINGS_EVENT,
+        handleSettingsEvent,
+      );
+    };
+  }, [project.id, statusFilter]);
+
+  const triggerReload = useCallback(() => {
+    setLoading(true);
+    setLoadError("");
+    setReloadTick((n) => n + 1);
+  }, []);
+
+  // Fetch tasks from real backend
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getTasks({ projectId: project.id, pageSize: 200 }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setTasks(res.data);
+          setLoadError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLoadError(getTaskError(error, isEn));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [project.id, reloadTick, isEn]);
+
+  // Fetch assignable users from backend
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProjectUsers(undefined, controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setUsers(list);
+        }
+      })
+      .catch(() => {
+        // Assignee dropdown degrades gracefully to Unassigned if /api/project/users is unavailable
+      });
+    return () => controller.abort();
+  }, [project.id]);
+
+  const userMap = useMemo(() => {
+    const map = new Map<number, ProjectUserOption>();
+    for (const u of users) {
+      map.set(u.id, u);
+    }
+    return map;
+  }, [users]);
+
+  const resolveAssigneeName = useCallback(
+    (task: BackendTaskItem): string => {
+      if (!task.assigneeId) return isEn ? "Unassigned" : "Chưa phân công";
+      return userMap.get(task.assigneeId)?.name ?? `User #${task.assigneeId}`;
+    },
+    [userMap, isEn],
   );
 
-  const renderPriorityTag = (taskPriority: TaskPriority) => (
+  const visibleStatusList = useMemo(
+    () => BACKEND_TASK_STATUSES.filter((st) => settings.visibleStatuses[st]),
+    [settings.visibleStatuses],
+  );
+
+  const hiddenStatusCount =
+    BACKEND_TASK_STATUSES.length - visibleStatusList.length;
+
+  // Base set of tasks respecting showSubtasks and visibleStatuses
+  const baseTasks = useMemo(() => {
+    return tasks.filter((task) => {
+      if (!settings.visibleStatuses[task.status]) return false;
+      if (
+        !settings.showSubtasks &&
+        (task.type === "SUBTASK" || Boolean(task.parentTaskId))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [tasks, settings.visibleStatuses, settings.showSubtasks]);
+
+  const counts = useMemo(() => {
+    const total = tasks.length;
+    const completed = tasks.filter((t) => t.status === "DONE").length;
+    const inProgress = tasks.filter(
+      (t) => t.status === "IN_PROGRESS" || t.status === "IN_REVIEW",
+    ).length;
+    const highPriority = tasks.filter(
+      (t) =>
+        (t.priority === "HIGH" || t.priority === "HIGHEST") &&
+        t.status !== "DONE",
+    ).length;
+    const avgProgress =
+      total > 0
+        ? Math.round(
+            tasks.reduce(
+              (sum, t) => sum + statusToDefaultProgress(t.status),
+              0,
+            ) / total,
+          )
+        : 0;
+
+    return { total, completed, inProgress, highPriority, avgProgress };
+  }, [tasks]);
+
+  const sortedAndFilteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLocaleLowerCase("vi");
+
+    const filtered = baseTasks.filter((task) => {
+      if (statusFilter !== "ALL" && task.status !== statusFilter) return false;
+      if (!q) return true;
+      const assigneeName = resolveAssigneeName(task);
+      const hay = `${task.key} ${task.summary} ${task.description} ${assigneeName} ${backendTypeToLabel(task.type, isEn)} ${task.type}`
+        .toLocaleLowerCase("vi");
+      return hay.includes(q);
+    });
+
+    const sorted = [...filtered].sort((a, b) => {
+      switch (settings.sortBy) {
+        case "priority": {
+          const diff =
+            prioritySortRank(a.priority) - prioritySortRank(b.priority);
+          return diff !== 0 ? diff : b.id - a.id;
+        }
+        case "dueDate": {
+          if (a.dueDate && b.dueDate) {
+            const cmp = a.dueDate.localeCompare(b.dueDate);
+            if (cmp !== 0) return cmp;
+          } else if (a.dueDate) {
+            return -1;
+          } else if (b.dueDate) {
+            return 1;
+          }
+          return b.id - a.id;
+        }
+        case "status": {
+          const diff = statusSortRank(a.status) - statusSortRank(b.status);
+          return diff !== 0 ? diff : b.id - a.id;
+        }
+        case "newest":
+        default: {
+          if (a.createdAt && b.createdAt && a.createdAt !== b.createdAt) {
+            return b.createdAt.localeCompare(a.createdAt);
+          }
+          return b.id - a.id;
+        }
+      }
+    });
+
+    return sorted;
+  }, [baseTasks, searchQuery, statusFilter, settings.sortBy, resolveAssigneeName, isEn]);
+
+  const treeRows = useMemo(() => {
+    if (!settings.showSubtasks) {
+      return sortedAndFilteredTasks.map((task) => ({ task, depth: 0 }));
+    }
+
+    const visibleIds = new Set(sortedAndFilteredTasks.map((t) => t.id));
+    for (const task of sortedAndFilteredTasks) {
+      let parent = baseTasks.find((item) => item.id === task.parentTaskId);
+      while (parent && !visibleIds.has(parent.id)) {
+        visibleIds.add(parent.id);
+        parent = baseTasks.find((item) => item.id === parent?.parentTaskId);
+      }
+    }
+
+    const byId = new Map<number, BackendTaskItem>();
+    for (const t of sortedAndFilteredTasks) byId.set(t.id, t);
+    for (const t of baseTasks) {
+      if (visibleIds.has(t.id) && !byId.has(t.id)) {
+        byId.set(t.id, t);
+      }
+    }
+    const orderedPool = Array.from(byId.values());
+
+    const rows: Array<{ task: BackendTaskItem; depth: number }> = [];
+    const visited = new Set<number>();
+
+    const append = (task: BackendTaskItem, depth: number) => {
+      if (!visibleIds.has(task.id) || visited.has(task.id)) return;
+      visited.add(task.id);
+      rows.push({ task, depth });
+      orderedPool
+        .filter((child) => child.parentTaskId === task.id)
+        .forEach((child) => append(child, depth + 1));
+    };
+
+    orderedPool
+      .filter((t) => !t.parentTaskId || !visibleIds.has(t.parentTaskId))
+      .forEach((t) => append(t, 0));
+    orderedPool.forEach((t) => append(t, 0));
+
+    return rows;
+  }, [sortedAndFilteredTasks, baseTasks, settings.showSubtasks]);
+
+  const parentCandidates = useMemo(
+    () =>
+      tasks.filter(
+        (t) =>
+          t.id !== editingTask?.id &&
+          t.type !== "SUBTASK" &&
+          !t.parentTaskId,
+      ),
+    [tasks, editingTask?.id],
+  );
+
+  const openCreateModal = () => {
+    setEditingTask(null);
+    setSummary("");
+    setDescription("");
+    setTaskType(settings.defaultType);
+    setStatus("TODO");
+    setPriority(settings.defaultPriority);
+    setAssigneeId("unassigned");
+    setParentTaskId("none");
+    setDueDate("");
+    setStoryPoints("");
+    setIsFormOpen(true);
+  };
+
+  const openEditModal = (task: BackendTaskItem) => {
+    setEditingTask(task);
+    setSummary(task.summary);
+    setDescription(task.description);
+    setTaskType(task.type);
+    setStatus(task.status);
+    setPriority(task.priority);
+    setAssigneeId(task.assigneeId ? String(task.assigneeId) : "unassigned");
+    setParentTaskId(task.parentTaskId ? String(task.parentTaskId) : "none");
+    setDueDate(task.dueDate);
+    setStoryPoints(
+      task.storyPoints !== null && task.storyPoints !== undefined
+        ? String(task.storyPoints)
+        : "",
+    );
+    setIsFormOpen(true);
+  };
+
+  const handleQuickAdd = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = quickSummary.trim();
+    if (!trimmed || isQuickAdding) return;
+
+    setIsQuickAdding(true);
+    try {
+      await createTask({
+        projectId: project.id,
+        summary: trimmed,
+        type: settings.defaultType,
+        priority: settings.defaultPriority,
+        status: "TODO",
+      });
+      setQuickSummary("");
+      toast.success(
+        isEn ? `Created "${trimmed}"` : `Đã thêm công việc "${trimmed}"`,
+      );
+      triggerReload();
+    } catch (error) {
+      toast.error(getTaskError(error, isEn));
+    } finally {
+      setIsQuickAdding(false);
+    }
+  };
+
+  const handleSaveTask = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmedSummary = summary.trim();
+    if (!trimmedSummary) {
+      toast.error(
+        isEn ? "Please enter a task summary." : "Vui lòng nhập tên công việc.",
+      );
+      return;
+    }
+
+    const parsedAssignee =
+      assigneeId !== "unassigned" && Number.isInteger(Number(assigneeId))
+        ? Number(assigneeId)
+        : null;
+    const parsedParent =
+      parentTaskId !== "none" && Number.isInteger(Number(parentTaskId))
+        ? Number(parentTaskId)
+        : null;
+    const parsedPoints =
+      storyPoints.trim() === ""
+        ? null
+        : Number.isFinite(Number(storyPoints)) && Number(storyPoints) >= 0
+          ? Number(storyPoints)
+          : null;
+
+    setIsSavingTask(true);
+    try {
+      if (editingTask) {
+        await updateTask(editingTask.id, {
+          summary: trimmedSummary,
+          description: description.trim(),
+          type: taskType,
+          status,
+          priority,
+          assigneeId: parsedAssignee,
+          parentTaskId: parsedParent,
+          dueDate: dueDate || null,
+          storyPoints: parsedPoints,
+        });
+        toast.success(
+          isEn
+            ? `Updated "${trimmedSummary}"`
+            : `Đã cập nhật công việc "${trimmedSummary}"`,
+        );
+      } else {
+        await createTask({
+          projectId: project.id,
+          summary: trimmedSummary,
+          description: description.trim() || undefined,
+          type: taskType,
+          status,
+          priority,
+          assigneeId: parsedAssignee,
+          parentTaskId: parsedParent,
+          dueDate: dueDate || null,
+          storyPoints: parsedPoints,
+        });
+        toast.success(
+          isEn
+            ? `Created "${trimmedSummary}"`
+            : `Đã tạo công việc "${trimmedSummary}"`,
+        );
+      }
+
+      setIsFormOpen(false);
+      setEditingTask(null);
+      triggerReload();
+    } catch (error) {
+      toast.error(getTaskError(error, isEn));
+    } finally {
+      setIsSavingTask(false);
+    }
+  };
+
+  const handleQuickStatusUpdate = async (nextUiStatus: TaskStatus) => {
+    if (!statusTargetTask) return;
+    const target = statusTargetTask;
+    const nextBackendStatus = uiStatusToBackend(nextUiStatus);
+    setStatusTargetTask(null);
+
+    try {
+      const updated = await updateTask(target.id, {
+        status: nextBackendStatus,
+      });
+      setTasks((prev) =>
+        prev.map((item) => (item.id === target.id ? updated : item)),
+      );
+      toast.success(
+        isEn
+          ? `Moved ${target.key} to "${nextUiStatus}"`
+          : `Đã chuyển ${target.key} sang "${nextUiStatus}"`,
+      );
+    } catch (error) {
+      toast.error(getTaskError(error, isEn));
+    }
+  };
+
+  const handleQuickPriorityChange = async (
+    task: BackendTaskItem,
+    nextPriority: BackendTaskPriority,
+  ) => {
+    if (task.priority === nextPriority) return;
+    try {
+      const updated = await updateTask(task.id, { priority: nextPriority });
+      setTasks((prev) =>
+        prev.map((item) => (item.id === task.id ? updated : item)),
+      );
+      toast.success(
+        isEn
+          ? `Updated ${task.key} priority to ${backendPriorityLabel(nextPriority, true)}`
+          : `Đã đổi ưu tiên ${task.key} sang ${backendPriorityLabel(nextPriority, false)}`,
+      );
+    } catch (error) {
+      toast.error(getTaskError(error, isEn));
+    }
+  };
+
+  const confirmDeleteTask = async () => {
+    if (!deletingTask || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteTask(deletingTask.id);
+      setTasks((prev) => prev.filter((item) => item.id !== deletingTask.id));
+      toast.success(
+        isEn
+          ? `Deleted "${deletingTask.summary}"`
+          : `Đã xóa công việc "${deletingTask.summary}"`,
+      );
+      setDeletingTask(null);
+    } catch (error) {
+      toast.error(getTaskError(error, isEn));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleRowClick = (e: MouseEvent<HTMLElement>, task: BackendTaskItem) => {
+    if ((e.target as HTMLElement).closest("a, button, select")) return;
+    navigate(`/tasks/${task.key}`, {
+      state: { task: toLegacyNavTask(task, resolveAssigneeName(task)), project },
+    });
+  };
+
+  const renderStatusBadge = (task: BackendTaskItem) => {
+    const uiStatus = backendStatusToUi(task.status);
+    return (
+      <button
+        type="button"
+        className={`project-task-status ${getStatusClass(task.status)}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setStatusTargetTask(task);
+        }}
+        title={isEn ? "Click to update status" : "Nhấn để cập nhật trạng thái"}
+        aria-label={`${isEn ? "Update status" : "Cập nhật trạng thái"} ${task.key}: ${uiStatus}`}
+      >
+        <span
+          className="project-task-status-dot"
+          style={{ backgroundColor: getStatusDotColor(uiStatus) }}
+          aria-hidden="true"
+        />
+        {uiStatus}
+      </button>
+    );
+  };
+
+  const renderPriorityTag = (taskPriority: BackendTaskPriority) => (
     <span
       style={{
         display: "inline-flex",
@@ -318,16 +721,16 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
           width: "6px",
           height: "6px",
           borderRadius: "999px",
-          backgroundColor: getPriorityDotColor(taskPriority),
+          backgroundColor: getPriorityDot(taskPriority),
           flexShrink: 0,
         }}
         aria-hidden="true"
       />
-      {taskPriority}
+      {backendPriorityLabel(taskPriority, isEn)}
     </span>
   );
 
-  const renderTreeActions = (task: ProjectTask) => (
+  const renderActions = (task: BackendTaskItem) => (
     <div
       className="project-task-table-actions"
       onClick={(e) => e.stopPropagation()}
@@ -336,7 +739,8 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
         type="button"
         className="project-task-icon-btn"
         onClick={() => openEditModal(task)}
-        aria-label={`Chỉnh sửa ${task.title}`}
+        aria-label={`${isEn ? "Edit" : "Chỉnh sửa"} ${task.summary}`}
+        title={isEn ? "Edit task" : "Chỉnh sửa công việc"}
       >
         <Pencil size={15} />
       </button>
@@ -344,271 +748,16 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
         type="button"
         className="project-task-icon-btn is-danger"
         onClick={() => setDeletingTask(task)}
-        aria-label={`Xóa ${task.title}`}
+        aria-label={`${isEn ? "Delete" : "Xóa"} ${task.summary}`}
+        title={isEn ? "Delete task" : "Xóa công việc"}
       >
         <Trash2 size={15} />
       </button>
     </div>
   );
 
-  const getTreeRowMeta = (task: ProjectTask) => {
-    const assigneeName = task.assignee?.trim() || "Chưa phân công";
-    const isDone = task.status === "Hoàn thành";
-    return {
-      assigneeName,
-      tone: getAvatarTone(assigneeName),
-      isDone,
-      isOverdue: !isDone && Boolean(task.dueDate) && task.dueDate < "2026-10-27",
-    };
-  };
-
-  useEffect(() => {
-    setTasks(loadTasks(project));
-    setEmployees(loadProjectEmployees(project));
-  }, [project]);
-
-  useEffect(() => {
-    const syncEmployees = () => {
-      setEmployees(loadProjectEmployees(project));
-    };
-    window.addEventListener("cm-project-employees-updated", syncEmployees);
-    return () => {
-      window.removeEventListener("cm-project-employees-updated", syncEmployees);
-    };
-  }, [project]);
-
-  const updateTaskList = (nextTasks: ProjectTask[]) => {
-    setTasks(nextTasks);
-    saveTasks(project.id, nextTasks);
-  };
-
-  const counts = useMemo(() => {
-    const total = tasks.length;
-    const completed = tasks.filter((t) => t.status === "Hoàn thành").length;
-    const inProgress = tasks.filter(
-      (t) => t.status === "Đang thực hiện" || t.status === "Chờ nghiệm thu",
-    ).length;
-    const highPriority = tasks.filter(
-      (t) => t.priority === "Cao" && t.status !== "Hoàn thành",
-    ).length;
-    const avgProgress =
-      total > 0
-        ? Math.round(tasks.reduce((sum, t) => sum + t.progress, 0) / total)
-        : 0;
-
-    return { total, completed, inProgress, highPriority, avgProgress };
-  }, [tasks]);
-
-  const filteredTasks = useMemo(() => {
-    const q = searchQuery.trim().toLocaleLowerCase("vi");
-    return tasks.filter((task) => {
-      const matchesStatus =
-        statusFilter === "Tất cả" || task.status === statusFilter;
-      const matchesSearch =
-        !q ||
-        `${task.code} ${task.title} ${task.description} ${task.assignee} ${task.category}`
-          .toLocaleLowerCase("vi")
-          .includes(q);
-      return matchesStatus && matchesSearch;
-    });
-  }, [tasks, searchQuery, statusFilter]);
-
-  const treeRows = useMemo(() => {
-    const visibleIds = new Set(filteredTasks.map((task) => task.id));
-    for (const task of filteredTasks) {
-      let parent = tasks.find((item) => item.id === task.parentTaskId);
-      while (parent && !visibleIds.has(parent.id)) {
-        visibleIds.add(parent.id);
-        parent = tasks.find((item) => item.id === parent?.parentTaskId);
-      }
-    }
-
-    const rows: Array<{ task: ProjectTask; depth: number }> = [];
-    const visited = new Set<number>();
-    const append = (task: ProjectTask, depth: number) => {
-      if (!visibleIds.has(task.id) || visited.has(task.id)) return;
-      visited.add(task.id);
-      rows.push({ task, depth });
-      tasks
-        .filter((child) => child.parentTaskId === task.id)
-        .forEach((child) => append(child, depth + 1));
-    };
-    tasks
-      .filter((task) => !tasks.some((item) => item.id === task.parentTaskId))
-      .forEach((task) => append(task, 0));
-    tasks.forEach((task) => append(task, 0));
-    return rows;
-  }, [tasks, filteredTasks]);
-
-  const filteredModalEmployees = useMemo(() => {
-    const q = assigneeSearch.trim().toLocaleLowerCase("vi");
-    if (!q) return employees;
-    return employees.filter((emp) =>
-      `${emp.code} ${emp.name} ${emp.role} ${emp.team}`
-        .toLocaleLowerCase("vi")
-        .includes(q),
-    );
-  }, [employees, assigneeSearch]);
-
-  const openCreateModal = () => {
-    const latestEmployees = loadProjectEmployees(project);
-    setEmployees(latestEmployees);
-
-    const prefix = project.projectCode.split("-")[0] || "CV";
-    const existingCodes = new Set(tasks.map((t) => t.code.toUpperCase()));
-    let num = tasks.length + 1;
-    let suggestedCode = `${prefix}-T${String(num).padStart(2, "0")}`;
-    while (existingCodes.has(suggestedCode.toUpperCase())) {
-      num += 1;
-      suggestedCode = `${prefix}-T${String(num).padStart(2, "0")}`;
-    }
-
-    const taskDefaults = loadAppSettings().tasks;
-    setEditingTask(null);
-    setCode(suggestedCode);
-    setCodeError("");
-    setTitle("");
-    setDescription("");
-    setCategory(taskDefaults.defaultCategory);
-    setStatus("Cần làm");
-    setPriority(taskDefaults.defaultPriority);
-    setAssignee(latestEmployees[0]?.name ?? "KS. Nguyễn Văn Nam");
-    setAssigneeSearch("");
-    setDueDate(new Date().toISOString().slice(0, 10));
-    setProgress(0);
-    setIsFormOpen(true);
-  };
-
-  const openEditModal = (task: ProjectTask) => {
-    setEmployees(loadProjectEmployees(project));
-    setEditingTask(task);
-    setCode(task.code);
-    setCodeError("");
-    setTitle(task.title);
-    setDescription(task.description);
-    setCategory(task.category);
-    setStatus(task.status);
-    setPriority(task.priority);
-    setAssignee(task.assignee);
-    setAssigneeSearch("");
-    setDueDate(task.dueDate);
-    setProgress(task.progress);
-    setIsFormOpen(true);
-  };
-
-  const handleStatusChangeInModal = (nextStatus: TaskStatus) => {
-    setStatus(nextStatus);
-    setProgress(deriveProgressForStatus(nextStatus, progress));
-  };
-
-  const handleProgressChange = (nextVal: number) => {
-    const clamped = Math.max(0, Math.min(100, nextVal));
-    setProgress(clamped);
-    if (clamped === 100) {
-      setStatus("Hoàn thành");
-    } else if (clamped === 0) {
-      setStatus("Cần làm");
-    } else if (clamped >= 80 && status === "Cần làm") {
-      setStatus("Chờ nghiệm thu");
-    } else if (status === "Hoàn thành" || status === "Cần làm") {
-      setStatus("Đang thực hiện");
-    }
-  };
-
-  const handleSaveTask = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmedTitle = title.trim();
-    const normalizedCode = code.trim().toUpperCase();
-
-    if (!trimmedTitle) {
-      toast.error("Vui lòng nhập tên công việc");
-      return;
-    }
-
-    const isDuplicateCode = tasks.some(
-      (item) =>
-        item.code.toUpperCase() === normalizedCode &&
-        item.id !== editingTask?.id,
-    );
-    if (isDuplicateCode) {
-      setCodeError("Mã công việc này đã tồn tại trong dự án");
-      return;
-    }
-
-    const normalizedProgress =
-      status === "Hoàn thành"
-        ? 100
-        : Math.max(0, Math.min(100, Number(progress) || 0));
-    const normalizedStatus: TaskStatus =
-      normalizedProgress === 100 ? "Hoàn thành" : status;
-
-    if (editingTask) {
-      const updated = tasks.map((item) =>
-        item.id === editingTask.id
-          ? {
-              ...item,
-              code: normalizedCode || item.code,
-              title: trimmedTitle,
-              description: description.trim(),
-              category,
-              status: normalizedStatus,
-              priority,
-              assignee: assignee.trim() || "Ban chỉ huy",
-              dueDate,
-              progress: normalizedProgress,
-            }
-          : item,
-      );
-      updateTaskList(updated);
-      toast.success(`Đã cập nhật công việc "${trimmedTitle}"`);
-    } else {
-      const nextId =
-        tasks.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1;
-      const newTask: ProjectTask = {
-        id: nextId,
-        code: normalizedCode || `CV-T${String(nextId).padStart(2, "0")}`,
-        title: trimmedTitle,
-        description: description.trim(),
-        category,
-        status: normalizedStatus,
-        priority,
-        assignee: assignee.trim() || "Ban chỉ huy",
-        dueDate,
-        progress: normalizedProgress,
-      };
-      updateTaskList([newTask, ...tasks]);
-      toast.success(`Đã thêm công việc "${trimmedTitle}"`);
-    }
-
-    setIsFormOpen(false);
-    setEditingTask(null);
-  };
-
-  const handleQuickStatusUpdate = (nextStatus: TaskStatus) => {
-    if (!statusTargetTask) return;
-    const nextProgress = deriveProgressForStatus(
-      nextStatus,
-      statusTargetTask.progress,
-    );
-    const updated = tasks.map((item) =>
-      item.id === statusTargetTask.id
-        ? { ...item, status: nextStatus, progress: nextProgress }
-        : item,
-    );
-    updateTaskList(updated);
-    toast.success(
-      `Đã chuyển ${statusTargetTask.code} sang "${nextStatus}"`,
-    );
-    setStatusTargetTask(null);
-  };
-
-  const confirmDeleteTask = () => {
-    if (!deletingTask) return;
-    const updated = tasks.filter((item) => item.id !== deletingTask.id);
-    updateTaskList(updated);
-    toast.success(`Đã xóa công việc "${deletingTask.title}"`);
-    setDeletingTask(null);
-  };
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const cols = settings.visibleColumns;
 
   return (
     <div className="project-tasks-wrapper">
@@ -616,11 +765,17 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
       <div className="project-tasks-kpis">
         <div className="project-tasks-kpi-card">
           <div className="project-tasks-kpi-copy">
-            <span>Tổng hạng mục công việc</span>
+            <span>
+              {isEn ? "Total Project Tasks" : "Tổng hạng mục công việc"}
+            </span>
             <strong>
               {counts.completed} / {counts.total}
             </strong>
-            <small>Hoàn thành trung bình {counts.avgProgress}%</small>
+            <small>
+              {isEn
+                ? `Average completion ${counts.avgProgress}%`
+                : `Hoàn thành trung bình ${counts.avgProgress}%`}
+            </small>
           </div>
           <div className="project-tasks-kpi-icon is-teal">
             <ClipboardList size={21} />
@@ -629,9 +784,15 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
 
         <div className="project-tasks-kpi-card">
           <div className="project-tasks-kpi-copy">
-            <span>Đang triển khai & Nghiệm thu</span>
+            <span>
+              {isEn ? "In Progress & Review" : "Đang triển khai & Nghiệm thu"}
+            </span>
             <strong>{counts.inProgress}</strong>
-            <small>Hạng mục đang chạy ngoài hiện trường</small>
+            <small>
+              {isEn
+                ? "Active items currently tracked"
+                : "Hạng mục đang chạy trong dự án"}
+            </small>
           </div>
           <div className="project-tasks-kpi-icon is-amber">
             <Clock size={21} />
@@ -640,15 +801,65 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
 
         <div className="project-tasks-kpi-card">
           <div className="project-tasks-kpi-copy">
-            <span>Ưu tiên cao cần xử lý</span>
+            <span>
+              {isEn ? "High Priority Open" : "Ưu tiên cao cần xử lý"}
+            </span>
             <strong>{counts.highPriority}</strong>
-            <small>Hạng mục trọng điểm kỹ thuật & an toàn</small>
+            <small>
+              {isEn
+                ? "High & Highest priority tasks"
+                : "Hạng mục mức Cao & Rất cao chưa xong"}
+            </small>
           </div>
           <div className="project-tasks-kpi-icon is-terracotta">
             <AlertTriangle size={21} />
           </div>
         </div>
       </div>
+
+      {/* Inline Quick-Add Bar (controlled by project settings) */}
+      {settings.showQuickAdd && (
+        <form
+          onSubmit={handleQuickAdd}
+          className="flex flex-col gap-2 rounded-xl border border-[#e6ce9e] bg-[#fcf9f2] p-3 sm:flex-row sm:items-center"
+        >
+          <div className="relative flex-1">
+            <Sparkles
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#855f1b]"
+              aria-hidden="true"
+            />
+            <Input
+              value={quickSummary}
+              onChange={(e) => setQuickSummary(e.target.value)}
+              disabled={isQuickAdding}
+              placeholder={
+                isEn
+                  ? `Quick add ${backendTypeToLabel(settings.defaultType, true)} (${backendPriorityLabel(settings.defaultPriority, true)} priority)...`
+                  : `Thêm nhanh ${backendTypeToLabel(settings.defaultType, false)} (ưu tiên ${backendPriorityLabel(settings.defaultPriority, false)})...`
+              }
+              aria-label={isEn ? "Quick add task" : "Thêm nhanh công việc"}
+              className="h-9 border-[#e6ce9e] bg-white pl-9 text-[13px]"
+            />
+          </div>
+          <Button
+            type="submit"
+            disabled={!quickSummary.trim() || isQuickAdding}
+            className="h-9 shrink-0 gap-1.5 bg-[var(--action)] px-3.5 text-[13px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] disabled:opacity-50"
+          >
+            <Plus size={15} />
+            <span>
+              {isQuickAdding
+                ? isEn
+                  ? "Adding..."
+                  : "Đang thêm..."
+                : isEn
+                  ? "Quick Add"
+                  : "Thêm nhanh"}
+            </span>
+          </Button>
+        </form>
+      )}
 
       {/* Filter & Action Toolbar */}
       <div className="project-tasks-toolbar">
@@ -659,8 +870,12 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
               type="search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Tìm mã, tên công việc, kỹ sư phụ trách..."
-              aria-label="Tìm kiếm công việc"
+              placeholder={
+                isEn
+                  ? "Search by key, summary, type, assignee..."
+                  : "Tìm mã, tên công việc, loại, người phụ trách..."
+              }
+              aria-label={isEn ? "Search tasks" : "Tìm kiếm công việc"}
             />
           </label>
 
@@ -668,7 +883,9 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
             <div
               className="project-tasks-view-toggle"
               role="group"
-              aria-label="Kiểu hiển thị công việc"
+              aria-label={
+                isEn ? "Task view mode" : "Kiểu hiển thị công việc"
+              }
             >
               <button
                 type="button"
@@ -676,7 +893,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                 aria-pressed={taskView === "list"}
                 onClick={() => setTaskView("list")}
               >
-                <List size={15} /> Danh sách
+                <List size={15} /> {isEn ? "List" : "Danh sách"}
               </button>
               <button
                 type="button"
@@ -684,16 +901,33 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                 aria-pressed={taskView === "table"}
                 onClick={() => setTaskView("table")}
               >
-                <Table2 size={15} /> Bảng cây
+                <Table2 size={15} /> {isEn ? "Table" : "Bảng"}
               </button>
             </div>
+
+            {onOpenSettings && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onOpenSettings}
+                className="h-[42px] gap-1.5 rounded-[10px] border-[#d4d1c9] bg-white px-3 text-[13px] font-medium text-[#131416] hover:border-[#b88d3e] hover:bg-[#fcf9f2] hover:text-[#855f1b]"
+                title={
+                  isEn
+                    ? "Customize columns, statuses & permissions"
+                    : "Tùy chỉnh cột, trạng thái & phân quyền dự án"
+                }
+              >
+                <SlidersHorizontal size={15} />
+                <span>{isEn ? "Customize" : "Tùy chỉnh"}</span>
+              </Button>
+            )}
 
             <button
               type="button"
               className="project-tasks-add-btn"
               onClick={openCreateModal}
             >
-              <Plus size={17} /> Thêm công việc
+              <Plus size={17} /> {isEn ? "Add Task" : "Thêm công việc"}
             </button>
           </div>
         </div>
@@ -702,23 +936,33 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
           <div
             className="project-tasks-filter-pills"
             role="group"
-            aria-label="Lọc theo trạng thái công việc"
+            aria-label={isEn ? "Filter by status" : "Lọc theo trạng thái"}
           >
-            {STATUS_FILTERS.map((filterName) => {
-              const count =
-                filterName === "Tất cả"
-                  ? tasks.length
-                  : tasks.filter((t) => t.status === filterName).length;
+            <button
+              type="button"
+              className={`project-tasks-pill-btn ${
+                statusFilter === "ALL" ? "is-active" : ""
+              }`}
+              onClick={() => setStatusFilter("ALL")}
+            >
+              <span>{isEn ? "All" : "Tất cả"}</span>
+              <span className="project-tasks-pill-count">
+                {baseTasks.length}
+              </span>
+            </button>
+
+            {visibleStatusList.map((st) => {
+              const count = baseTasks.filter((t) => t.status === st).length;
               return (
                 <button
-                  key={filterName}
+                  key={st}
                   type="button"
                   className={`project-tasks-pill-btn ${
-                    statusFilter === filterName ? "is-active" : ""
+                    statusFilter === st ? "is-active" : ""
                   }`}
-                  onClick={() => setStatusFilter(filterName)}
+                  onClick={() => setStatusFilter(st)}
                 >
-                  <span>{filterName}</span>
+                  <span>{backendStatusToUi(st)}</span>
                   <span className="project-tasks-pill-count">{count}</span>
                 </button>
               );
@@ -727,47 +971,133 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
 
           <div className="project-tasks-toolbar-meta">
             <span>
-              Hiển thị <strong>{filteredTasks.length}</strong> / {tasks.length}{" "}
-              hạng mục
+              {isEn ? "Showing " : "Hiển thị "}
+              <strong>{sortedAndFilteredTasks.length}</strong> / {tasks.length}
             </span>
-            {(searchQuery.trim() !== "" || statusFilter !== "Tất cả") && (
+            {hiddenStatusCount > 0 && onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="rounded-full border border-[#e6ce9e] bg-[#fcf9f2] px-2 py-0.5 text-[11.5px] font-medium text-[#855f1b] hover:bg-[#f6ebd5]"
+              >
+                {isEn
+                  ? `${hiddenStatusCount} status hidden`
+                  : `Đang ẩn ${hiddenStatusCount} trạng thái`}
+              </button>
+            )}
+            {!settings.showSubtasks && onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="rounded-full border border-[#e6e4de] bg-[#f8f7f4] px-2 py-0.5 text-[11.5px] font-medium text-[#5f6368] hover:text-[#111111]"
+              >
+                {isEn ? "Subtasks hidden" : "Đang ẩn việc con"}
+              </button>
+            )}
+            {(searchQuery.trim() !== "" || statusFilter !== "ALL") && (
               <button
                 type="button"
                 className="project-tasks-clear-btn"
                 onClick={() => {
                   setSearchQuery("");
-                  setStatusFilter("Tất cả");
+                  setStatusFilter("ALL");
                 }}
               >
-                Xóa bộ lọc
+                {isEn ? "Clear filters" : "Xóa bộ lọc"}
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Tasks List */}
-      {filteredTasks.length === 0 ? (
-        <div className="project-tasks-empty">
-          <CheckCircle2 size={34} className="mx-auto text-[#855f1b]" />
-          <h3>Không tìm thấy hạng mục công việc</h3>
-          <p>
-            Chưa có công việc nào khớp với bộ lọc hiện tại hoặc bạn có thể khởi
-            tạo hạng mục thi công mới cho dự án.
-          </p>
+      {/* Loading / Error / Empty / Data Views */}
+      {loading ? (
+        <div
+          role="status"
+          className="rounded-xl border border-[#e6e4de] bg-white p-6 text-center text-[13.5px] text-[#5f6368]"
+        >
+          {isEn
+            ? "Loading project tasks from server..."
+            : "Đang tải danh sách công việc từ máy chủ..."}
+        </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-start justify-between gap-4 rounded-xl border border-[#f5c2be] bg-[#ffedea] p-5 text-[#831c1e] sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-3">
+            <AlertCircle size={19} className="mt-0.5 shrink-0" />
+            <div>
+              <strong className="block text-[14px] font-semibold">
+                {isEn
+                  ? "Failed to load project tasks"
+                  : "Không thể tải danh sách công việc"}
+              </strong>
+              <p className="mt-0.5 text-[13px]">{loadError}</p>
+            </div>
+          </div>
           <Button
             type="button"
-            onClick={openCreateModal}
-            className="bg-[var(--action)] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
+            variant="outline"
+            onClick={triggerReload}
+            className="h-9 shrink-0 gap-1.5 border-[#e8a7a1] bg-white text-[13px] font-medium text-[#831c1e] hover:bg-[#fff6f5]"
           >
-            <Plus size={17} />
-            Tạo công việc đầu tiên
+            <RefreshCw size={14} />
+            <span>{isEn ? "Retry" : "Thử lại"}</span>
           </Button>
+        </div>
+      ) : sortedAndFilteredTasks.length === 0 ? (
+        <div className="project-tasks-empty">
+          <CheckCircle2 size={34} className="mx-auto text-[#855f1b]" />
+          <h3>
+            {tasks.length === 0
+              ? isEn
+                ? "No tasks in this project yet"
+                : "Chưa có công việc nào trong dự án"
+              : isEn
+                ? "No tasks match your current filters"
+                : "Không tìm thấy hạng mục công việc phù hợp"}
+          </h3>
+          <p>
+            {tasks.length === 0
+              ? isEn
+                ? "Create your first task to start tracking progress in this project."
+                : "Khởi tạo hạng mục công việc đầu tiên để bắt đầu theo dõi tiến độ dự án."
+              : isEn
+                ? "Try clearing filters or review hidden statuses in Project Settings."
+                : "Hãy thử xóa bộ lọc hoặc kiểm tra các trạng thái đang ẩn trong Phân quyền & Cài đặt."}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            <Button
+              type="button"
+              onClick={openCreateModal}
+              className="bg-[var(--action)] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)]"
+            >
+              <Plus size={17} />
+              {isEn ? "Create Task" : "Tạo công việc mới"}
+            </Button>
+            {hiddenStatusCount > 0 && onOpenSettings && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onOpenSettings}
+                className="border-[#d4d1c9] bg-white text-[#131416]"
+              >
+                <SlidersHorizontal size={15} />
+                {isEn ? "Check display settings" : "Mở tùy chỉnh hiển thị"}
+              </Button>
+            )}
+          </div>
         </div>
       ) : taskView === "list" ? (
         <div className="project-tasks-list">
-          {filteredTasks.map((task) => {
-            const isCompleted = task.status === "Hoàn thành";
+          {sortedAndFilteredTasks.map((task) => {
+            const isCompleted = task.status === "DONE";
+            const assigneeName = resolveAssigneeName(task);
+            const progressPct = statusToDefaultProgress(task.status);
+            const isOverdue =
+              !isCompleted && Boolean(task.dueDate) && task.dueDate < todayIso;
+
             return (
               <article
                 key={task.id}
@@ -777,51 +1107,78 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
               >
                 <div className="project-task-main">
                   <div className="project-task-header">
-                    <span className="project-task-code">{task.code}</span>
-                    <span className="project-task-category">
-                      {task.category}
-                    </span>
-                    <span
-                      className={`project-task-priority ${getPriorityClass(
-                        task.priority,
-                      )}`}
-                    >
-                      Ưu tiên: {task.priority}
-                    </span>
-                    {renderStatusBadge(task)}
+                    {cols.key && (
+                      <span className="project-task-code">{task.key}</span>
+                    )}
+                    {cols.type && (
+                      <span className="project-task-category">
+                        {backendTypeToLabel(task.type, isEn)}
+                      </span>
+                    )}
+                    {cols.priority && (
+                      <span
+                        className={`project-task-priority ${getPriorityClass(
+                          task.priority,
+                        )}`}
+                      >
+                        {isEn ? "Priority: " : "Ưu tiên: "}
+                        {backendPriorityLabel(task.priority, isEn)}
+                      </span>
+                    )}
+                    {cols.status && renderStatusBadge(task)}
+                    {cols.storyPoints && task.storyPoints !== null && (
+                      <span className="rounded-full border border-[#e6e4de] bg-[#faf8f4] px-2 py-0.5 text-[11px] font-medium text-[#5f6368] tabular-nums">
+                        {task.storyPoints} pts
+                      </span>
+                    )}
                   </div>
 
                   <h3 className="project-task-title">
                     <Link
-                      to={`/tasks/${task.code}`}
-                      state={{ task, project }}
+                      to={`/tasks/${task.key}`}
+                      state={{
+                        task: toLegacyNavTask(task, assigneeName),
+                        project,
+                      }}
                       className="hover:text-[#855f1b] hover:underline"
                     >
-                      {task.title}
+                      {task.summary}
                     </Link>
                   </h3>
+
                   {task.description && (
                     <p className="project-task-desc">{task.description}</p>
                   )}
 
                   <div className="project-task-meta">
-                    <span className="project-task-meta-item">
-                      <span className="project-task-avatar">
-                        {getInitials(task.assignee)}
+                    {cols.assignee && (
+                      <span className="project-task-meta-item">
+                        <span className="project-task-avatar">
+                          {getInitials(assigneeName)}
+                        </span>
+                        <strong>{assigneeName}</strong>
                       </span>
-                      <strong>{task.assignee}</strong>
-                    </span>
+                    )}
 
-                    <span className="project-task-meta-item">
-                      <CalendarDays size={14} />
-                      Hạn: {formatDueDate(task.dueDate)}
-                    </span>
+                    {cols.dueDate && (
+                      <span
+                        className="project-task-meta-item"
+                        style={{
+                          color: isOverdue ? "#b91c1c" : undefined,
+                          fontWeight: isOverdue ? 600 : undefined,
+                        }}
+                      >
+                        <CalendarDays size={14} />
+                        {isEn ? "Due: " : "Hạn: "}
+                        {formatDueDate(task.dueDate, isEn)}
+                      </span>
+                    )}
 
                     <div className="project-task-progress-wrap">
                       <div className="project-task-progress-bar">
-                        <span style={{ width: `${task.progress}%` }} />
+                        <span style={{ width: `${progressPct}%` }} />
                       </div>
-                      <strong>{task.progress}%</strong>
+                      <strong>{progressPct}%</strong>
                     </div>
                   </div>
                 </div>
@@ -831,8 +1188,8 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                     type="button"
                     className="project-task-icon-btn"
                     onClick={() => openEditModal(task)}
-                    aria-label={`Chỉnh sửa ${task.title}`}
-                    title="Chỉnh sửa công việc"
+                    aria-label={`${isEn ? "Edit" : "Chỉnh sửa"} ${task.summary}`}
+                    title={isEn ? "Edit task" : "Chỉnh sửa công việc"}
                   >
                     <Pencil size={16} />
                   </button>
@@ -840,8 +1197,8 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                     type="button"
                     className="project-task-icon-btn is-danger"
                     onClick={() => setDeletingTask(task)}
-                    aria-label={`Xóa ${task.title}`}
-                    title="Xóa công việc"
+                    aria-label={`${isEn ? "Delete" : "Xóa"} ${task.summary}`}
+                    title={isEn ? "Delete task" : "Xóa công việc"}
                   >
                     <Trash2 size={16} />
                   </button>
@@ -856,32 +1213,53 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
             <table className="project-tasks-table">
               <thead>
                 <tr>
-                  <th scope="col">Hạng mục công việc</th>
-                  <th scope="col">Phụ trách</th>
-                  <th scope="col" className="is-num">
-                    Tiến độ
+                  <th scope="col">
+                    {isEn ? "Task Summary" : "Hạng mục công việc"}
                   </th>
+                  {cols.type && (
+                    <th scope="col">{isEn ? "Type" : "Loại"}</th>
+                  )}
+                  {cols.priority && (
+                    <th scope="col">{isEn ? "Priority" : "Ưu tiên"}</th>
+                  )}
+                  {cols.assignee && (
+                    <th scope="col">{isEn ? "Assignee" : "Phụ trách"}</th>
+                  )}
+                  {cols.storyPoints && (
+                    <th scope="col" className="is-num">
+                      Points
+                    </th>
+                  )}
+                  {cols.dueDate && (
+                    <th scope="col" className="is-num">
+                      {isEn ? "Due" : "Hạn"}
+                    </th>
+                  )}
+                  {cols.status && (
+                    <th scope="col" className="is-num">
+                      {isEn ? "Status" : "Trạng thái"}
+                    </th>
+                  )}
                   <th scope="col" className="is-num">
-                    Hạn
-                  </th>
-                  <th scope="col" className="is-num">
-                    Trạng thái
-                  </th>
-                  <th scope="col" className="is-num">
-                    <span className="sr-only">Thao tác</span>
+                    <span className="sr-only">
+                      {isEn ? "Actions" : "Thao tác"}
+                    </span>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {treeRows.map(({ task, depth }) => {
-                  const { assigneeName, tone, isDone, isOverdue } =
-                    getTreeRowMeta(task);
+                  const assigneeName = resolveAssigneeName(task);
+                  const tone = getAvatarTone(assigneeName);
+                  const isDone = task.status === "DONE";
+                  const isOverdue =
+                    !isDone && Boolean(task.dueDate) && task.dueDate < todayIso;
 
                   return (
                     <tr
                       key={task.id}
                       className={task.parentTaskId ? "is-subtask" : ""}
-                      onClick={(e) => handleTreeRowClick(e, task)}
+                      onClick={(e) => handleRowClick(e, task)}
                     >
                       <td>
                         <div
@@ -898,77 +1276,116 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                           )}
                           <span className="project-task-tree-copy">
                             <Link
-                              to={`/tasks/${task.code}`}
-                              state={{ task, project }}
+                              to={`/tasks/${task.key}`}
+                              state={{
+                                task: toLegacyNavTask(task, assigneeName),
+                                project,
+                              }}
                             >
-                              {task.title}
+                              {task.summary}
                             </Link>
-                            <span className="project-task-tree-meta">
-                              <span className="project-task-tree-code">
-                                {task.code}
+                            {cols.key && (
+                              <span className="project-task-tree-meta">
+                                <span className="project-task-tree-code">
+                                  {task.key}
+                                </span>
+                                {task.parentTaskId && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>
+                                      {isEn ? "Subtask" : "Công việc con"}
+                                    </span>
+                                  </>
+                                )}
                               </span>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                {task.parentTaskId
-                                  ? "Công việc con"
-                                  : "Công việc chính"}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>{task.category}</span>
-                              <span aria-hidden="true">·</span>
-                              {renderPriorityTag(task.priority)}
-                            </span>
+                            )}
                           </span>
                         </div>
                       </td>
-                      <td>
-                        <span className="project-task-table-assignee">
-                          <span
-                            style={{
-                              width: "24px",
-                              height: "24px",
-                              borderRadius: "999px",
-                              display: "inline-grid",
-                              placeItems: "center",
-                              fontSize: "10px",
-                              fontWeight: 600,
-                              flexShrink: 0,
-                              backgroundColor: tone.bg,
-                              color: tone.fg,
-                            }}
-                            aria-hidden="true"
+
+                      {cols.type && (
+                        <td className="whitespace-nowrap text-[12.5px]">
+                          <span className="project-task-category">
+                            {backendTypeToLabel(task.type, isEn)}
+                          </span>
+                        </td>
+                      )}
+
+                      {cols.priority && (
+                        <td
+                          className="whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <select
+                            value={task.priority}
+                            onChange={(e) =>
+                              void handleQuickPriorityChange(
+                                task,
+                                e.target.value as BackendTaskPriority,
+                              )
+                            }
+                            aria-label={`${isEn ? "Priority for" : "Ưu tiên của"} ${task.key}`}
+                            className="h-7 rounded-md border border-[#e6e4de] bg-white px-2 text-[12px] font-medium text-[#353736] hover:border-[#b88d3e] focus:border-[#b88d3e] focus:outline-none"
                           >
-                            {getInitials(assigneeName)}
+                            {BACKEND_TASK_PRIORITIES.map((p) => (
+                              <option key={p} value={p}>
+                                {backendPriorityLabel(p, isEn)}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
+
+                      {cols.assignee && (
+                        <td>
+                          <span className="project-task-table-assignee">
+                            <span
+                              style={{
+                                width: "24px",
+                                height: "24px",
+                                borderRadius: "999px",
+                                display: "inline-grid",
+                                placeItems: "center",
+                                fontSize: "10px",
+                                fontWeight: 600,
+                                flexShrink: 0,
+                                backgroundColor: tone.bg,
+                                color: tone.fg,
+                              }}
+                              aria-hidden="true"
+                            >
+                              {getInitials(assigneeName)}
+                            </span>
+                            <span>{assigneeName}</span>
                           </span>
-                          <span>{assigneeName}</span>
-                        </span>
-                      </td>
-                      <td className="is-num">
-                        <span className="project-task-table-progress">
-                          <span>
-                            <i
-                              className={isDone ? "is-done" : ""}
-                              style={{ width: `${task.progress}%` }}
-                            />
-                          </span>
-                          {task.progress}%
-                        </span>
-                      </td>
-                      <td
-                        className="is-num"
-                        style={{
-                          whiteSpace: "nowrap",
-                          fontVariantNumeric: "tabular-nums",
-                          color: isOverdue ? "#831c1e" : "#5f6368",
-                          fontWeight: isOverdue ? 550 : 400,
-                        }}
-                      >
-                        {formatDueDate(task.dueDate)}
-                      </td>
-                      <td className="is-num">
-                        {renderStatusBadge(task)}
-                      </td>
-                      <td className="is-num">{renderTreeActions(task)}</td>
+                        </td>
+                      )}
+
+                      {cols.storyPoints && (
+                        <td className="is-num tabular-nums text-[12.5px] text-[#5f6368]">
+                          {task.storyPoints !== null ? task.storyPoints : "—"}
+                        </td>
+                      )}
+
+                      {cols.dueDate && (
+                        <td
+                          className="is-num"
+                          style={{
+                            whiteSpace: "nowrap",
+                            fontVariantNumeric: "tabular-nums",
+                            color: isOverdue ? "#831c1e" : "#5f6368",
+                            fontWeight: isOverdue ? 550 : 400,
+                          }}
+                        >
+                          {formatDueDate(task.dueDate, isEn)}
+                        </td>
+                      )}
+
+                      {cols.status && (
+                        <td className="is-num">{renderStatusBadge(task)}</td>
+                      )}
+
+                      <td className="is-num">{renderActions(task)}</td>
                     </tr>
                   );
                 })}
@@ -978,14 +1395,18 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
 
           <div className="project-tasks-tree-mobile">
             {treeRows.map(({ task, depth }) => {
-              const { assigneeName, isOverdue } = getTreeRowMeta(task);
+              const assigneeName = resolveAssigneeName(task);
+              const isOverdue =
+                task.status !== "DONE" &&
+                Boolean(task.dueDate) &&
+                task.dueDate < todayIso;
 
               return (
                 <div
                   key={task.id}
                   className={`project-task-tree-mob-row${task.parentTaskId ? " is-subtask" : ""}`}
                   style={{ paddingLeft: `${16 + Math.min(depth, 3) * 14}px` }}
-                  onClick={(e) => handleTreeRowClick(e, task)}
+                  onClick={(e) => handleRowClick(e, task)}
                 >
                   <div className="project-task-tree-mob-top">
                     <span className="project-task-tree-meta">
@@ -997,22 +1418,24 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                           ↳
                         </span>
                       )}
-                      <span className="project-task-tree-code">
-                        {task.code}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {task.parentTaskId
-                          ? "Công việc con"
-                          : "Công việc chính"}
-                      </span>
+                      {cols.key && (
+                        <span className="project-task-tree-code">
+                          {task.key}
+                        </span>
+                      )}
+                      {cols.type && (
+                        <span>{backendTypeToLabel(task.type, isEn)}</span>
+                      )}
                     </span>
-                    {renderStatusBadge(task)}
+                    {cols.status && renderStatusBadge(task)}
                   </div>
 
                   <Link
-                    to={`/tasks/${task.code}`}
-                    state={{ task, project }}
+                    to={`/tasks/${task.key}`}
+                    state={{
+                      task: toLegacyNavTask(task, assigneeName),
+                      project,
+                    }}
                     style={{
                       fontSize: "14px",
                       fontWeight: 550,
@@ -1021,7 +1444,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                       lineHeight: 1.4,
                     }}
                   >
-                    {task.title}
+                    {task.summary}
                   </Link>
 
                   <div className="project-task-tree-mob-foot">
@@ -1033,22 +1456,26 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
                         gap: "8px 12px",
                       }}
                     >
-                      <span>{assigneeName}</span>
-                      {renderPriorityTag(task.priority)}
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                        {task.progress}%
-                      </span>
-                      <span
-                        style={{
-                          fontVariantNumeric: "tabular-nums",
-                          color: isOverdue ? "#831c1e" : undefined,
-                          fontWeight: isOverdue ? 550 : 400,
-                        }}
-                      >
-                        {formatDueDate(task.dueDate)}
-                      </span>
+                      {cols.assignee && <span>{assigneeName}</span>}
+                      {cols.priority && renderPriorityTag(task.priority)}
+                      {cols.storyPoints && task.storyPoints !== null && (
+                        <span className="tabular-nums">
+                          {task.storyPoints} pts
+                        </span>
+                      )}
+                      {cols.dueDate && (
+                        <span
+                          style={{
+                            fontVariantNumeric: "tabular-nums",
+                            color: isOverdue ? "#831c1e" : undefined,
+                            fontWeight: isOverdue ? 550 : 400,
+                          }}
+                        >
+                          {formatDueDate(task.dueDate, isEn)}
+                        </span>
+                      )}
                     </div>
-                    {renderTreeActions(task)}
+                    {renderActions(task)}
                   </div>
                 </div>
               );
@@ -1057,32 +1484,37 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
         </>
       )}
 
-      {/* High-Craft Create / Edit Task Dialog */}
+      {/* Create / Edit Task Dialog */}
       <Dialog
         open={isFormOpen}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !isSavingTask) {
             setIsFormOpen(false);
             setEditingTask(null);
-            setCodeError("");
           }
         }}
       >
-        <DialogContent className="task-modal max-w-[660px]">
+        <DialogContent className="task-modal max-w-[640px]">
           <DialogHeader>
             <div className="flex flex-wrap items-center gap-2">
               <DialogTitle>
                 {editingTask
-                  ? "Cập nhật hạng mục công việc"
-                  : "Khởi tạo hạng mục công việc mới"}
+                  ? isEn
+                    ? "Edit Task"
+                    : "Cập nhật công việc"
+                  : isEn
+                    ? "Create New Task"
+                    : "Khởi tạo công việc mới"}
               </DialogTitle>
               <span className="rounded-[4px] border border-[#e4e8ea] bg-[#f4f6f8] px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-[#5d5f60]">
-                {project.projectCode}
+                {editingTask ? editingTask.key : project.projectCode}
               </span>
             </div>
             <DialogDescription>
-              {project.name} · Thiết lập tiêu chuẩn kỹ thuật, phân công phụ
-              trách và tiến độ nghiệm thu.
+              {project.name} ·{" "}
+              {isEn
+                ? "Changes are saved directly to the project task backend."
+                : "Dữ liệu được lưu trực tiếp lên máy chủ công việc của dự án."}
             </DialogDescription>
           </DialogHeader>
 
@@ -1091,365 +1523,310 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
             className="flex min-h-0 flex-1 flex-col"
           >
             <DialogBody className="task-modal__form">
-              {/* Row 1: Title & Task Code */}
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="task-modal__field sm:col-span-2">
+              <fieldset
+                disabled={isSavingTask}
+                className="m-0 grid gap-4 border-0 p-0"
+              >
+                {/* Summary */}
+                <div className="task-modal__field">
                   <div className="task-modal__label-row">
-                    <label htmlFor="task-title" className="task-modal__label">
-                      Tên hạng mục công việc
+                    <label htmlFor="task-summary" className="task-modal__label">
+                      {isEn ? "Task Summary" : "Tên hạng mục công việc"}
                     </label>
-                    <span className="task-modal__hint">Bắt buộc</span>
+                    <span className="task-modal__hint">
+                      {isEn ? "Required" : "Bắt buộc"}
+                    </span>
                   </div>
                   <div className="task-modal__input-box">
                     <ClipboardList size={15} aria-hidden="true" />
                     <Input
-                      id="task-title"
-                      value={title}
-                      onChange={(event) => setTitle(event.target.value)}
-                      maxLength={120}
-                      placeholder="VD: Nghiệm thu cốt thép dầm sàn tầng 5"
+                      id="task-summary"
+                      value={summary}
+                      onChange={(event) => setSummary(event.target.value)}
+                      maxLength={200}
+                      placeholder={
+                        isEn
+                          ? "e.g., Inspect foundation rebar for Block A"
+                          : "VD: Nghiệm thu cốt thép dầm sàn tầng 5"
+                      }
                       required
                     />
                   </div>
                 </div>
 
+                {/* Type Chips */}
                 <div className="task-modal__field">
                   <div className="task-modal__label-row">
-                    <label htmlFor="task-code" className="task-modal__label">
-                      Mã công việc
-                    </label>
-                  </div>
-                  <div
-                    className={`task-modal__input-box ${
-                      codeError ? "is-error" : ""
-                    }`}
-                  >
-                    <Hash size={15} aria-hidden="true" />
-                    <Input
-                      id="task-code"
-                      className="is-mono"
-                      value={code}
-                      onChange={(event) => {
-                        setCode(event.target.value.toUpperCase());
-                        setCodeError("");
-                      }}
-                      placeholder="CV-T01"
-                      required
-                    />
-                  </div>
-                  {codeError && (
-                    <p className="task-modal__error" role="alert">
-                      {codeError}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Row 2: Tactile Category Chips */}
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <span className="task-modal__label">Phân loại kỹ thuật</span>
-                  <span className="task-modal__hint">Chọn bộ môn phụ trách</span>
-                </div>
-                <div
-                  className="task-modal__chips"
-                  role="radiogroup"
-                  aria-label="Phân loại kỹ thuật"
-                >
-                  {CATEGORIES.map((cat) => {
-                    const selected = category === cat;
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        className={`task-modal__chip ${
-                          selected ? "is-selected" : ""
-                        }`}
-                        onClick={() => setCategory(cat)}
-                      >
-                        <Layers size={13} aria-hidden="true" />
-                        {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Row 3: Priority Segmented Selector */}
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <span className="task-modal__label">Mức độ ưu tiên</span>
-                  <span className="task-modal__hint">
-                    Ảnh hưởng cảnh báo tiến độ
-                  </span>
-                </div>
-                <div
-                  className="task-modal__priority-grid"
-                  role="radiogroup"
-                  aria-label="Mức độ ưu tiên"
-                >
-                  {PRIORITIES.map((p) => {
-                    const selected = priority === p;
-                    const toneClass =
-                      p === "Cao"
-                        ? "is-high"
-                        : p === "Trung bình"
-                          ? "is-medium"
-                          : "is-low";
-                    return (
-                      <button
-                        key={p}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        className={`task-modal__priority-btn ${toneClass} ${
-                          selected ? "is-selected" : ""
-                        }`}
-                        onClick={() => setPriority(p)}
-                      >
-                        <span className="task-modal__priority-dot" />
-                        Ưu tiên {p}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Row 4: Assignee from Nhân lực dự kiến & Due Date */}
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <label
-                    htmlFor="task-assignee-search"
-                    className="task-modal__label"
-                  >
-                    Kỹ sư / Tổ đội phụ trách (từ Nhân lực dự kiến)
-                  </label>
-                  <span className="task-modal__hint">
-                    Hiển thị {filteredModalEmployees.length}/{employees.length}{" "}
-                    nhân sự
-                  </span>
-                </div>
-
-                <div className="task-modal__progress-panel">
-                  <div className="task-modal__input-box">
-                    <Search size={15} aria-hidden="true" />
-                    <Input
-                      id="task-assignee-search"
-                      type="search"
-                      value={assigneeSearch}
-                      onChange={(event) => setAssigneeSearch(event.target.value)}
-                      placeholder="Tìm nhanh theo tên kỹ sư, tổ đội, mã NV hoặc chức vụ..."
-                    />
-                  </div>
-
-                  {filteredModalEmployees.length === 0 ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-dashed border-[#cdced1] bg-white px-3 py-2.5 text-[12.5px] text-[#5d5f60]">
-                      <span>
-                        Không tìm thấy &ldquo;{assigneeSearch}&rdquo; trong danh
-                        sách nhân lực dự kiến.
-                      </span>
-                      {assigneeSearch.trim() && (
-                        <button
-                          type="button"
-                          className="font-medium text-[#855f1b] hover:underline"
-                          onClick={() => {
-                            setAssignee(assigneeSearch.trim());
-                            setAssigneeSearch("");
-                          }}
-                        >
-                          Chọn &ldquo;{assigneeSearch.trim()}&rdquo; làm người
-                          phụ trách
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div
-                      className="task-modal__employee-grid"
-                      role="radiogroup"
-                      aria-label="Chọn Kỹ sư hoặc Tổ đội phụ trách từ Nhân lực dự kiến"
-                    >
-                      {filteredModalEmployees.map((emp) => {
-                        const isSelected = assignee === emp.name;
-                        return (
-                          <button
-                            key={emp.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            className={`task-modal__employee-card ${
-                              isSelected ? "is-selected" : ""
-                            }`}
-                            onClick={() => setAssignee(emp.name)}
-                          >
-                            <span className="task-modal__employee-avatar">
-                              {getEmployeeInitials(emp.name)}
-                            </span>
-                            <div className="task-modal__employee-info">
-                              <strong>{emp.name}</strong>
-                              <span>
-                                {emp.code} · {emp.role}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                    <div className="task-modal__field">
-                      <label
-                        htmlFor="task-assignee"
-                        className="task-modal__label"
-                      >
-                        Người / Tổ đội đang được chọn
-                      </label>
-                      <div className="task-modal__input-box">
-                        <UserCheck size={15} aria-hidden="true" />
-                        <Input
-                          id="task-assignee"
-                          value={assignee}
-                          onChange={(event) => setAssignee(event.target.value)}
-                          placeholder="Chọn từ danh sách hoặc nhập tên..."
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="task-modal__field">
-                      <div className="task-modal__label-row">
-                        <label
-                          htmlFor="task-due-date"
-                          className="task-modal__label"
-                        >
-                          Hạn hoàn thành dự kiến
-                        </label>
-                        <span className="task-modal__hint">
-                          {formatDueDate(dueDate)}
-                        </span>
-                      </div>
-                      <div className="task-modal__input-box">
-                        <CalendarDays size={15} aria-hidden="true" />
-                        <Input
-                          id="task-due-date"
-                          type="date"
-                          value={dueDate}
-                          onChange={(event) => setDueDate(event.target.value)}
-                          required
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Row 5: Interactive Status & Progress Panel */}
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <span className="task-modal__label">
-                    Trạng thái & Tiến độ thực hiện
-                  </span>
-                  <span className="task-modal__hint">
-                    Tự động đồng bộ khi đạt 100%
-                  </span>
-                </div>
-
-                <div className="task-modal__progress-panel">
-                  <div
-                    className="task-modal__status-pills"
-                    role="radiogroup"
-                    aria-label="Trạng thái công việc"
-                  >
-                    {STATUSES.map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        role="radio"
-                        aria-checked={status === st}
-                        className={`task-modal__status-btn ${
-                          status === st ? "is-selected" : ""
-                        }`}
-                        onClick={() => handleStatusChangeInModal(st)}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="task-modal__slider-row">
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={progress}
-                      onChange={(event) =>
-                        handleProgressChange(Number(event.target.value))
-                      }
-                      className="task-modal__range"
-                      aria-label="Thanh kéo tiến độ công việc"
-                    />
-                    <span className="task-modal__progress-badge">
-                      {progress}%
+                    <span className="task-modal__label">
+                      {isEn ? "Task Type" : "Loại công việc"}
                     </span>
                   </div>
-
-                  <div className="task-modal__presets">
-                    {PROGRESS_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        className={`task-modal__preset-btn ${
-                          progress === preset ? "is-active" : ""
-                        }`}
-                        onClick={() => handleProgressChange(preset)}
-                      >
-                        {preset}%
-                      </button>
-                    ))}
+                  <div
+                    className="task-modal__chips"
+                    role="radiogroup"
+                    aria-label={isEn ? "Task type" : "Loại công việc"}
+                  >
+                    {BACKEND_TASK_TYPES.map((typeOpt) => {
+                      const selected = taskType === typeOpt;
+                      return (
+                        <button
+                          key={typeOpt}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          className={`task-modal__chip ${
+                            selected ? "is-selected" : ""
+                          }`}
+                          onClick={() => setTaskType(typeOpt)}
+                        >
+                          <Layers size={13} aria-hidden="true" />
+                          {backendTypeToLabel(typeOpt, isEn)}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              </div>
 
-              {/* Row 6: Technical Description */}
-              <div className="task-modal__field">
-                <div className="task-modal__label-row">
-                  <label htmlFor="task-desc" className="task-modal__label">
-                    Yêu cầu kỹ thuật & Tiêu chuẩn nghiệm thu
-                  </label>
-                  <span className="task-modal__hint">
-                    {description.length}/300 ký tự
-                  </span>
+                {/* Status & Priority */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="task-modal__field">
+                    <label htmlFor="task-status" className="task-modal__label">
+                      {isEn ? "Status" : "Trạng thái"}
+                    </label>
+                    <Select
+                      value={status}
+                      onValueChange={(val) =>
+                        val && setStatus(val as BackendTaskStatus)
+                      }
+                    >
+                      <SelectTrigger
+                        id="task-status"
+                        className="w-full bg-white text-[13px]"
+                      >
+                        <SelectValue>{backendStatusToUi(status)}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BACKEND_TASK_STATUSES.map((st) => (
+                          <SelectItem key={st} value={st}>
+                            {backendStatusToUi(st)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="task-modal__field">
+                    <label
+                      htmlFor="task-priority"
+                      className="task-modal__label"
+                    >
+                      {isEn ? "Priority" : "Mức độ ưu tiên"}
+                    </label>
+                    <Select
+                      value={priority}
+                      onValueChange={(val) =>
+                        val && setPriority(val as BackendTaskPriority)
+                      }
+                    >
+                      <SelectTrigger
+                        id="task-priority"
+                        className="w-full bg-white text-[13px]"
+                      >
+                        <SelectValue>
+                          {backendPriorityLabel(priority, isEn)}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BACKEND_TASK_PRIORITIES.map((p) => (
+                          <SelectItem key={p} value={p}>
+                            {backendPriorityLabel(p, isEn)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
-                <Textarea
-                  id="task-desc"
-                  rows={3}
-                  maxLength={300}
-                  className="task-modal__textarea"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Ghi chú chi tiết tiêu chuẩn nghiệm thu (TCVN), bản vẽ shopdrawing tham chiếu hoặc lưu ý an toàn lao động..."
-                />
-              </div>
+
+                {/* Assignee & Parent Task */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="task-modal__field">
+                    <label
+                      htmlFor="task-assignee-select"
+                      className="task-modal__label flex items-center gap-1.5"
+                    >
+                      <UserCheck size={13} aria-hidden="true" />
+                      <span>{isEn ? "Assignee" : "Người phụ trách"}</span>
+                    </label>
+                    <Select
+                      value={assigneeId}
+                      onValueChange={(val) => val && setAssigneeId(val)}
+                    >
+                      <SelectTrigger
+                        id="task-assignee-select"
+                        className="w-full bg-white text-[13px]"
+                      >
+                        <SelectValue>
+                          {assigneeId === "unassigned"
+                            ? isEn
+                              ? "Unassigned"
+                              : "Chưa phân công"
+                            : userMap.get(Number(assigneeId))?.name ??
+                              `User #${assigneeId}`}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">
+                          {isEn ? "Unassigned" : "Chưa phân công"}
+                        </SelectItem>
+                        {users.map((u) => (
+                          <SelectItem key={u.id} value={String(u.id)}>
+                            {u.name}
+                            {u.email ? ` (${u.email})` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="task-modal__field">
+                    <label
+                      htmlFor="task-parent-select"
+                      className="task-modal__label"
+                    >
+                      {isEn ? "Parent Task (optional)" : "Công việc cha (tùy chọn)"}
+                    </label>
+                    <Select
+                      value={parentTaskId}
+                      onValueChange={(val) => val && setParentTaskId(val)}
+                    >
+                      <SelectTrigger
+                        id="task-parent-select"
+                        className="w-full bg-white text-[13px]"
+                      >
+                        <SelectValue>
+                          {parentTaskId === "none"
+                            ? isEn
+                              ? "None (top-level)"
+                              : "Không có (công việc chính)"
+                            : (() => {
+                                const parent = tasks.find(
+                                  (t) => String(t.id) === parentTaskId,
+                                );
+                                return parent
+                                  ? `${parent.key} · ${parent.summary}`
+                                  : `#${parentTaskId}`;
+                              })()}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">
+                          {isEn
+                            ? "None (top-level)"
+                            : "Không có (công việc chính)"}
+                        </SelectItem>
+                        {parentCandidates.map((p) => (
+                          <SelectItem key={p.id} value={String(p.id)}>
+                            {p.key} · {p.summary}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {/* Due Date & Story Points */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="task-modal__field">
+                    <label htmlFor="task-due-date" className="task-modal__label">
+                      {isEn ? "Due Date" : "Hạn hoàn thành"}
+                    </label>
+                    <div className="task-modal__input-box">
+                      <CalendarDays size={15} aria-hidden="true" />
+                      <Input
+                        id="task-due-date"
+                        type="date"
+                        value={dueDate}
+                        onChange={(event) => setDueDate(event.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="task-modal__field">
+                    <label
+                      htmlFor="task-story-points"
+                      className="task-modal__label"
+                    >
+                      Story points
+                    </label>
+                    <Input
+                      id="task-story-points"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={storyPoints}
+                      onChange={(event) => setStoryPoints(event.target.value)}
+                      placeholder="VD: 3, 5, 8..."
+                      className="h-9 border-[#cdced1] bg-white text-[13.5px] tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {/* Description */}
+                <div className="task-modal__field">
+                  <div className="task-modal__label-row">
+                    <label htmlFor="task-desc" className="task-modal__label">
+                      {isEn ? "Description" : "Mô tả chi tiết"}
+                    </label>
+                    <span className="task-modal__hint">
+                      {description.length}/1000
+                    </span>
+                  </div>
+                  <Textarea
+                    id="task-desc"
+                    rows={3}
+                    maxLength={1000}
+                    className="task-modal__textarea"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder={
+                      isEn
+                        ? "Add acceptance criteria, drawing references, or notes..."
+                        : "Ghi chú chi tiết tiêu chuẩn nghiệm thu, bản vẽ tham chiếu..."
+                    }
+                  />
+                </div>
+              </fieldset>
             </DialogBody>
 
             <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
+                disabled={isSavingTask}
                 className="task-modal__cancel-btn"
                 onClick={() => {
                   setIsFormOpen(false);
                   setEditingTask(null);
-                  setCodeError("");
                 }}
               >
-                Hủy bỏ
+                {isEn ? "Cancel" : "Hủy bỏ"}
               </Button>
-              <Button type="submit" className="task-modal__submit-btn">
-                {editingTask ? "Lưu cập nhật" : "Khởi tạo công việc"}
+              <Button
+                type="submit"
+                disabled={isSavingTask}
+                className="task-modal__submit-btn"
+              >
+                {isSavingTask
+                  ? isEn
+                    ? "Saving..."
+                    : "Đang lưu..."
+                  : editingTask
+                    ? isEn
+                      ? "Save Changes"
+                      : "Lưu cập nhật"
+                    : isEn
+                      ? "Create Task"
+                      : "Khởi tạo công việc"}
               </Button>
             </DialogFooter>
           </form>
@@ -1459,27 +1836,29 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
       {/* Delete Confirmation Dialog */}
       <Dialog
         open={Boolean(deletingTask)}
-        onOpenChange={(open) => !open && setDeletingTask(null)}
+        onOpenChange={(open) => !open && !isDeleting && setDeletingTask(null)}
       >
         <DialogContent className="max-w-[440px]">
           <DialogHeader>
-            <DialogTitle>Xác nhận xóa công việc</DialogTitle>
+            <DialogTitle>
+              {isEn ? "Confirm Delete Task" : "Xác nhận xóa công việc"}
+            </DialogTitle>
             <DialogDescription>
-              Hành động này không thể hoàn tác.
+              {isEn
+                ? "This action cannot be undone."
+                : "Hành động này không thể hoàn tác."}
             </DialogDescription>
           </DialogHeader>
 
           <DialogBody>
             <p className="text-[13.5px] leading-[1.5] text-[#131416]">
-              Bạn có chắc chắn muốn xóa hạng mục{" "}
+              {isEn
+                ? "Are you sure you want to delete "
+                : "Bạn có chắc chắn muốn xóa hạng mục "}
               <strong className="font-semibold text-[#131416]">
-                {deletingTask?.title}
+                {deletingTask?.summary}
               </strong>{" "}
-              ({deletingTask?.code}) khỏi dự án{" "}
-              <strong className="font-semibold text-[#131416]">
-                {project.name}
-              </strong>
-              ?
+              ({deletingTask?.key})?
             </p>
           </DialogBody>
 
@@ -1487,26 +1866,46 @@ export default function ProjectTasksTab({ project }: { project: ProjectItem }) {
             <Button
               type="button"
               variant="outline"
+              disabled={isDeleting}
               onClick={() => setDeletingTask(null)}
               className="h-9 rounded-[6px] border-[#cdced1] bg-white px-4 text-[13.5px] font-medium text-[#131416] hover:bg-[#f4f6f8]"
             >
-              Hủy
+              {isEn ? "Cancel" : "Hủy"}
             </Button>
             <Button
               type="button"
+              disabled={isDeleting}
               onClick={confirmDeleteTask}
               className="h-9 rounded-[6px] bg-[#c4242a] px-4 text-[13.5px] font-medium text-white hover:bg-[#a61d22]"
             >
-              Xóa công việc
+              {isDeleting
+                ? isEn
+                  ? "Deleting..."
+                  : "Đang xóa..."
+                : isEn
+                  ? "Delete Task"
+                  : "Xóa công việc"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <TaskStatusDialog
-        task={statusTargetTask}
+        task={
+          statusTargetTask
+            ? {
+                id: statusTargetTask.id,
+                code: statusTargetTask.key,
+                title: statusTargetTask.summary,
+                status: backendStatusToUi(statusTargetTask.status),
+                progress: statusToDefaultProgress(statusTargetTask.status),
+              }
+            : null
+        }
         onOpenChange={(open) => !open && setStatusTargetTask(null)}
-        onConfirm={handleQuickStatusUpdate}
+        onConfirm={(nextStatus) => {
+          void handleQuickStatusUpdate(nextStatus);
+        }}
       />
     </div>
   );

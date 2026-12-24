@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import {
   Check,
   Copy,
@@ -47,6 +47,9 @@ function readStoredSession(): StoredSessionSnapshot {
 
 function formatRoleLabel(role?: string): string {
   if (!role) return "Thành viên";
+  const upper = role.trim().toUpperCase();
+  if (upper === "ADMIN") return "Quản trị viên";
+  if (upper === "USER") return "Thành viên";
   if (role === "instructor") return "Chỉ huy trưởng · Quản lý";
   if (role === "student") return "Thành viên dự án";
   return role;
@@ -72,18 +75,13 @@ export default function AccountPage() {
       localStorage.getItem("access_token"),
   );
 
-  const [nameInput, setNameInput] = useState(displayName);
-  const [phoneInput, setPhoneInput] = useState(accountPhone);
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const [editedPhone, setEditedPhone] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  useEffect(() => {
-    setNameInput(displayName);
-  }, [displayName]);
-
-  useEffect(() => {
-    setPhoneInput(accountPhone);
-  }, [accountPhone]);
+  const nameInput = editedName ?? displayName;
+  const phoneInput = editedPhone ?? accountPhone;
 
   const handleRefreshFromServer = async () => {
     setIsRefreshing(true);
@@ -107,6 +105,8 @@ export default function AccountPage() {
           authentication: true,
         }),
       );
+      setEditedName(null);
+      setEditedPhone(null);
       toast.success("Đã đồng bộ thông tin tài khoản mới nhất");
     } catch {
       toast.error("Không thể đồng bộ từ máy chủ lúc này");
@@ -150,6 +150,8 @@ export default function AccountPage() {
       // Ignore storage quota errors
     }
 
+    setEditedName(null);
+    setEditedPhone(null);
     toast.success("Đã cập nhật thông tin tài khoản trong phiên hiện tại");
   };
 
@@ -300,7 +302,7 @@ export default function AccountPage() {
               <Input
                 id="account-name"
                 value={nameInput}
-                onChange={(event) => setNameInput(event.target.value)}
+                onChange={(event) => setEditedName(event.target.value)}
                 placeholder="Nhập họ tên người dùng"
                 className="h-9.5 border-[#d4d1c9] bg-white text-[13.5px]"
               />
@@ -317,7 +319,7 @@ export default function AccountPage() {
               <Input
                 id="account-phone"
                 value={phoneInput}
-                onChange={(event) => setPhoneInput(event.target.value)}
+                onChange={(event) => setEditedPhone(event.target.value)}
                 placeholder="Chưa có số điện thoại"
                 className="h-9.5 border-[#d4d1c9] bg-white text-[13.5px] tabular-nums"
               />

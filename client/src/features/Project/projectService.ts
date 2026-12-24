@@ -1,6 +1,12 @@
 import { isAxiosError } from "axios";
 import { AxiosClient } from "@/shared/axios.client";
 import type { NewProjectValues } from "./AddProjectModal";
+import {
+  parseMemberIds,
+  type ProjectUserOption,
+} from "./projectPermissionsHelpers";
+
+export * from "./projectPermissionsHelpers";
 
 export interface CreateProjectData {
   name: string;
@@ -11,6 +17,8 @@ export interface CreateProjectData {
   budget?: number;
   expectedPersonnel?: number;
   imageUrl?: string;
+  managerIds?: number[];
+  participantIds?: number[];
 }
 
 export interface ListProjects {
@@ -32,6 +40,11 @@ export interface ProjectItem {
   expectedPersonnel: number;
   image?: string;
   imageUrl?: string;
+  description?: string | null;
+  createdBy?: number;
+  modifiedBy?: number | null;
+  managerIds: number[];
+  participantIds: number[];
   leftLabel: string;
   leftValue: string;
   rightLabel: string;
@@ -63,6 +76,11 @@ function unwrap(value: unknown): unknown {
   return value;
 }
 
+function toOptionalPositiveInt(value: unknown): number | undefined {
+  const num = Number(value);
+  return Number.isInteger(num) && num > 0 ? num : undefined;
+}
+
 export function toProject(value: unknown): ProjectItem {
   if (!value || typeof value !== "object")
     throw new Error("Dữ liệu dự án không hợp lệ.");
@@ -91,6 +109,13 @@ export function toProject(value: unknown): ProjectItem {
         ? row.imageUrl.trim()
         : fallbackImage;
 
+  const createdBy = toOptionalPositiveInt(row.createdBy ?? row.created_by);
+  const rawModifiedBy = row.modifiedBy ?? row.modified_by;
+  const modifiedBy =
+    rawModifiedBy === null
+      ? null
+      : (toOptionalPositiveInt(rawModifiedBy) ?? undefined);
+
   return {
     id,
     projectCode:
@@ -116,6 +141,12 @@ export function toProject(value: unknown): ProjectItem {
     expectedPersonnel,
     image: rawImage,
     imageUrl: rawImage,
+    description:
+      typeof row.description === "string" ? row.description : undefined,
+    createdBy,
+    modifiedBy,
+    managerIds: parseMemberIds(row.managerIds ?? row.manager_ids),
+    participantIds: parseMemberIds(row.participantIds ?? row.participant_ids),
     leftLabel:
       typeof row.leftLabel === "string" && row.leftLabel.trim()
         ? row.leftLabel
@@ -136,7 +167,7 @@ export function toProject(value: unknown): ProjectItem {
 }
 
 export function toProjectData(values: NewProjectValues): CreateProjectData {
-  return {
+  const payload: CreateProjectData = {
     name: values.name.trim(),
     projectCode: values.id.trim().toUpperCase(),
     location: values.location.trim(),
@@ -146,6 +177,15 @@ export function toProjectData(values: NewProjectValues): CreateProjectData {
     expectedPersonnel: values.teamSize,
     imageUrl: values.image?.trim() ?? "",
   };
+
+  if (values.managerIds !== undefined) {
+    payload.managerIds = parseMemberIds(values.managerIds);
+  }
+  if (values.participantIds !== undefined) {
+    payload.participantIds = parseMemberIds(values.participantIds);
+  }
+
+  return payload;
 }
 
 export async function getProjects(signal?: AbortSignal): Promise<ListProjects> {
@@ -180,8 +220,9 @@ export async function getProjectById(
           item &&
           typeof item === "object" &&
           (String((item as Record<string, unknown>).id) === normalizedId ||
-            String((item as Record<string, unknown>).projectCode ?? "").toLowerCase() ===
-              normalizedId.toLowerCase()),
+            String(
+              (item as Record<string, unknown>).projectCode ?? "",
+            ).toLowerCase() === normalizedId.toLowerCase()),
       );
       if (match) return toProject(match);
     } else if (row && typeof row === "object") {
@@ -216,26 +257,98 @@ export async function updateProject(
   id: number,
   data: CreateProjectData,
 ): Promise<void> {
-  // Assumes the POST update body contains the database ID and editable fields.
   const response = await AxiosClient.post<unknown>(
-    `${basePath}/updateProject`,
-    { id, ...data },
+    `${basePath}/updateProject/${id}`,
+    data,
   );
   unwrap(response.data);
 }
 
-export function getProjectError(error: unknown): string {
+export async function fetchProjectUsers(
+  search?: string,
+  signal?: AbortSignal,
+): Promise<ProjectUserOption[]> {
+  const trimmed = search?.trim();
+  const response = await AxiosClient.get<unknown>(`${basePath}/users`, {
+    params: trimmed ? { search: trimmed } : undefined,
+    signal,
+  });
+
+  const payload = response.data;
+  const rows = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === "object"
+      ? Array.isArray((payload as Record<string, unknown>).data)
+        ? ((payload as Record<string, unknown>).data as unknown[])
+        : Array.isArray((payload as Record<string, unknown>).items)
+          ? ((payload as Record<string, unknown>).items as unknown[])
+          : []
+      : [];
+
+  const users: ProjectUserOption[] = [];
+  const seen = new Set<number>();
+
+  for (const item of rows) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as Record<string, unknown>;
+    const id = Number(raw.id);
+    if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue;
+    seen.add(id);
+
+    const email = typeof raw.email === "string" ? raw.email.trim() : "";
+    const name =
+      typeof raw.name === "string" && raw.name.trim()
+        ? raw.name.trim()
+        : email || `User #${id}`;
+    const role = typeof raw.role === "string" ? raw.role.trim() : "USER";
+
+    users.push({ id, name, email, role });
+  }
+
+  return users;
+}
+
+export async function updateProjectPermissions(
+  id: number,
+  permissions: { managerIds?: number[]; participantIds?: number[] },
+): Promise<ProjectItem> {
+  const body: { managerIds?: number[]; participantIds?: number[] } = {};
+  if (permissions.managerIds !== undefined) {
+    body.managerIds = parseMemberIds(permissions.managerIds);
+  }
+  if (permissions.participantIds !== undefined) {
+    body.participantIds = parseMemberIds(permissions.participantIds);
+  }
+
+  const response = await AxiosClient.post<unknown>(
+    `${basePath}/updateProjectPermissions/${id}`,
+    body,
+  );
+  return toProject(unwrap(response.data));
+}
+
+export function getProjectError(error: unknown, isEn = false): string {
   if (isAxiosError(error)) {
+    const status = error.response?.status;
     const message: unknown = error.response?.data?.message;
-    if (typeof message === "string") return message;
+    if (typeof message === "string" && message.trim()) return message;
     if (
       Array.isArray(message) &&
       message.every((item) => typeof item === "string")
     )
       return message.join(". ");
-    return "Không thể kết nối API dự án. Vui lòng thử lại.";
+    if (status === 403) {
+      return isEn
+        ? "You do not have permission to perform this action on the project."
+        : "Bạn không có quyền thực hiện thao tác này trên dự án.";
+    }
+    return isEn
+      ? "Unable to connect to the project API. Please try again."
+      : "Không thể kết nối API dự án. Vui lòng thử lại.";
   }
   return error instanceof Error
     ? error.message
-    : "Không thể tải dữ liệu dự án.";
+    : isEn
+      ? "Unable to load project data."
+      : "Không thể tải dữ liệu dự án.";
 }

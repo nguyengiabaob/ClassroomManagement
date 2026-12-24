@@ -22,6 +22,7 @@ import {
   Layers,
   MapPin,
   Pencil,
+  Settings2,
   Share2,
   ShieldCheck,
   TrendingUp,
@@ -32,15 +33,42 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { useLanguage } from "@/features/Language/LanguageContext";
 import EmployeeManager from "./employeeManager";
+import ProjectSettingsTab from "./ProjectSettingsTab";
 import ProjectTasksTab from "./ProjectTasksTab";
 import MaterialsPage from "@/features/Materials/MaterialsPage";
 import "./ProjectDetail.css";
 
-const tabs = ["Tổng quan", "Công việc", "Vật tư", "Nhân sự", "Tài liệu"];
+type ProjectTabId =
+  | "overview"
+  | "tasks"
+  | "materials"
+  | "people"
+  | "files"
+  | "settings";
 
 export default function ProjectDetail() {
-  const [activeTab, setActiveTab] = useState("Tổng quan");
+  const { language } = useLanguage();
+  const isEn = language.toLowerCase().startsWith("en");
+  const [activeTab, setActiveTab] = useState<ProjectTabId>("overview");
+
+  const projectTabs: Array<{
+    id: ProjectTabId;
+    label: string;
+    showSettingsIcon?: boolean;
+  }> = [
+    { id: "overview", label: isEn ? "Overview" : "Tổng quan" },
+    { id: "tasks", label: isEn ? "Tasks" : "Công việc" },
+    { id: "materials", label: isEn ? "Materials" : "Vật tư" },
+    { id: "people", label: isEn ? "Workforce" : "Nhân sự" },
+    { id: "files", label: isEn ? "Documents" : "Tài liệu" },
+    {
+      id: "settings",
+      label: isEn ? "Permissions & Settings" : "Phân quyền & Cài đặt",
+      showSettingsIcon: true,
+    },
+  ];
 
   const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
@@ -335,30 +363,36 @@ export default function ProjectDetail() {
                 </div>
               </div>
 
-              <Button type="button" variant="secondary" onClick={() => setActiveTab("Nhân sự")}>
+              <Button type="button" variant="secondary" onClick={() => setActiveTab("people")}>
                 Quản lý chấm công
               </Button>
             </Card>
           </div>
 
           <nav className="project-detail-tabs" aria-label="Nội dung dự án">
-            {tabs.map((tab) => (
+            {projectTabs.map((tab) => (
               <Button
-                key={tab}
+                key={tab.id}
                 type="button"
                 variant="ghost"
-                className={activeTab === tab ? "active" : ""}
-                onClick={() => setActiveTab(tab)}
+                className={activeTab === tab.id ? "active" : ""}
+                onClick={() => setActiveTab(tab.id)}
               >
-                {tab}
+                {tab.showSettingsIcon && (
+                  <Settings2 size={14} className="mr-1.5 inline-block" aria-hidden="true" />
+                )}
+                {tab.label}
               </Button>
             ))}
           </nav>
 
           <section className="project-detail-tab-panel" aria-live="polite">
-            <span className="sr-only">Đang xem mục {activeTab}</span>
+            <span className="sr-only">
+              Đang xem mục{" "}
+              {projectTabs.find((tab) => tab.id === activeTab)?.label ?? activeTab}
+            </span>
 
-            {activeTab === "Tổng quan" && (
+            {activeTab === "overview" && (
               <div className="project-overview-grid">
                 <div className="project-overview-stack">
                   <article className="project-overview-card">
@@ -558,7 +592,7 @@ export default function ProjectDetail() {
                       <button
                         type="button"
                         className="project-quick-link-btn"
-                        onClick={() => setActiveTab("Công việc")}
+                        onClick={() => setActiveTab("tasks")}
                       >
                         <span>Hạng mục công việc</span>
                         <ArrowUpRight size={15} />
@@ -566,7 +600,7 @@ export default function ProjectDetail() {
                       <button
                         type="button"
                         className="project-quick-link-btn"
-                        onClick={() => setActiveTab("Vật tư")}
+                        onClick={() => setActiveTab("materials")}
                       >
                         <span>Định mức vật tư</span>
                         <ArrowUpRight size={15} />
@@ -588,27 +622,41 @@ export default function ProjectDetail() {
               </div>
             )}
 
-            {activeTab === "Công việc" && (
-              <ProjectTasksTab project={project} />
+            {activeTab === "tasks" && (
+              <ProjectTasksTab
+                key={project.id}
+                project={project}
+                onOpenSettings={() => setActiveTab("settings")}
+              />
             )}
 
-            {activeTab === "Nhân sự" && (
+            {activeTab === "people" && (
               <EmployeeManager project={project} />
             )}
 
-            {activeTab === "Vật tư" && (
+            {activeTab === "materials" && (
               <MaterialsPage project={project} embedded />
             )}
 
-            {activeTab !== "Tổng quan" &&
-              activeTab !== "Công việc" &&
-              activeTab !== "Vật tư" &&
-              activeTab !== "Nhân sự" && (
+            {activeTab === "settings" && (
+              <ProjectSettingsTab
+                key={project.id}
+                project={project}
+                onProjectUpdated={(updated) => {
+                  if (updated) {
+                    setResult({ id: projectId ?? "", project: updated });
+                  }
+                  retry();
+                }}
+              />
+            )}
+
+            {activeTab === "files" && (
               <article className="project-overview-card">
                 <div className="project-overview-section-header">
                   <h3>
-                    {activeTab === "Tài liệu" && <FileText size={19} />}
-                    Phân hệ {activeTab} · {project.name}
+                    <FileText size={19} />
+                    Phân hệ Tài liệu · {project.name}
                   </h3>
                   <span className="project-overview-eyebrow">
                     {project.projectCode}
@@ -616,7 +664,7 @@ export default function ProjectDetail() {
                 </div>
                 <div className="project-overview-dossier">
                   <p className="project-overview-description">
-                    Dữ liệu chi tiết mục <strong>{activeTab}</strong> của công trình{" "}
+                    Dữ liệu chi tiết mục <strong>Tài liệu</strong> của công trình{" "}
                     <strong>{project.name}</strong> đang được đồng bộ với tiến độ{" "}
                     <strong>{project.progress}%</strong>. Bạn có thể quay lại tab{" "}
                     <strong>Tổng quan</strong> hoặc mở trực tiếp kho tài liệu và nhật ký hiện trường.
@@ -625,19 +673,17 @@ export default function ProjectDetail() {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setActiveTab("Tổng quan")}
+                      onClick={() => setActiveTab("overview")}
                     >
                       Xem Tổng quan dự án
                     </Button>
-                    {activeTab === "Tài liệu" && (
-                      <Link
-                        to="/files"
-                        className="project-quick-link-btn"
-                      >
-                        <span>Mở trung tâm Tài liệu & Bản vẽ</span>
-                        <ArrowUpRight size={15} />
-                      </Link>
-                    )}
+                    <Link
+                      to="/files"
+                      className="project-quick-link-btn"
+                    >
+                      <span>Mở trung tâm Tài liệu & Bản vẽ</span>
+                      <ArrowUpRight size={15} />
+                    </Link>
                   </div>
                 </div>
               </article>
@@ -659,6 +705,8 @@ export default function ProjectDetail() {
           budget: project.budget,
           teamSize: project.expectedPersonnel,
           image: project.image,
+          managerIds: project.managerIds,
+          participantIds: project.participantIds,
         }}
         onCancel={() => setIsEditOpen(false)}
         onCreate={handleUpdate}
