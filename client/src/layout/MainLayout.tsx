@@ -57,10 +57,23 @@ const MainLayout = (props: MainLayoutProps) => {
     }
   };
 
+  const formatLayoutRole = (role?: string, compact = false) => {
+    const upper = (role ?? "").trim().toUpperCase();
+    if (upper === "ADMIN") return compact ? "Admin" : "Quản trị viên";
+    if (upper === "USER") return compact ? "Thành viên" : "Thành viên";
+    if (role === "instructor") {
+      return compact ? "Site Superintendent" : "Chỉ huy trưởng · Quản lý";
+    }
+    if (role === "student") {
+      return compact ? "Học viên" : "Thành viên dự án";
+    }
+    return role?.trim() || "Thành viên";
+  };
+
   const sidebarUserData = user
     ? {
         name: user.name,
-        role: user.role === "instructor" ? "Site Superintendent" : "Học viên",
+        role: formatLayoutRole(user.role, true),
         avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix",
       }
     : undefined;
@@ -70,7 +83,7 @@ const MainLayout = (props: MainLayoutProps) => {
         name: user.name,
         email: user.email,
         phone: user.phone,
-        role: user.role === "instructor" ? "Chỉ huy trưởng · Quản lý" : "Thành viên dự án",
+        role: formatLayoutRole(user.role, false),
         avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix",
       }
     : undefined;

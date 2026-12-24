@@ -1,5 +1,14 @@
-import { type FormEvent, useRef, useState } from "react";
-import { Banknote, Building2, Hash, Image, MapPin, Users } from "lucide-react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Banknote,
+  Building2,
+  Hash,
+  Image,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +29,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  fetchProjectUsers,
+  type ProjectUserOption,
+} from "./projectService";
 
 export type ProjectStatus = "Đang thi công" | "Lập kế hoạch" | "Hoàn thành";
 
@@ -32,6 +45,8 @@ export type NewProjectValues = {
   budget: number;
   teamSize: number;
   image?: string;
+  managerIds?: number[];
+  participantIds?: number[];
 };
 
 type AddProjectModalProps = {
@@ -55,6 +70,67 @@ function AddProjectForm({
   const [idError, setIdError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+
+  const [availableUsers, setAvailableUsers] = useState<ProjectUserOption[]>([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [userSearch, setUserSearch] = useState("");
+  const [managerIds, setManagerIds] = useState<number[]>(
+    () => initialValues?.managerIds ?? [],
+  );
+  const [participantIds, setParticipantIds] = useState<number[]>(() =>
+    (initialValues?.participantIds ?? []).filter(
+      (id) => !(initialValues?.managerIds ?? []).includes(id),
+    ),
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProjectUsers(undefined, controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setAvailableUsers(list);
+        }
+      })
+      .catch(() => {
+        // Optional picker: if /api/project/users is unavailable, form still submits cleanly
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setUsersLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLocaleLowerCase("vi");
+    if (!q) return availableUsers;
+    return availableUsers.filter((u) =>
+      `${u.name} ${u.email}`.toLocaleLowerCase("vi").includes(q),
+    );
+  }, [availableUsers, userSearch]);
+
+  const setMemberRole = (
+    userId: number,
+    nextRole: "none" | "participant" | "manager",
+  ) => {
+    if (nextRole === "manager") {
+      setManagerIds((prev) =>
+        prev.includes(userId) ? prev : [...prev, userId],
+      );
+      setParticipantIds((prev) => prev.filter((id) => id !== userId));
+      return;
+    }
+    if (nextRole === "participant") {
+      setParticipantIds((prev) =>
+        prev.includes(userId) ? prev : [...prev, userId],
+      );
+      setManagerIds((prev) => prev.filter((id) => id !== userId));
+      return;
+    }
+    setManagerIds((prev) => prev.filter((id) => id !== userId));
+    setParticipantIds((prev) => prev.filter((id) => id !== userId));
+  };
 
   const handleClose = () => {
     if (isSubmitting) return;
@@ -86,6 +162,8 @@ function AddProjectForm({
         budget: Number(data.get("budget")),
         teamSize: Number(data.get("teamSize")),
         image: String(data.get("image") ?? "").trim() || undefined,
+        managerIds,
+        participantIds,
       });
       if (result === false) return;
       formRef.current?.reset();
@@ -303,6 +381,107 @@ function AddProjectForm({
                 placeholder="https://cdn.constructfriendly.vn/sites/horizon-tower.jpg"
               />
             </div>
+          </div>
+
+          <div className="grid gap-2 rounded-lg border border-[#e6e4de] bg-[#fcfbf8] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#131416]">
+                <ShieldCheck size={14} className="text-[#855f1b]" aria-hidden="true" />
+                <span>Phân quyền thành viên</span>
+                <span className="font-normal text-[#5d5f60]">(không bắt buộc)</span>
+              </span>
+              <span className="text-[11.5px] font-medium text-[#6b6b6b] tabular-nums">
+                {managerIds.length} Quản lý · {participantIds.length} Thành viên
+              </span>
+            </div>
+
+            {usersLoading ? (
+              <p className="text-[12px] text-[#6b6b6b]">
+                Đang tải danh sách tài khoản...
+              </p>
+            ) : availableUsers.length === 0 ? (
+              <p className="text-[12px] text-[#6b6b6b]">
+                Bạn có thể phân quyền quản lý và thành viên sau trong tab Phân quyền & Cài đặt.
+              </p>
+            ) : (
+              <>
+                <div className="add-project-dialog__input">
+                  <Search size={14} aria-hidden="true" />
+                  <Input
+                    type="search"
+                    value={userSearch}
+                    onChange={(event) => setUserSearch(event.target.value)}
+                    placeholder="Tìm nhanh theo tên hoặc email..."
+                    aria-label="Tìm thành viên phân quyền"
+                  />
+                </div>
+
+                <div className="max-h-[168px] overflow-y-auto rounded-md border border-[#e6e4de] bg-white divide-y divide-[#f0efeb]">
+                  {filteredUsers.length === 0 ? (
+                    <p className="px-3 py-2.5 text-[12px] text-[#6b6b6b]">
+                      Không tìm thấy tài khoản khớp từ khóa.
+                    </p>
+                  ) : (
+                    filteredUsers.map((user) => {
+                      const assigned: "none" | "participant" | "manager" =
+                        managerIds.includes(user.id)
+                          ? "manager"
+                          : participantIds.includes(user.id)
+                            ? "participant"
+                            : "none";
+
+                      return (
+                        <div
+                          key={user.id}
+                          className="flex items-center justify-between gap-2 px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[12.5px] font-medium text-[#131416]">
+                              {user.name}
+                            </p>
+                            {user.email && (
+                              <p className="truncate text-[11px] text-[#6b6b6b]">
+                                {user.email}
+                              </p>
+                            )}
+                          </div>
+                          <div className="inline-flex shrink-0 items-center rounded-md border border-[#e6e4de] bg-[#f8f7f4] p-0.5">
+                            {(
+                              [
+                                ["none", "Không"],
+                                ["participant", "Thành viên"],
+                                ["manager", "Quản lý"],
+                              ] as const
+                            ).map(([roleKey, roleLabel]) => {
+                              const active = assigned === roleKey;
+                              return (
+                                <button
+                                  key={roleKey}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => setMemberRole(user.id, roleKey)}
+                                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                    active
+                                      ? roleKey === "manager"
+                                        ? "bg-[#f6ebd5] text-[#6d4d13]"
+                                        : roleKey === "participant"
+                                          ? "bg-[#eff4fb] text-[#1d4c85]"
+                                          : "bg-white text-[#131416] shadow-2xs"
+                                      : "text-[#5f6368] hover:text-[#131416]"
+                                  }`}
+                                >
+                                  {roleLabel}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           {submitError && (
