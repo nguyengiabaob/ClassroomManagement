@@ -437,7 +437,7 @@ const LoginPage = () => {
                 <Button
                   className="login-submit"
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || googleLoading}
                 >
                   {loading ? (
                     <Spinner />
@@ -453,11 +453,27 @@ const LoginPage = () => {
                   <span>{isVi ? "Hoặc tiếp tục với" : "Or continue with"}</span>
                 </div>
                 {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-                  <div
-                    id="google-login-button"
-                    className={`w-full google-login${googleLoading ? " is-loading" : ""}`}
-                    aria-busy={googleLoading}
-                  />
+                  <div className="google-login-wrap">
+                    <div
+                      id="google-login-button"
+                      className={`w-full google-login${googleLoading ? " is-loading" : ""}`}
+                      aria-busy={googleLoading}
+                    />
+                    {googleLoading && (
+                      <div
+                        className="google-login-overlay"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <Spinner className="size-4 text-[#855f1b]" />
+                        <span>
+                          {isVi
+                            ? "Đang đăng nhập Google..."
+                            : "Signing in with Google..."}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="google-placeholder">
                     Google Workspace{" "}
@@ -564,7 +580,7 @@ const LoginPage = () => {
                 <Button
                   className="login-submit"
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || googleLoading}
                 >
                   {loading ? (
                     <Spinner />
