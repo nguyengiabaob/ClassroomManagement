@@ -109,6 +109,10 @@ export class AxiosClient {
     return AxiosClient.init().put<T>(url, data, config);
   }
 
+  static patch<T>(url: string, data?: unknown, config?: AxiosRequestConfig) {
+    return AxiosClient.init().patch<T>(url, data, config);
+  }
+
   static delete<T>(url: string, config?: AxiosRequestConfig) {
     return AxiosClient.init().delete<T>(url, config);
   }
