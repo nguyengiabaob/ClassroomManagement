@@ -20,6 +20,8 @@ import {
   Layers,
   List,
   Loader2,
+  Maximize2,
+  Minimize2,
   Pencil,
   Presentation,
   RefreshCw,
@@ -50,13 +52,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { UserBadge } from "@/components/ui/user-badge";
 import { getProjects, type ProjectItem } from "@/features/Project/projectService";
 import {
@@ -795,8 +790,9 @@ const FilesPage = () => {
   const [currentFolder, setCurrentFolder] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Quick Preview Drawer
+  // Quick Preview Modal
   const [previewItem, setPreviewItem] = useState<fileItem | null>(null);
+  const [previewFullscreen, setPreviewFullscreen] = useState<boolean>(false);
 
   // Modal: Public Share Link
   const [shareItem, setShareItem] = useState<fileItem | null>(null);
@@ -2056,16 +2052,22 @@ const FilesPage = () => {
         )}
       </section>
 
-      {/* Slide-Over File Preview Sheet */}
-      <Sheet
+      {/* Large Centered File Preview Modal */}
+      <Dialog
         open={Boolean(previewItem)}
         onOpenChange={(open) => {
-          if (!open) setPreviewItem(null);
+          if (!open) {
+            setPreviewItem(null);
+            setPreviewFullscreen(false);
+          }
         }}
       >
-        <SheetContent
-          side="right"
-          className={`fp-drawer-sheet ${
+        <DialogContent
+          className={`fp-preview-dialog overflow-hidden p-0 gap-0 ${
+            previewFullscreen
+              ? "is-fullscreen inset-0 translate-x-0 translate-y-0 w-screen max-w-none sm:max-w-none rounded-none"
+              : "max-w-[1360px] sm:max-w-[1360px]"
+          } ${
             previewItem &&
             getCadFormat(
               previewItem.originalName || previewItem.name,
@@ -2090,142 +2092,185 @@ const FilesPage = () => {
               : undefined
           }
         >
-          {previewItem && (() => {
-            const previewCadFormat = getCadFormat(
-              previewItem.originalName || previewItem.name,
-              previewItem.mimeType,
-            );
-            return (
-              <>
-                <SheetHeader className="fp-drawer-head">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
-                    {previewCadFormat ? (
-                      <span className="w-fit">
-                        <CadFormatBadge format={previewCadFormat} />
-                      </span>
-                    ) : (
-                      <span
-                        className="fp-tag fp-mono w-fit"
-                        style={{
-                          backgroundColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBg,
-                          borderColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBorder,
-                          color: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent,
-                        }}
-                      >
-                        {getExtBadgeLabel(previewItem)}
-                      </span>
-                    )}
-                    {previewItem.kind !== "folder" && (
+          {previewItem &&
+            (() => {
+              const previewCadFormat = getCadFormat(
+                previewItem.originalName || previewItem.name,
+                previewItem.mimeType,
+              );
+              const previewVisual =
+                FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other;
+              return (
+                <>
+                  <DialogHeader
+                    className="fp-preview-head border-b border-[#e3eaec] px-6 py-4 pr-14"
+                    style={{
+                      backgroundColor: previewCadFormat
+                        ? "#fdf8ec"
+                        : previewVisual.tileBg,
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        {previewCadFormat ? (
+                          <span className="w-fit">
+                            <CadFormatBadge format={previewCadFormat} />
+                          </span>
+                        ) : (
+                          <span
+                            className="fp-tag fp-mono w-fit"
+                            style={{
+                              backgroundColor: "#ffffff",
+                              borderColor: previewVisual.tileBorder,
+                              color: previewVisual.accent,
+                            }}
+                          >
+                            {getExtBadgeLabel(previewItem)}
+                          </span>
+                        )}
+                        <DialogDescription className="text-[12.5px] text-[#54606b]">
+                          {previewItem.folder
+                            ? `Thư mục: ${previewItem.folder}`
+                            : "Nằm ở thư mục gốc"}
+                        </DialogDescription>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="fp-btn fp-btn-secondary fp-btn-sm"
+                          aria-pressed={previewFullscreen}
+                          title={
+                            previewFullscreen
+                              ? "Thu gọn cửa sổ"
+                              : "Xem toàn màn hình"
+                          }
+                          onClick={() =>
+                            setPreviewFullscreen((prev) => !prev)
+                          }
+                        >
+                          {previewFullscreen ? (
+                            <>
+                              <Minimize2 size={13} aria-hidden="true" />
+                              Thu gọn
+                            </>
+                          ) : (
+                            <>
+                              <Maximize2 size={13} aria-hidden="true" />
+                              Toàn màn hình
+                            </>
+                          )}
+                        </button>
+                        {previewItem.kind !== "folder" && (
+                          <button
+                            type="button"
+                            className="fp-btn fp-btn-secondary fp-btn-sm"
+                            onClick={() => setShareItem(previewItem)}
+                          >
+                            <Share2 size={13} aria-hidden="true" />
+                            Chia sẻ
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <DialogTitle className="fp-drawer-title mt-1.5 text-[18px]">
+                      {previewItem.name}
+                    </DialogTitle>
+                  </DialogHeader>
+
+                  <DialogBody className="fp-preview-modal-body">
+                    <div className="fp-preview-main">
+                      <FilePreviewStage
+                        item={previewItem}
+                        onPreviewUpdated={handlePreviewUpdated}
+                        onDownload={(file) => void handleOpenExternal(file)}
+                      />
+                    </div>
+
+                    <aside className="fp-preview-aside">
+                      <div className="fp-spec-box is-teal">
+                        <small>Kích thước</small>
+                        <strong className="fp-num">{previewItem.size}</strong>
+                      </div>
+                      <div className="fp-spec-box is-blue">
+                        <small>Cập nhật</small>
+                        <strong className="fp-num">
+                          {previewItem.modified}
+                        </strong>
+                      </div>
+                      <div className="fp-spec-box is-amber">
+                        <small>Dự án</small>
+                        <strong>
+                          {previewItem.projectId &&
+                          projectNameById.get(previewItem.projectId)
+                            ? `${projectNameById.get(previewItem.projectId)?.projectCode} · ${projectNameById.get(previewItem.projectId)?.name}`
+                            : previewItem.projectId
+                              ? `Dự án #${previewItem.projectId}`
+                              : "-"}
+                        </strong>
+                      </div>
+                      <div className="fp-spec-box is-emerald">
+                        <small>Người tải lên</small>
+                        <div className="mt-1.5">
+                          <UserBadge
+                            name={resolveOwnerDisplay(previewItem).name}
+                            role={
+                              lookupEmployeeMeta(
+                                resolveOwnerDisplay(previewItem).name,
+                              )?.role ??
+                              (currentUser?.name ===
+                              resolveOwnerDisplay(previewItem).name
+                                ? currentUser.role
+                                : undefined)
+                            }
+                            department={
+                              lookupEmployeeMeta(
+                                resolveOwnerDisplay(previewItem).name,
+                              )?.department
+                            }
+                            size="xs"
+                            nameClassName="text-[13px] font-semibold text-[#111820]"
+                          />
+                        </div>
+                      </div>
+                    </aside>
+                  </DialogBody>
+
+                  <DialogFooter className="fp-drawer-foot sm:justify-between">
+                    <button
+                      type="button"
+                      className="fp-btn fp-btn-primary fp-btn-sm"
+                      onClick={() => void handleOpenExternal(previewItem)}
+                    >
+                      <Download size={14} />
+                      Mở / Tải xuống
+                    </button>
+                    <div className="fp-row-actions">
                       <button
                         type="button"
                         className="fp-btn fp-btn-secondary fp-btn-sm"
-                        onClick={() => setShareItem(previewItem)}
+                        onClick={() => {
+                          setRenameItem(previewItem);
+                          setRenameValue(previewItem.name);
+                        }}
                       >
-                        <Share2 size={13} />
-                        Chia sẻ
+                        <Pencil size={14} />
+                        Đổi tên
                       </button>
-                    )}
-                  </div>
-                  <SheetTitle className="fp-drawer-title">
-                    {previewItem.name}
-                  </SheetTitle>
-                  <SheetDescription>
-                    {previewItem.folder
-                      ? `Thư mục: ${previewItem.folder}`
-                      : "Nằm ở thư mục gốc"}
-                  </SheetDescription>
-                </SheetHeader>
-
-                <div className="fp-drawer-body">
-                  <FilePreviewStage
-                    item={previewItem}
-                    onPreviewUpdated={handlePreviewUpdated}
-                    onDownload={(file) => void handleOpenExternal(file)}
-                  />
-
-                <div className="fp-spec-grid">
-                  <div className="fp-spec-box">
-                    <small>Kích thước</small>
-                    <strong className="fp-num">{previewItem.size}</strong>
-                  </div>
-                  <div className="fp-spec-box">
-                    <small>Cập nhật</small>
-                    <strong className="fp-num">{previewItem.modified}</strong>
-                  </div>
-                  <div className="fp-spec-box">
-                    <small>Dự án</small>
-                    <strong>
-                      {previewItem.projectId &&
-                      projectNameById.get(previewItem.projectId)
-                        ? `${projectNameById.get(previewItem.projectId)?.projectCode} · ${projectNameById.get(previewItem.projectId)?.name}`
-                        : previewItem.projectId
-                          ? `Dự án #${previewItem.projectId}`
-                          : "-"}
-                    </strong>
-                  </div>
-                  <div className="fp-spec-box">
-                    <small>Người tải lên</small>
-                    <div className="mt-1">
-                      <UserBadge
-                        name={resolveOwnerDisplay(previewItem).name}
-                        role={
-                          lookupEmployeeMeta(
-                            resolveOwnerDisplay(previewItem).name,
-                          )?.role ??
-                          (currentUser?.name ===
-                          resolveOwnerDisplay(previewItem).name
-                            ? currentUser.role
-                            : undefined)
-                        }
-                        department={
-                          lookupEmployeeMeta(
-                            resolveOwnerDisplay(previewItem).name,
-                          )?.department
-                        }
-                        size="xs"
-                        nameClassName="text-[13px] font-semibold text-[#111820]"
-                      />
+                      <button
+                        type="button"
+                        className="fp-btn fp-btn-danger fp-btn-sm"
+                        onClick={() => setDeleteItem(previewItem)}
+                      >
+                        <Trash2 size={14} />
+                        Xóa
+                      </button>
                     </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="fp-drawer-foot">
-                <button
-                  type="button"
-                  className="fp-btn fp-btn-primary fp-btn-sm"
-                  onClick={() => void handleOpenExternal(previewItem)}
-                >
-                  <Download size={14} />
-                  Mở / Tải xuống
-                </button>
-                <div className="fp-row-actions">
-                  <button
-                    type="button"
-                    className="fp-btn fp-btn-secondary fp-btn-sm"
-                    onClick={() => {
-                      setRenameItem(previewItem);
-                      setRenameValue(previewItem.name);
-                    }}
-                  >
-                    <Pencil size={14} />
-                    Đổi tên
-                  </button>
-                    <button
-                      type="button"
-                      className="fp-btn fp-btn-danger fp-btn-sm"
-                      onClick={() => setDeleteItem(previewItem)}
-                    >
-                      <Trash2 size={14} />
-                      Xóa
-                    </button>
-                  </div>
-                </div>
-              </>
-            );
-          })()}
-        </SheetContent>
-      </Sheet>
+                  </DialogFooter>
+                </>
+              );
+            })()}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal 1: Create Folder */}
       <Dialog
