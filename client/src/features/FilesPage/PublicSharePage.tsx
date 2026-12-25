@@ -79,6 +79,15 @@ function PublicShareViewer({ token }: { token: string }) {
   }, [retryCountdown]);
 
   useEffect(() => {
+    if (!meta?.fileName) return;
+    const prevTitle = document.title;
+    document.title = `${meta.fileName} — LDN Design & Construction`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [meta?.fileName]);
+
+  useEffect(() => {
     if (!token.trim()) return;
 
     const controller = new AbortController();
