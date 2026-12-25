@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router";
 import AppHeader from "@/components/Layout/Header";
 import AppSideBar from "@/components/Layout/SideBar";
 import {
-  getUnreadNotificationCount,
-  NOTIFICATION_CHANGE_EVENT,
-} from "@/features/Notifications/notificationService";
+  NotificationProvider,
+  useNotifications,
+} from "@/features/Notifications/NotificationContext";
 import {
   Sheet,
   SheetContent,
@@ -22,27 +22,15 @@ interface MainLayoutProps {
   children: React.ReactNode;
 }
 
-const MainLayout = (props: MainLayoutProps) => {
+const MainLayoutShell = (props: MainLayoutProps) => {
   const { children } = props;
   const user = useSelector((state: RootState) => state.users);
   const [view, setView] = useState("Quản lý Công trường");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [unreadNotifications, setUnreadNotifications] = useState<number>(() =>
-    getUnreadNotificationCount(),
-  );
+  const notifications = useNotifications();
+  const unreadNotifications = notifications?.totalUnreadCount ?? 0;
   const dispatch = useDispatch();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const syncUnread = () =>
-      setUnreadNotifications(getUnreadNotificationCount());
-    window.addEventListener(NOTIFICATION_CHANGE_EVENT, syncUnread);
-    window.addEventListener("storage", syncUnread);
-    return () => {
-      window.removeEventListener(NOTIFICATION_CHANGE_EVENT, syncUnread);
-      window.removeEventListener("storage", syncUnread);
-    };
-  }, []);
 
   const handleLogout = async () => {
     try {
@@ -140,6 +128,14 @@ const MainLayout = (props: MainLayoutProps) => {
         </main>
       </div>
     </div>
+  );
+};
+
+const MainLayout = (props: MainLayoutProps) => {
+  return (
+    <NotificationProvider>
+      <MainLayoutShell>{props.children}</MainLayoutShell>
+    </NotificationProvider>
   );
 };
 
