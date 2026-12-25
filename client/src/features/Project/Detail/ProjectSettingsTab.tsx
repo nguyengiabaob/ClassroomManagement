@@ -131,11 +131,11 @@ function SwitchRow({
       <div className="min-w-0">
         <label
           htmlFor={id}
-          className="cursor-pointer text-[13px] font-medium text-[#111111]"
+          className="cursor-pointer text-[12.5px] font-medium text-[#111111]"
         >
           {label}
         </label>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-[#6b6b6b]">
+        <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#6b6b6b]">
           {hint}
         </p>
       </div>
@@ -486,11 +486,11 @@ export default function ProjectSettingsTab({
             <div>
               <h2
                 id="project-permissions-heading"
-                className="text-[16px] font-semibold text-[#111111]"
+                className="text-[14.5px] font-semibold text-[#111111]"
               >
                 {isEn ? "Project Permissions" : "Phân quyền dự án"}
               </h2>
-              <p className="mt-0.5 text-[13px] text-[#5f6368]">
+              <p className="mt-0.5 text-[12px] text-[#5f6368]">
                 {isEn
                   ? "Control who can manage project settings and who can collaborate on tasks and files."
                   : "Thiết lập người quản lý dự án và thành viên tham gia thực hiện công việc, hồ sơ."}
@@ -789,7 +789,7 @@ export default function ProjectSettingsTab({
                   type="button"
                   disabled={!permissionsDirty || savingPermissions}
                   onClick={handleSavePermissions}
-                  className="h-9 gap-1.5 bg-[var(--action)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:opacity-50"
+                  className="h-9 gap-1.5 bg-[var(--action)] px-4 text-xs font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] disabled:opacity-50"
                 >
                   <Save size={14} />
                   <span>
@@ -824,13 +824,13 @@ export default function ProjectSettingsTab({
             <div>
               <h2
                 id="project-task-settings-heading"
-                className="text-[16px] font-semibold text-[#111111]"
+                className="text-[14.5px] font-semibold text-[#111111]"
               >
                 {isEn
                   ? "Project Task Display Settings"
                   : "Tùy chỉnh hiển thị Công việc"}
               </h2>
-              <p className="mt-0.5 text-[13px] text-[#5f6368]">
+              <p className="mt-0.5 text-[12px] text-[#5f6368]">
                 {isEn
                   ? "Customize columns, visible statuses, default view, and task creation presets specifically for this project."
                   : "Tùy biến cột hiển thị, lọc trạng thái, chế độ xem và giá trị mặc định riêng cho tab Công việc của dự án này."}

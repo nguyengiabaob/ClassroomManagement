@@ -90,10 +90,26 @@
 
 .mp-h2-embedded {
   margin: 0;
-  font-size: 18px;
+  font-size: 15.5px;
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--mp-ink);
+}
+
+.project-detail-app .mp-subtitle {
+  font-size: 12px;
+}
+
+.project-detail-app .mp-kpi-label {
+  font-size: 12px;
+}
+
+.project-detail-app .mp-kpi-val {
+  font-size: 20px;
+}
+
+.project-detail-app .mp-table {
+  font-size: 12.5px;
 }
 
 .mp-subtitle {

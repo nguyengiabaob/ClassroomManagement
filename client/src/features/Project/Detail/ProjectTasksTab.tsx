@@ -839,13 +839,13 @@ export default function ProjectTasksTab({
                   : `Thêm nhanh ${backendTypeToLabel(settings.defaultType, false)} (ưu tiên ${backendPriorityLabel(settings.defaultPriority, false)})...`
               }
               aria-label={isEn ? "Quick add task" : "Thêm nhanh công việc"}
-              className="h-9 border-[#e6ce9e] bg-white pl-9 text-[13px]"
+              className="h-9 border-[#e6ce9e] bg-white pl-9 text-[12.5px]"
             />
           </div>
           <Button
             type="submit"
             disabled={!quickSummary.trim() || isQuickAdding}
-            className="h-9 shrink-0 gap-1.5 bg-[var(--action)] px-3.5 text-[13px] font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] disabled:opacity-50"
+            className="h-9 shrink-0 gap-1.5 bg-[var(--action)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)] active:bg-[var(--action-active)] disabled:opacity-50"
           >
             <Plus size={15} />
             <span>
@@ -910,7 +910,7 @@ export default function ProjectTasksTab({
                 type="button"
                 variant="outline"
                 onClick={onOpenSettings}
-                className="h-[42px] gap-1.5 rounded-[10px] border-[#d4d1c9] bg-white px-3 text-[13px] font-medium text-[#131416] hover:border-[#b88d3e] hover:bg-[#fcf9f2] hover:text-[#855f1b]"
+                className="h-[38px] gap-1.5 rounded-[10px] border-[#d4d1c9] bg-white px-3 text-xs font-medium text-[#131416] hover:border-[#b88d3e] hover:bg-[#fcf9f2] hover:text-[#855f1b]"
                 title={
                   isEn
                     ? "Customize columns, statuses & permissions"
@@ -1014,7 +1014,7 @@ export default function ProjectTasksTab({
       {loading ? (
         <div
           role="status"
-          className="rounded-xl border border-[#e6e4de] bg-white p-6 text-center text-[13.5px] text-[#5f6368]"
+          className="rounded-xl border border-[#e6e4de] bg-white p-6 text-center text-[12.5px] text-[#5f6368]"
         >
           {isEn
             ? "Loading project tasks from server..."
@@ -1028,19 +1028,19 @@ export default function ProjectTasksTab({
           <div className="flex items-start gap-3">
             <AlertCircle size={19} className="mt-0.5 shrink-0" />
             <div>
-              <strong className="block text-[14px] font-semibold">
+              <strong className="block text-[13px] font-semibold">
                 {isEn
                   ? "Failed to load project tasks"
                   : "Không thể tải danh sách công việc"}
               </strong>
-              <p className="mt-0.5 text-[13px]">{loadError}</p>
+              <p className="mt-0.5 text-[12px]">{loadError}</p>
             </div>
           </div>
           <Button
             type="button"
             variant="outline"
             onClick={triggerReload}
-            className="h-9 shrink-0 gap-1.5 border-[#e8a7a1] bg-white text-[13px] font-medium text-[#831c1e] hover:bg-[#fff6f5]"
+            className="h-9 shrink-0 gap-1.5 border-[#e8a7a1] bg-white text-xs font-medium text-[#831c1e] hover:bg-[#fff6f5]"
           >
             <RefreshCw size={14} />
             <span>{isEn ? "Retry" : "Thử lại"}</span>

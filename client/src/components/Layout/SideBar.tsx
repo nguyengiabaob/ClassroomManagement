@@ -61,7 +61,14 @@ const AppSideBar = ({
       <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
         <nav aria-label={t("Điều hướng chính")} className="space-y-5">
           {sections.map((section, sectionIndex) => (
-            <section key={section.title || sectionIndex}>
+            <section
+              key={section.title || sectionIndex}
+              className={
+                section.title === "Hỗ trợ"
+                  ? "border-t border-sidebar-border pt-4"
+                  : undefined
+              }
+            >
               {section.title && (
                 <p className="mb-2 px-3 text-xs font-medium text-muted-foreground">
                   {t(section.title)}
