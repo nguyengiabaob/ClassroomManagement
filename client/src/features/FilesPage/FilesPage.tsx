@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Box,
   ChevronRight,
   Download,
   DraftingCompass,
@@ -72,8 +73,10 @@ import {
   extractFileList,
   fetchAuthenticatedFileBlob,
   formatFileSize,
+  getCadFormat,
   getFileDownloadUrl,
   getFiles,
+  hasRasterCadThumbnail,
   isExternalHttpUrl,
   isImageFile,
   normalizeFileItem,
@@ -81,10 +84,13 @@ import {
   updateFile,
   updateFolder,
   uploadFiles,
+  type CadFormat,
   type FileData,
+  type FileDownloadVariant,
   type fileItem,
   type fileKind,
 } from "./fileService";
+import { CadModelPreview } from "./CadModelPreview";
 import "./FilesPage.css";
 
 interface ApiError {
@@ -294,6 +300,23 @@ const getExtBadgeLabel = (item: Pick<fileItem, "kind" | "name" | "originalName">
   return ext && ext.length <= 4 ? ext : fallback;
 };
 
+const isBimCadFormat = (format: CadFormat): boolean =>
+  format === "ifc" || format === "rvt" || format === "rfa";
+
+const CadFormatBadge = ({ format }: { format: CadFormat }) => {
+  const bim = isBimCadFormat(format);
+  return (
+    <span className={`fp-cad-badge fp-mono ${bim ? "is-bim" : "is-mesh"}`}>
+      {bim ? (
+        <Layers size={11} aria-hidden="true" />
+      ) : (
+        <Box size={11} aria-hidden="true" />
+      )}
+      {format.toUpperCase()}
+    </span>
+  );
+};
+
 const UNSAFE_IFRAME_EXTENSIONS = new Set([
   "svg",
   "html",
@@ -327,15 +350,27 @@ const isUnsafeIframeTarget = (
 function useResolvedBlobUrl(
   item?: Pick<
     fileItem,
-    "id" | "kind" | "name" | "originalName" | "mimeType" | "url"
+    | "id"
+    | "kind"
+    | "name"
+    | "originalName"
+    | "mimeType"
+    | "url"
+    | "previewUrl"
+    | "previewMimeType"
   > | null,
   enabled = true,
+  variant: FileDownloadVariant = "original",
 ) {
   const itemId = item?.id ?? 0;
   const externalUrl =
-    enabled && isExternalHttpUrl(item?.url) ? getFileDownloadUrl(item?.url) : "";
+    enabled && variant === "original" && isExternalHttpUrl(item?.url)
+      ? getFileDownloadUrl(item?.url)
+      : "";
   const shouldFetchBlob = Boolean(enabled && !externalUrl && itemId > 0);
-  const requestKey = shouldFetchBlob ? `${itemId}:${item?.url ?? ""}` : "";
+  const requestKey = shouldFetchBlob
+    ? `${itemId}:${variant}:${variant === "preview" ? (item?.previewUrl ?? "") : (item?.url ?? "")}`
+    : "";
 
   const [blobResult, setBlobResult] = useState<{
     key: string;
@@ -357,6 +392,7 @@ function useResolvedBlobUrl(
       try {
         const { blob, contentType } = await fetchAuthenticatedFileBlob(
           itemId,
+          variant,
           controller.signal,
         );
         if (cancelled) return;
@@ -389,7 +425,7 @@ function useResolvedBlobUrl(
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [shouldFetchBlob, requestKey, itemId]);
+  }, [shouldFetchBlob, requestKey, itemId, variant]);
 
   if (!enabled) {
     return {
@@ -456,11 +492,24 @@ function useResolvedBlobUrl(
 }
 
 function useResolvedImageUrl(
-  item?: Pick<fileItem, "id" | "kind" | "name" | "originalName" | "mimeType" | "url"> | null,
+  item?: Pick<
+    fileItem,
+    | "id"
+    | "kind"
+    | "name"
+    | "originalName"
+    | "mimeType"
+    | "url"
+    | "previewUrl"
+    | "previewMimeType"
+  > | null,
   enabled = true,
 ) {
-  const isImage = Boolean(enabled && item && isImageFile(item));
-  return useResolvedBlobUrl(item, isImage);
+  const isImage = Boolean(item && isImageFile(item));
+  const isRasterCad = Boolean(item && !isImage && hasRasterCadThumbnail(item));
+  const canLoadThumb = Boolean(enabled && (isImage || isRasterCad));
+  const variant: FileDownloadVariant = isRasterCad ? "preview" : "original";
+  return useResolvedBlobUrl(item, canLoadThumb, variant);
 }
 
 const FileMedia = ({
@@ -471,14 +520,30 @@ const FileMedia = ({
   variant: "list" | "grid";
 }) => {
   const previewEnabled = loadAppSettings().files.imageThumbnailPreview;
+  const isThumbEligible = isImageFile(item) || hasRasterCadThumbnail(item);
   const { src: imgUrl, failed, onError } = useResolvedImageUrl(
     item,
-    previewEnabled,
+    previewEnabled && isThumbEligible,
   );
   const showImage = Boolean(
-    previewEnabled && isImageFile(item) && imgUrl && !failed,
+    previewEnabled && isThumbEligible && imgUrl && !failed,
   );
+  const cadFormat =
+    item.kind === "folder"
+      ? null
+      : getCadFormat(item.originalName || item.name, item.mimeType);
   const visual = FILE_VISUALS[item.kind] ?? FILE_VISUALS.other;
+
+  const renderTileGlyph = (size: number) => {
+    if (cadFormat) {
+      return isBimCadFormat(cadFormat) ? (
+        <Layers size={size} strokeWidth={1.85} aria-hidden="true" />
+      ) : (
+        <Box size={size} strokeWidth={1.85} aria-hidden="true" />
+      );
+    }
+    return visual.renderGlyph(size);
+  };
 
   if (variant === "list") {
     if (showImage) {
@@ -497,12 +562,12 @@ const FileMedia = ({
       <span
         className="fp-item-icon"
         style={{
-          backgroundColor: visual.tileBg,
-          borderColor: visual.tileBorder,
-          color: visual.accent,
+          backgroundColor: cadFormat ? "var(--brand-fade)" : visual.tileBg,
+          borderColor: cadFormat ? "var(--brand-border)" : visual.tileBorder,
+          color: cadFormat ? "var(--brand-bold)" : visual.accent,
         }}
       >
-        {visual.renderGlyph(15)}
+        {renderTileGlyph(15)}
       </span>
     );
   }
@@ -524,26 +589,29 @@ const FileMedia = ({
     <div
       className="fp-card-tile"
       style={{
-        backgroundColor: visual.tileBg,
-        borderColor: visual.tileBorder,
-        color: visual.accent,
+        backgroundColor: cadFormat ? "var(--brand-fade)" : visual.tileBg,
+        borderColor: cadFormat ? "var(--brand-border)" : visual.tileBorder,
+        color: cadFormat ? "var(--brand-bold)" : visual.accent,
       }}
     >
-      {visual.renderGlyph(18)}
+      {renderTileGlyph(18)}
     </div>
   );
 };
 
 const FilePreviewStage = ({
   item,
+  onPreviewUpdated,
   onDownload,
 }: {
   item: fileItem;
+  onPreviewUpdated?: (updated: fileItem) => void;
   onDownload?: (item: fileItem) => void;
 }) => {
-  const isImage = isImageFile(item);
+  const cadFormat = getCadFormat(item.originalName || item.name, item.mimeType);
+  const isImage = !cadFormat && isImageFile(item);
   const isUnsafeIframe = isUnsafeIframeTarget(item);
-  const isPdf = item.kind === "pdf" && !isUnsafeIframe;
+  const isPdf = !cadFormat && item.kind === "pdf" && !isUnsafeIframe;
   const {
     src: resolvedImgUrl,
     loading: imgLoading,
@@ -559,6 +627,16 @@ const FilePreviewStage = ({
     contentType: pdfContentType,
   } = useResolvedBlobUrl(item, isPdf);
   const previewVisual = FILE_VISUALS[item.kind] ?? FILE_VISUALS.other;
+
+  if (cadFormat) {
+    return (
+      <CadModelPreview
+        item={item}
+        onPreviewUpdated={onPreviewUpdated}
+        onDownload={onDownload}
+      />
+    );
+  }
 
   if (isImage) {
     if (imgLoading) {
@@ -752,6 +830,8 @@ const FilesPage = () => {
     return map;
   }, [projects]);
 
+  const currentUserName = currentUser?.name;
+
   const loadFiles = useCallback(
     async (search?: string, ensureFiles: fileItem[] = []) => {
       setLoading(true);
@@ -821,9 +901,9 @@ const FilesPage = () => {
               id: -1 * (idx + 1),
               name: getFolderName(folderPath),
               kind: "folder" as fileKind,
-              owner: currentUser?.name || "-",
-              initials: currentUser?.name
-                ? currentUser.name
+              owner: currentUserName || "-",
+              initials: currentUserName
+                ? currentUserName
                     .split(" ")
                     .filter(Boolean)
                     .map((w) => w[0])
@@ -849,11 +929,19 @@ const FilesPage = () => {
         setLoading(false);
       }
     },
-    [searchQuery, selectedProjectId, currentUser?.name],
+    [searchQuery, selectedProjectId, currentUserName],
   );
 
   useEffect(() => {
-    void loadFiles();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadFiles();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadFiles]);
 
   const resolveOwnerDisplay = (item: fileItem): { name: string; initials: string } => {
@@ -1163,6 +1251,15 @@ const FilesPage = () => {
     }
     setPreviewItem(item);
   };
+
+  const handlePreviewUpdated = useCallback((updated: fileItem) => {
+    setPreviewItem((prev) => (prev && prev.id === updated.id ? updated : prev));
+    setFiles((prev) =>
+      prev.map((f) =>
+        f.kind !== "folder" && f.id === updated.id ? updated : f,
+      ),
+    );
+  }, []);
 
   // Real items inside current folder scope (before kind tab filter)
   const scopedFiles = useMemo(() => {
@@ -1608,6 +1705,13 @@ const FilesPage = () => {
                     const projectInfo = item.projectId
                       ? projectNameById.get(item.projectId)
                       : undefined;
+                    const cadFormat =
+                      item.kind === "folder"
+                        ? null
+                        : getCadFormat(
+                            item.originalName || item.name,
+                            item.mimeType,
+                          );
 
                     return (
                       <tr
@@ -1621,8 +1725,13 @@ const FilesPage = () => {
                               <span className="fp-item-name" title={item.name}>
                                 {item.name}
                               </span>
-                              {(projectInfo || (searchQuery && item.folder)) && (
+                              {(cadFormat ||
+                                projectInfo ||
+                                (searchQuery && item.folder)) && (
                                 <div className="fp-item-sub">
+                                  {cadFormat && (
+                                    <CadFormatBadge format={cadFormat} />
+                                  )}
                                   {projectInfo && selectedProjectId === "all" && (
                                     <span className="fp-tag is-teal fp-mono">
                                       {projectInfo.projectCode}
@@ -1712,56 +1821,71 @@ const FilesPage = () => {
 
             {/* Mobile Clean List (< 860px) */}
             <div className="fp-mobile-list">
-              {displayedFiles.map((item) => (
-                <div
-                  className="fp-mobile-row"
-                  key={`mob-${item.kind}-${item.id}-${item.path || item.name}`}
-                  onClick={() => handleRowClick(item)}
-                >
-                  <div className="fp-item-cell" style={{ minWidth: 0, flex: 1 }}>
-                    <FileMedia item={item} variant="list" />
-                    <div className="fp-item-copy">
-                      <span className="fp-item-name">{item.name}</span>
-                      <div className="fp-item-sub fp-num">
-                        <span>{item.size}</span>
-                        <span>·</span>
-                        <span>{item.modified}</span>
+              {displayedFiles.map((item) => {
+                const cadFormat =
+                  item.kind === "folder"
+                    ? null
+                    : getCadFormat(
+                        item.originalName || item.name,
+                        item.mimeType,
+                      );
+                return (
+                  <div
+                    className="fp-mobile-row"
+                    key={`mob-${item.kind}-${item.id}-${item.path || item.name}`}
+                    onClick={() => handleRowClick(item)}
+                  >
+                    <div className="fp-item-cell" style={{ minWidth: 0, flex: 1 }}>
+                      <FileMedia item={item} variant="list" />
+                      <div className="fp-item-copy">
+                        <span className="fp-item-name">{item.name}</span>
+                        <div className="fp-item-sub fp-num">
+                          {cadFormat && <CadFormatBadge format={cadFormat} />}
+                          <span>{item.size}</span>
+                          <span>·</span>
+                          <span>{item.modified}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div
-                    className="fp-row-actions"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      className="fp-icon-btn"
-                      aria-label="Đổi tên"
-                      onClick={() => {
-                        setRenameItem(item);
-                        setRenameValue(item.name);
-                      }}
+                    <div
+                      className="fp-row-actions"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="fp-icon-btn is-danger"
-                      aria-label="Xóa"
-                      onClick={() => setDeleteItem(item)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                      <button
+                        type="button"
+                        className="fp-icon-btn"
+                        aria-label="Đổi tên"
+                        onClick={() => {
+                          setRenameItem(item);
+                          setRenameValue(item.name);
+                        }}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="fp-icon-btn is-danger"
+                        aria-label="Xóa"
+                        onClick={() => setDeleteItem(item)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </>
         ) : (
           /* Grid View */
           <div className="fp-grid">
             {displayedFiles.map((item) => {
-              const hasImagePreview = isImageFile(item);
+              const cadFormat =
+                item.kind === "folder"
+                  ? null
+                  : getCadFormat(item.originalName || item.name, item.mimeType);
+              const hasCardThumbnail =
+                isImageFile(item) || hasRasterCadThumbnail(item);
               const ownerInfo = resolveOwnerDisplay(item);
               const actions = (
                 <div
@@ -1810,12 +1934,23 @@ const FilesPage = () => {
                 <article
                   key={`grid-${item.kind}-${item.id}-${item.path || item.name}`}
                   className="fp-card"
-                  style={{ borderTopColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).accent }}
+                  style={{
+                    borderTopColor: cadFormat
+                      ? "var(--brand-strong)"
+                      : (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).accent,
+                  }}
                   onClick={() => handleRowClick(item)}
                 >
-                  {hasImagePreview ? (
+                  {hasCardThumbnail ? (
                     <>
-                      <FileMedia item={item} variant="grid" />
+                      <div className="fp-card-preview-wrap">
+                        <FileMedia item={item} variant="grid" />
+                        {cadFormat && (
+                          <span className="fp-card-cad-pin">
+                            <CadFormatBadge format={cadFormat} />
+                          </span>
+                        )}
+                      </div>
                       <div className="fp-card-top">
                         <h3 className="fp-card-title" title={item.name}>
                           {item.name}
@@ -1828,16 +1963,20 @@ const FilesPage = () => {
                       <div className="fp-card-top">
                         <div className="flex items-center gap-2">
                           <FileMedia item={item} variant="grid" />
-                          <span
-                            className="fp-tag fp-mono"
-                            style={{
-                              backgroundColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).tileBg,
-                              borderColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).tileBorder,
-                              color: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).accent,
-                            }}
-                          >
-                            {getExtBadgeLabel(item)}
-                          </span>
+                          {cadFormat ? (
+                            <CadFormatBadge format={cadFormat} />
+                          ) : (
+                            <span
+                              className="fp-tag fp-mono"
+                              style={{
+                                backgroundColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).tileBg,
+                                borderColor: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).tileBorder,
+                                color: (FILE_VISUALS[item.kind] ?? FILE_VISUALS.other).accent,
+                              }}
+                            >
+                              {getExtBadgeLabel(item)}
+                            </span>
+                          )}
                         </div>
                         {actions}
                       </div>
@@ -1889,43 +2028,71 @@ const FilesPage = () => {
       >
         <SheetContent
           side="right"
-          className="fp-drawer-sheet"
+          className={`fp-drawer-sheet ${
+            previewItem &&
+            getCadFormat(
+              previewItem.originalName || previewItem.name,
+              previewItem.mimeType,
+            )
+              ? "is-cad-preview"
+              : ""
+          }`}
           style={
             previewItem
               ? {
-                  borderTop: `3px solid ${(FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent}`,
+                  borderTop: `3px solid ${
+                    getCadFormat(
+                      previewItem.originalName || previewItem.name,
+                      previewItem.mimeType,
+                    )
+                      ? "var(--brand-strong)"
+                      : (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other)
+                          .accent
+                  }`,
                 }
               : undefined
           }
         >
-          {previewItem && (
-            <>
-              <SheetHeader className="fp-drawer-head">
-                <span
-                  className="fp-tag fp-mono w-fit"
-                  style={{
-                    backgroundColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBg,
-                    borderColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBorder,
-                    color: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent,
-                  }}
-                >
-                  {getExtBadgeLabel(previewItem)}
-                </span>
-                <SheetTitle className="fp-drawer-title">
-                  {previewItem.name}
-                </SheetTitle>
-                <SheetDescription>
-                  {previewItem.folder
-                    ? `Thư mục: ${previewItem.folder}`
-                    : "Nằm ở thư mục gốc"}
-                </SheetDescription>
-              </SheetHeader>
+          {previewItem && (() => {
+            const previewCadFormat = getCadFormat(
+              previewItem.originalName || previewItem.name,
+              previewItem.mimeType,
+            );
+            return (
+              <>
+                <SheetHeader className="fp-drawer-head">
+                  {previewCadFormat ? (
+                    <span className="w-fit">
+                      <CadFormatBadge format={previewCadFormat} />
+                    </span>
+                  ) : (
+                    <span
+                      className="fp-tag fp-mono w-fit"
+                      style={{
+                        backgroundColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBg,
+                        borderColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBorder,
+                        color: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent,
+                      }}
+                    >
+                      {getExtBadgeLabel(previewItem)}
+                    </span>
+                  )}
+                  <SheetTitle className="fp-drawer-title">
+                    {previewItem.name}
+                  </SheetTitle>
+                  <SheetDescription>
+                    {previewItem.folder
+                      ? `Thư mục: ${previewItem.folder}`
+                      : "Nằm ở thư mục gốc"}
+                  </SheetDescription>
+                </SheetHeader>
 
-              <div className="fp-drawer-body">
-                <FilePreviewStage
-                  item={previewItem}
-                  onDownload={(file) => void handleOpenExternal(file)}
-                />
+                <div className="fp-drawer-body">
+                  <FilePreviewStage
+                    item={previewItem}
+                    onPreviewUpdated={handlePreviewUpdated}
+                    onDownload={(file) => void handleOpenExternal(file)}
+                  />
 
                 <div className="fp-spec-grid">
                   <div className="fp-spec-box">
@@ -1995,18 +2162,19 @@ const FilesPage = () => {
                     <Pencil size={14} />
                     Đổi tên
                   </button>
-                  <button
-                    type="button"
-                    className="fp-btn fp-btn-danger fp-btn-sm"
-                    onClick={() => setDeleteItem(previewItem)}
-                  >
-                    <Trash2 size={14} />
-                    Xóa
-                  </button>
+                    <button
+                      type="button"
+                      className="fp-btn fp-btn-danger fp-btn-sm"
+                      onClick={() => setDeleteItem(previewItem)}
+                    >
+                      <Trash2 size={14} />
+                      Xóa
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </>
-          )}
+              </>
+            );
+          })()}
         </SheetContent>
       </Sheet>
 
