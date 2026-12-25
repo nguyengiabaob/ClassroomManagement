@@ -8,6 +8,7 @@ import ChatPage from "../features/chat/ChatPage";
 import Projects from "@/features/Project/Projects";
 import ProjectDetail from "@/features/Project/Detail/ProjectDetail";
 import FilesPage from "@/features/FilesPage/FilesPage";
+import PublicSharePage from "@/features/FilesPage/PublicSharePage";
 import MaterialsPage from "@/features/Materials/MaterialsPage";
 import ManagedFields from "@/features/ManagedFields/ManagedFields";
 import UserManagement from "@/features/UserManagement/UserManagement";
@@ -24,6 +25,9 @@ const RoutesApp = () => {
   return (
     <Routes>
       <Route path="setup-password" element={<SetupPasswordPage />} />
+      <Route path="/share" element={<PublicSharePage />} />
+      <Route path="/share/:token" element={<PublicSharePage />} />
+      <Route path="/share/*" element={<PublicSharePage />} />
       <Route element={<LoginPage />} path="/login"></Route>
       <Route element={<ManagedFields />} path="/managed-fields"></Route>
       <Route path="*" element={<RoutesMainApp />}></Route>

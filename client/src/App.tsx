@@ -35,6 +35,12 @@ function App() {
           userSession,
         );
 
+        if (
+          window.location.pathname === "/share" ||
+          window.location.pathname.startsWith("/share/")
+        ) {
+          return;
+        }
         if (!userSession && window.location.pathname == "/setup-password") {
           return;
         }

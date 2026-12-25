@@ -24,6 +24,7 @@ import {
   Presentation,
   RefreshCw,
   Search,
+  Share2,
   Trash2,
   UploadCloud,
   X,
@@ -91,6 +92,7 @@ import {
   type fileKind,
 } from "./fileService";
 import { CadModelPreview } from "./CadModelPreview";
+import FileShareDialog from "./FileShareDialog";
 import "./FilesPage.css";
 
 interface ApiError {
@@ -795,6 +797,9 @@ const FilesPage = () => {
 
   // Quick Preview Drawer
   const [previewItem, setPreviewItem] = useState<fileItem | null>(null);
+
+  // Modal: Public Share Link
+  const [shareItem, setShareItem] = useState<fileItem | null>(null);
 
   // Modal: Create Folder
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState<boolean>(false);
@@ -1791,6 +1796,17 @@ const FilesPage = () => {
                                 <Download size={15} />
                               )}
                             </button>
+                            {item.kind !== "folder" && (
+                              <button
+                                type="button"
+                                className="fp-icon-btn"
+                                title="Chia sẻ"
+                                aria-label="Chia sẻ"
+                                onClick={() => setShareItem(item)}
+                              >
+                                <Share2 size={14} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="fp-icon-btn"
@@ -1851,6 +1867,16 @@ const FilesPage = () => {
                       className="fp-row-actions"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {item.kind !== "folder" && (
+                        <button
+                          type="button"
+                          className="fp-icon-btn"
+                          aria-label="Chia sẻ"
+                          onClick={() => setShareItem(item)}
+                        >
+                          <Share2 size={14} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="fp-icon-btn"
@@ -1908,6 +1934,17 @@ const FilesPage = () => {
                       <Download size={14} />
                     )}
                   </button>
+                  {item.kind !== "folder" && (
+                    <button
+                      type="button"
+                      className="fp-icon-btn"
+                      title="Chia sẻ"
+                      aria-label="Chia sẻ"
+                      onClick={() => setShareItem(item)}
+                    >
+                      <Share2 size={14} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="fp-icon-btn"
@@ -2061,22 +2098,34 @@ const FilesPage = () => {
             return (
               <>
                 <SheetHeader className="fp-drawer-head">
-                  {previewCadFormat ? (
-                    <span className="w-fit">
-                      <CadFormatBadge format={previewCadFormat} />
-                    </span>
-                  ) : (
-                    <span
-                      className="fp-tag fp-mono w-fit"
-                      style={{
-                        backgroundColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBg,
-                        borderColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBorder,
-                        color: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent,
-                      }}
-                    >
-                      {getExtBadgeLabel(previewItem)}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+                    {previewCadFormat ? (
+                      <span className="w-fit">
+                        <CadFormatBadge format={previewCadFormat} />
+                      </span>
+                    ) : (
+                      <span
+                        className="fp-tag fp-mono w-fit"
+                        style={{
+                          backgroundColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBg,
+                          borderColor: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).tileBorder,
+                          color: (FILE_VISUALS[previewItem.kind] ?? FILE_VISUALS.other).accent,
+                        }}
+                      >
+                        {getExtBadgeLabel(previewItem)}
+                      </span>
+                    )}
+                    {previewItem.kind !== "folder" && (
+                      <button
+                        type="button"
+                        className="fp-btn fp-btn-secondary fp-btn-sm"
+                        onClick={() => setShareItem(previewItem)}
+                      >
+                        <Share2 size={13} />
+                        Chia sẻ
+                      </button>
+                    )}
+                  </div>
                   <SheetTitle className="fp-drawer-title">
                     {previewItem.name}
                   </SheetTitle>
@@ -2387,6 +2436,15 @@ const FilesPage = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Modal 4: Public Share Link */}
+      <FileShareDialog
+        item={shareItem}
+        open={Boolean(shareItem)}
+        onOpenChange={(open) => {
+          if (!open) setShareItem(null);
+        }}
+      />
     </div>
   );
 };
