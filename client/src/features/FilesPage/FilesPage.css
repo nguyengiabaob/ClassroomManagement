@@ -219,6 +219,21 @@
   color: var(--fp-danger-ink);
 }
 
+.fp-icon-btn.is-office {
+  color: var(--brand-bold);
+}
+
+.fp-icon-btn.is-office:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: var(--action);
+}
+
+.fp-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* 2. Unified Workspace Sheet */
 .fp-sheet {
   position: relative;
@@ -1575,6 +1590,323 @@
 .fp-preview-dialog.is-fullscreen .fp-cad-stage {
   height: calc(100dvh - 196px);
   min-height: 480px;
+}
+
+/* Office Online & Built-in Quick Preview */
+.fp-office-stage {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: 1px solid var(--brand-border);
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.fp-office-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--brand-border);
+  background: var(--brand-fade);
+}
+
+.fp-office-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fp-office-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid #dfd6c3;
+  background: #ffffff;
+  color: #5c5140;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fp-office-pill.is-online {
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-bold);
+}
+
+.fp-office-pill.is-edit {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.fp-office-loading,
+.fp-office-error,
+.fp-office-unsupported {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 360px;
+  padding: 28px 20px;
+  text-align: center;
+  background: #faf8f4;
+}
+
+.fp-office-unsupported-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  border: 1px solid var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-bold);
+  display: grid;
+  place-items: center;
+}
+
+.fp-office-ext-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--brand-border);
+  background: #ffffff;
+  color: var(--brand-bold);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.fp-office-unsupported-title {
+  margin: 0;
+  max-width: 440px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--fp-ink);
+}
+
+.fp-office-unsupported-desc {
+  margin: 0;
+  max-width: 460px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fp-muted);
+}
+
+/* DOCX Paper Scroll Container */
+.fp-docx-scroll {
+  width: 100%;
+  height: 68dvh;
+  min-height: 440px;
+  overflow: auto;
+  background: #f5f2ea;
+  padding: 16px;
+}
+
+.fp-preview-dialog.is-fullscreen .fp-docx-scroll {
+  height: calc(100dvh - 216px);
+}
+
+.fp-docx-host {
+  min-width: 0;
+}
+
+.fp-docx-rendered .fp-docx-wrapper {
+  background: transparent !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.fp-docx-rendered .fp-docx-wrapper > section.fp-docx {
+  max-width: 100%;
+  box-shadow: 0 2px 10px rgba(26, 20, 9, 0.08);
+  border: 1px solid #e6decb;
+  border-radius: 4px;
+  margin-bottom: 0 !important;
+}
+
+/* Spreadsheet (.xlsx / .csv) Quick Preview */
+.fp-sheet-preview {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: #ffffff;
+}
+
+.fp-sheet-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--fp-border);
+  background: #faf8f4;
+}
+
+.fp-sheet-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+
+.fp-sheet-tab {
+  position: relative;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: transparent;
+  color: var(--fp-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.fp-sheet-tab:hover {
+  background: var(--brand-fade);
+  color: var(--brand-bold);
+}
+
+.fp-sheet-tab.is-active {
+  border-color: var(--fp-border);
+  background: #ffffff;
+  color: var(--brand-bold);
+  font-weight: 650;
+  margin-bottom: -1px;
+  padding-bottom: 8px;
+}
+
+.fp-sheet-meta {
+  padding-bottom: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fp-muted);
+  white-space: nowrap;
+}
+
+.fp-sheet-cap-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--brand-border);
+  background: var(--brand-fade);
+  color: var(--brand-bold);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fp-sheet-empty {
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--fp-muted);
+}
+
+.fp-sheet-table-wrap {
+  width: 100%;
+  height: 64dvh;
+  min-height: 400px;
+  overflow: auto;
+  background: #ffffff;
+}
+
+.fp-preview-dialog.is-fullscreen .fp-sheet-table-wrap {
+  height: calc(100dvh - 252px);
+}
+
+.fp-sheet-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.fp-sheet-table th,
+.fp-sheet-table td {
+  border-right: 1px solid #e6ecee;
+  border-bottom: 1px solid #e6ecee;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.fp-sheet-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f6f4ee;
+  color: #5c5140;
+  font-size: 11.5px;
+  font-weight: 650;
+  text-align: center !important;
+  min-width: 96px;
+}
+
+.fp-sheet-rn-col {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 44px;
+  min-width: 44px;
+  background: #efeae0;
+  color: #5c5140;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center !important;
+}
+
+.fp-sheet-rn {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 44px;
+  min-width: 44px;
+  background: #faf8f4;
+  color: var(--fp-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right !important;
+  user-select: none;
+}
+
+.fp-sheet-cell {
+  max-width: 340px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--fp-ink);
+  background: #ffffff;
+}
+
+.fp-sheet-table tbody tr:hover .fp-sheet-cell {
+  background: #fcfaf3;
+}
+
+.fp-oo-dialog {
+  max-width: 95vw !important;
+  max-height: 92dvh !important;
 }
 
 .fp-spec-box {
