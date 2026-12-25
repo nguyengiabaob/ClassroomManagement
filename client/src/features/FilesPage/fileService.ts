@@ -1,3 +1,5 @@
+import { isAxiosError } from "axios";
+import { toast } from "sonner";
 import { AxiosClient } from "../../shared/axios.client";
 
 // ==================== MODELS & DTOs (from IFileService & NestJS FileService) ====================
@@ -236,19 +238,195 @@ export const getFileKind = (name?: string | null, mimeType?: string | null): fil
   return "other";
 };
 
-export const getFileDownloadUrl = (url?: string | null): string => {
-  if (!url) return "";
-  const clean = url.trim().replace(/\\/g, "/");
-  const configuredBase = AxiosClient.init().defaults.baseURL;
-  const baseUrl = (configuredBase || "https://techserver.longdainam.com").replace(/\/+$/, "");
-  const full =
-    clean.startsWith("http://") || clean.startsWith("https://")
-      ? clean
-      : `${baseUrl}${clean.startsWith("/") ? "" : "/"}${clean}`;
+const DEFAULT_BACKEND_ORIGIN = "https://techserver.longdainam.com";
+
+const getConfiguredBackendBaseUrl = (): string => {
   try {
-    return decodeURI(full) === full ? encodeURI(full) : full;
+    const configuredBase = AxiosClient.init().defaults.baseURL;
+    if (configuredBase) return configuredBase;
   } catch {
-    return full;
+    // Fall back when AxiosClient/browser env is unavailable
+  }
+  return DEFAULT_BACKEND_ORIGIN;
+};
+
+export const isExternalHttpUrl = (
+  url?: string | null,
+  backendBaseUrl?: string,
+): boolean => {
+  if (!url) return false;
+  const clean = url.trim().replace(/\\/g, "/");
+  if (!clean) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return false;
+  }
+
+  const pathLower = parsed.pathname.toLowerCase();
+  if (pathLower === "/uploads" || pathLower.startsWith("/uploads/")) {
+    const knownOrigins = new Set<string>();
+    const candidates = [
+      backendBaseUrl ?? getConfiguredBackendBaseUrl(),
+      DEFAULT_BACKEND_ORIGIN,
+      typeof window !== "undefined" ? window.location.origin : "",
+    ];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      try {
+        knownOrigins.add(new URL(candidate).origin.toLowerCase());
+      } catch {
+        // Ignore relative or invalid baseURL values
+      }
+    }
+    if (knownOrigins.has(parsed.origin.toLowerCase())) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const sanitizeDownloadFileName = (name?: string | null): string => {
+  if (!name) return "";
+  const base = name.trim().split(/[/\\]/).pop() ?? "";
+  let cleaned = "";
+  for (const ch of base) {
+    const code = ch.charCodeAt(0);
+    cleaned += code < 32 || '<>:"|?*'.includes(ch) ? "_" : ch;
+  }
+  return cleaned.trim();
+};
+
+const parseContentDispositionFileName = (
+  header?: string | null,
+): string | undefined => {
+  if (!header) return undefined;
+
+  const utf8Match = header.match(/filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;\r\n]+)/i);
+  if (utf8Match?.[1]) {
+    const raw = utf8Match[1].trim().replace(/^["']|["']$/g, "");
+    try {
+      const decoded = sanitizeDownloadFileName(decodeURIComponent(raw));
+      if (decoded) return decoded;
+    } catch {
+      const fallback = sanitizeDownloadFileName(raw);
+      if (fallback) return fallback;
+    }
+  }
+
+  const quotedMatch = header.match(/filename\s*=\s*"([^"]+)"/i);
+  if (quotedMatch?.[1]) {
+    const clean = sanitizeDownloadFileName(quotedMatch[1]);
+    if (clean) return clean;
+  }
+
+  const plainMatch = header.match(/filename\s*=\s*([^;\r\n]+)/i);
+  if (plainMatch?.[1]) {
+    const clean = sanitizeDownloadFileName(plainMatch[1].replace(/^["']|["']$/g, ""));
+    if (clean) return clean;
+  }
+
+  return undefined;
+};
+
+export interface AuthenticatedFileBlob {
+  blob: Blob;
+  contentType: string;
+  fileName?: string;
+}
+
+export const fetchAuthenticatedFileBlob = async (
+  fileId: number,
+  signal?: AbortSignal,
+): Promise<AuthenticatedFileBlob> => {
+  const res = await AxiosClient.init().get<Blob>(`/api/file/download/${fileId}`, {
+    responseType: "blob",
+    signal,
+  });
+
+  const headers = res.headers as Record<string, unknown> | undefined;
+  const rawContentType =
+    typeof headers?.["content-type"] === "string"
+      ? headers["content-type"]
+      : res.data.type || "application/octet-stream";
+  const contentType =
+    rawContentType.split(";")[0].trim() || "application/octet-stream";
+  const rawDisposition =
+    typeof headers?.["content-disposition"] === "string"
+      ? headers["content-disposition"]
+      : undefined;
+  const fileName = parseContentDispositionFileName(rawDisposition);
+  const blob =
+    res.data.type || !contentType
+      ? res.data
+      : new Blob([res.data], { type: contentType });
+
+  return { blob, contentType, fileName };
+};
+
+export const getFileDownloadUrl = (url?: string | null): string => {
+  if (!url || !isExternalHttpUrl(url)) return "";
+  const clean = url.trim().replace(/\\/g, "/");
+  try {
+    return decodeURI(clean) === clean ? encodeURI(clean) : clean;
+  } catch {
+    return clean;
+  }
+};
+
+export const downloadFileAuthenticated = async (item: {
+  id: number;
+  name?: string;
+  fileName?: string;
+  originalName?: string | null;
+  url?: string | null;
+}): Promise<void> => {
+  if (isExternalHttpUrl(item.url)) {
+    const externalUrl = getFileDownloadUrl(item.url);
+    if (externalUrl) {
+      window.open(externalUrl, "_blank", "noopener,noreferrer");
+    }
+    return;
+  }
+
+  if (!Number.isInteger(item.id) || item.id <= 0) {
+    toast.error("Tệp không có đường dẫn tải hợp lệ");
+    return;
+  }
+
+  try {
+    const { blob, fileName } = await fetchAuthenticatedFileBlob(item.id);
+    const safeName =
+      sanitizeDownloadFileName(
+        fileName || item.originalName || item.fileName || item.name,
+      ) || `file-${item.id}`;
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = safeName;
+    anchor.rel = "noopener noreferrer";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch (err: unknown) {
+    const status = isAxiosError(err) ? err.response?.status : undefined;
+    if (status === 403) {
+      toast.error("Bạn không có quyền truy cập hoặc tải xuống tệp này");
+    } else if (status === 404) {
+      toast.error("Không tìm thấy tệp trên máy chủ");
+    } else if (status === 401) {
+      toast.error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại");
+    } else {
+      toast.error("Không thể tải tệp xuống. Vui lòng thử lại");
+    }
   }
 };
 

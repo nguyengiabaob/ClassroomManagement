@@ -62,17 +62,19 @@ import {
   parseAllowedExtensions,
 } from "@/features/Settings/settingsService";
 import { lookupEmployeeMeta } from "@/features/UserManagement/UserManagementService";
+import { isAxiosError } from "axios";
 import type { RootState } from "@/redux/store";
-import { AxiosClient } from "@/shared/axios.client";
 import {
   createFolder,
   deleteFile,
   deleteFolder,
+  downloadFileAuthenticated,
   extractFileList,
+  fetchAuthenticatedFileBlob,
   formatFileSize,
-  getFile,
   getFileDownloadUrl,
   getFiles,
+  isExternalHttpUrl,
   isImageFile,
   normalizeFileItem,
   normalizeFolderPath,
@@ -292,82 +294,173 @@ const getExtBadgeLabel = (item: Pick<fileItem, "kind" | "name" | "originalName">
   return ext && ext.length <= 4 ? ext : fallback;
 };
 
-function useResolvedImageUrl(
-  item?: Pick<fileItem, "id" | "kind" | "name" | "originalName" | "mimeType" | "url"> | null,
+const UNSAFE_IFRAME_EXTENSIONS = new Set([
+  "svg",
+  "html",
+  "htm",
+  "xhtml",
+  "mhtml",
+]);
+
+const isUnsafeIframeTarget = (
+  item: Pick<fileItem, "name" | "originalName" | "mimeType" | "url">,
+  resolvedContentType?: string,
+): boolean => {
+  const mime = (resolvedContentType || item.mimeType || "").toLowerCase();
+  if (mime.includes("svg") || mime.includes("html") || mime.includes("xhtml")) {
+    return true;
+  }
+  for (const candidate of [item.originalName, item.name, item.url]) {
+    if (!candidate) continue;
+    const clean = candidate.split("?")[0].split("#")[0];
+    const dot = clean.lastIndexOf(".");
+    if (
+      dot !== -1 &&
+      UNSAFE_IFRAME_EXTENSIONS.has(clean.slice(dot + 1).toLowerCase())
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+function useResolvedBlobUrl(
+  item?: Pick<
+    fileItem,
+    "id" | "kind" | "name" | "originalName" | "mimeType" | "url"
+  > | null,
+  enabled = true,
 ) {
-  const isImage = Boolean(item && isImageFile(item));
   const itemId = item?.id ?? 0;
-  const directUrl = isImage && item?.url ? getFileDownloadUrl(item.url) : "";
-  const itemKey = `${itemId}:${directUrl}`;
-  const [blobState, setBlobState] = useState<{
+  const externalUrl =
+    enabled && isExternalHttpUrl(item?.url) ? getFileDownloadUrl(item?.url) : "";
+  const shouldFetchBlob = Boolean(enabled && !externalUrl && itemId > 0);
+  const requestKey = shouldFetchBlob ? `${itemId}:${item?.url ?? ""}` : "";
+
+  const [blobResult, setBlobResult] = useState<{
     key: string;
     url: string;
+    contentType: string;
     failed: boolean;
+    errorStatus: number | null;
   } | null>(null);
-  const [retryKey, setRetryKey] = useState<string | null>(null);
+  const [externalFailedKey, setExternalFailedKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isImage) return;
-    const needsFallback = !directUrl || retryKey === itemKey;
-    if (!needsFallback) return;
+    if (!shouldFetchBlob || !requestKey) return;
 
+    const controller = new AbortController();
     let cancelled = false;
     let createdUrl = "";
 
-    const resolveFallback = async () => {
+    const loadBlob = async () => {
       try {
-        let targetUrl = directUrl;
-        if (!targetUrl && itemId > 0) {
-          const detail = await getFile(itemId);
-          if (detail.data?.url) {
-            targetUrl = getFileDownloadUrl(detail.data.url);
-          }
-        }
-        if (!targetUrl) {
-          if (!cancelled) setBlobState({ key: itemKey, url: "", failed: true });
-          return;
-        }
-        const blobRes = await AxiosClient.init().get<Blob>(targetUrl, {
-          responseType: "blob",
+        const { blob, contentType } = await fetchAuthenticatedFileBlob(
+          itemId,
+          controller.signal,
+        );
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setBlobResult({
+          key: requestKey,
+          url: createdUrl,
+          contentType: contentType.toLowerCase(),
+          failed: false,
+          errorStatus: null,
         });
-        createdUrl = URL.createObjectURL(blobRes.data);
-        if (!cancelled) {
-          setBlobState({ key: itemKey, url: createdUrl, failed: false });
-        } else {
-          URL.revokeObjectURL(createdUrl);
-        }
-      } catch {
-        if (!cancelled) {
-          setBlobState({ key: itemKey, url: "", failed: true });
-        }
+      } catch (err: unknown) {
+        if (cancelled || controller.signal.aborted) return;
+        const status = isAxiosError(err) ? (err.response?.status ?? null) : null;
+        setBlobResult({
+          key: requestKey,
+          url: "",
+          contentType: "",
+          failed: true,
+          errorStatus: status,
+        });
       }
     };
 
-    void resolveFallback();
+    void loadBlob();
     return () => {
       cancelled = true;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
+      controller.abort();
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
     };
-  }, [isImage, itemId, itemKey, directUrl, retryKey]);
+  }, [shouldFetchBlob, requestKey, itemId]);
 
-  if (!isImage) {
-    return { src: "", failed: true, onError: () => undefined };
+  if (!enabled) {
+    return {
+      src: "",
+      loading: false,
+      failed: false,
+      errorStatus: null as number | null,
+      contentType: "",
+      onError: () => undefined,
+    };
   }
 
-  const activeFallback = blobState?.key === itemKey ? blobState : null;
-  if (activeFallback) {
+  if (externalUrl) {
+    const extKey = `${itemId}:${externalUrl}`;
+    const failed = externalFailedKey === extKey;
     return {
-      src: activeFallback.url,
-      failed: activeFallback.failed,
-      onError: () => setBlobState({ key: itemKey, url: "", failed: true }),
+      src: failed ? "" : externalUrl,
+      loading: false,
+      failed,
+      errorStatus: null as number | null,
+      contentType: "",
+      onError: () => setExternalFailedKey(extKey),
+    };
+  }
+
+  if (!shouldFetchBlob) {
+    return {
+      src: "",
+      loading: false,
+      failed: true,
+      errorStatus: null as number | null,
+      contentType: "",
+      onError: () => undefined,
+    };
+  }
+
+  const active = blobResult?.key === requestKey ? blobResult : null;
+  if (!active) {
+    return {
+      src: "",
+      loading: true,
+      failed: false,
+      errorStatus: null as number | null,
+      contentType: "",
+      onError: () => undefined,
     };
   }
 
   return {
-    src: directUrl,
-    failed: false,
-    onError: () => setRetryKey(itemKey),
+    src: active.url,
+    loading: false,
+    failed: active.failed,
+    errorStatus: active.errorStatus,
+    contentType: active.contentType,
+    onError: () =>
+      setBlobResult({
+        key: requestKey,
+        url: "",
+        contentType: "",
+        failed: true,
+        errorStatus: null,
+      }),
   };
+}
+
+function useResolvedImageUrl(
+  item?: Pick<fileItem, "id" | "kind" | "name" | "originalName" | "mimeType" | "url"> | null,
+  enabled = true,
+) {
+  const isImage = Boolean(enabled && item && isImageFile(item));
+  return useResolvedBlobUrl(item, isImage);
 }
 
 const FileMedia = ({
@@ -377,8 +470,11 @@ const FileMedia = ({
   item: fileItem;
   variant: "list" | "grid";
 }) => {
-  const { src: imgUrl, failed, onError } = useResolvedImageUrl(item);
   const previewEnabled = loadAppSettings().files.imageThumbnailPreview;
+  const { src: imgUrl, failed, onError } = useResolvedImageUrl(
+    item,
+    previewEnabled,
+  );
   const showImage = Boolean(
     previewEnabled && isImageFile(item) && imgUrl && !failed,
   );
@@ -438,36 +534,151 @@ const FileMedia = ({
   );
 };
 
-const FilePreviewStage = ({ item }: { item: fileItem }) => {
-  const { src: resolvedImgUrl, failed, onError } = useResolvedImageUrl(item);
-  const directUrl = getFileDownloadUrl(item.url);
-
-  if (isImageFile(item) && resolvedImgUrl && !failed) {
-    return (
-      <div className="fp-preview-stage is-media">
-        <img
-          src={resolvedImgUrl}
-          alt={item.name}
-          className="fp-preview-img"
-          onError={onError}
-        />
-      </div>
-    );
-  }
-
-  if (item.kind === "pdf" && directUrl) {
-    return (
-      <div className="fp-preview-stage is-media">
-        <iframe
-          src={directUrl}
-          title={item.name}
-          className="fp-preview-pdf"
-        />
-      </div>
-    );
-  }
-
+const FilePreviewStage = ({
+  item,
+  onDownload,
+}: {
+  item: fileItem;
+  onDownload?: (item: fileItem) => void;
+}) => {
+  const isImage = isImageFile(item);
+  const isUnsafeIframe = isUnsafeIframeTarget(item);
+  const isPdf = item.kind === "pdf" && !isUnsafeIframe;
+  const {
+    src: resolvedImgUrl,
+    loading: imgLoading,
+    failed: imgFailed,
+    errorStatus: imgErrorStatus,
+    onError: onImgError,
+  } = useResolvedImageUrl(item, isImage);
+  const {
+    src: pdfUrl,
+    loading: pdfLoading,
+    failed: pdfFailed,
+    errorStatus: pdfErrorStatus,
+    contentType: pdfContentType,
+  } = useResolvedBlobUrl(item, isPdf);
   const previewVisual = FILE_VISUALS[item.kind] ?? FILE_VISUALS.other;
+
+  if (isImage) {
+    if (imgLoading) {
+      return (
+        <div className="fp-preview-stage" aria-busy="true">
+          <Loader2 size={22} className="animate-spin opacity-70" />
+          <span className="mt-3 text-xs opacity-65">
+            Đang tải ảnh xem trước...
+          </span>
+        </div>
+      );
+    }
+
+    if (resolvedImgUrl && !imgFailed) {
+      return (
+        <div className="fp-preview-stage is-media">
+          <img
+            src={resolvedImgUrl}
+            alt={item.name}
+            className="fp-preview-img"
+            onError={onImgError}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="fp-preview-stage">
+        <div
+          className="fp-preview-icon"
+          style={{
+            backgroundColor: previewVisual.tileBg,
+            borderColor: previewVisual.tileBorder,
+            color: previewVisual.accent,
+          }}
+        >
+          {previewVisual.renderGlyph(28)}
+        </div>
+        <span className="mt-3 text-center text-xs opacity-75">
+          {imgErrorStatus === 403
+            ? "Bạn không có quyền xem tệp ảnh này"
+            : "Không thể tải bản xem trước ảnh"}
+        </span>
+        {onDownload && imgErrorStatus !== 403 && (
+          <button
+            type="button"
+            className="fp-btn fp-btn-secondary fp-btn-sm mt-3"
+            onClick={() => onDownload(item)}
+          >
+            <Download size={14} />
+            Tải xuống tệp
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (isPdf) {
+    if (pdfLoading) {
+      return (
+        <div className="fp-preview-stage" aria-busy="true">
+          <Loader2 size={22} className="animate-spin opacity-70" />
+          <span className="mt-3 text-xs opacity-65">
+            Đang tải bản xem trước PDF...
+          </span>
+        </div>
+      );
+    }
+
+    const safePdfBlob =
+      Boolean(pdfUrl) &&
+      !pdfFailed &&
+      !isUnsafeIframeTarget(item, pdfContentType) &&
+      (!pdfContentType || pdfContentType.includes("pdf"));
+
+    if (safePdfBlob) {
+      return (
+        <div className="fp-preview-stage is-media">
+          <iframe
+            src={pdfUrl}
+            title={item.name}
+            className="fp-preview-pdf"
+          />
+        </div>
+      );
+    }
+
+    if (pdfFailed) {
+      return (
+        <div className="fp-preview-stage">
+          <div
+            className="fp-preview-icon"
+            style={{
+              backgroundColor: previewVisual.tileBg,
+              borderColor: previewVisual.tileBorder,
+              color: previewVisual.accent,
+            }}
+          >
+            {previewVisual.renderGlyph(28)}
+          </div>
+          <span className="mt-3 text-center text-xs opacity-75">
+            {pdfErrorStatus === 403
+              ? "Bạn không có quyền xem tệp PDF này"
+              : "Không thể tải bản xem trước PDF"}
+          </span>
+          {onDownload && pdfErrorStatus !== 403 && (
+            <button
+              type="button"
+              className="fp-btn fp-btn-secondary fp-btn-sm mt-3"
+              onClick={() => onDownload(item)}
+            >
+              <Download size={14} />
+              Tải xuống PDF
+            </button>
+          )}
+        </div>
+      );
+    }
+  }
+
   return (
     <div className="fp-preview-stage">
       <div
@@ -942,26 +1153,7 @@ const FilesPage = () => {
   };
 
   const handleOpenExternal = async (item: fileItem) => {
-    if (item.url) {
-      window.open(getFileDownloadUrl(item.url), "_blank", "noopener,noreferrer");
-      return;
-    }
-
-    try {
-      const res = await getFile(item.id);
-      const fileData = res.data;
-      if (fileData?.url) {
-        window.open(
-          getFileDownloadUrl(fileData.url),
-          "_blank",
-          "noopener,noreferrer",
-        );
-      } else {
-        toast.info("Tệp không có đường dẫn tải trực tiếp");
-      }
-    } catch {
-      toast.error("Không thể lấy đường dẫn tệp");
-    }
+    await downloadFileAuthenticated(item);
   };
 
   const handleRowClick = (item: fileItem) => {
@@ -1730,7 +1922,10 @@ const FilesPage = () => {
               </SheetHeader>
 
               <div className="fp-drawer-body">
-                <FilePreviewStage item={previewItem} />
+                <FilePreviewStage
+                  item={previewItem}
+                  onDownload={(file) => void handleOpenExternal(file)}
+                />
 
                 <div className="fp-spec-grid">
                   <div className="fp-spec-box">
