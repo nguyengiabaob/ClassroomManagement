@@ -1,6 +1,29 @@
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
 import { AxiosClient } from "../../shared/axios.client";
+import {
+  getCadFormat,
+  hasRasterCadThumbnail,
+  normalizeConversionStatus,
+  parsePreviewMetaJson,
+  resolve3dPreviewSource,
+  type CadFormat,
+  type CadPreviewCandidate,
+  type CadPreviewSource,
+  type FileConversionStatus,
+  type FilePreviewMeta,
+} from "./cadPreviewHelpers";
+
+export {
+  getCadFormat,
+  hasRasterCadThumbnail,
+  resolve3dPreviewSource,
+  type CadFormat,
+  type CadPreviewCandidate,
+  type CadPreviewSource,
+  type FileConversionStatus,
+  type FilePreviewMeta,
+};
 
 // ==================== MODELS & DTOs (from IFileService & NestJS FileService) ====================
 
@@ -19,6 +42,11 @@ export interface FileData {
   projectId: number;
   taskId?: number | null;
   uploadedBy: number;
+  previewUrl?: string | null;
+  previewMimeType?: string | null;
+  previewMetaJson?: FilePreviewMeta | string | null;
+  conversionStatus?: FileConversionStatus | null;
+  conversionError?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -139,7 +167,14 @@ export interface fileItem {
   path?: string;
   mimeType?: string | null;
   originalName?: string | null;
+  previewUrl?: string | null;
+  previewMimeType?: string | null;
+  previewMetaJson?: FilePreviewMeta | null;
+  conversionStatus?: FileConversionStatus;
+  conversionError?: string | null;
 }
+
+export type FileItem = fileItem;
 
 // ==================== UTILITY HELPERS ====================
 
@@ -186,7 +221,17 @@ export const isImageFile = (
   );
 };
 
-const DRAWING_EXTENSIONS = new Set(["dwg", "dxf", "cad", "rvt", "ifc", "skp"]);
+const DRAWING_EXTENSIONS = new Set([
+  "dwg",
+  "dxf",
+  "cad",
+  "rvt",
+  "rfa",
+  "ifc",
+  "skp",
+  "glb",
+  "gltf",
+]);
 const SHEET_EXTENSIONS = new Set(["xlsx", "xls", "csv", "ods"]);
 const DOC_EXTENSIONS = new Set(["docx", "doc", "odt", "rtf", "txt"]);
 const SLIDE_EXTENSIONS = new Set(["pptx", "ppt", "odp"]);
@@ -199,7 +244,12 @@ export const getFileKind = (name?: string | null, mimeType?: string | null): fil
   const mime = mimeType?.toLowerCase() || "";
   if (mime.startsWith("image/") || IMAGE_EXTENSIONS.has(ext)) return "image";
   if (mime.includes("pdf") || ext === "pdf") return "pdf";
-  if (DRAWING_EXTENSIONS.has(ext) || mime.includes("cad") || mime.includes("dwg"))
+  if (
+    DRAWING_EXTENSIONS.has(ext) ||
+    Boolean(getCadFormat(name, mimeType)) ||
+    mime.includes("cad") ||
+    mime.includes("dwg")
+  )
     return "drawing";
   if (
     SHEET_EXTENSIONS.has(ext) ||
@@ -336,6 +386,8 @@ const parseContentDispositionFileName = (
   return undefined;
 };
 
+export type FileDownloadVariant = "original" | "preview";
+
 export interface AuthenticatedFileBlob {
   blob: Blob;
   contentType: string;
@@ -344,9 +396,18 @@ export interface AuthenticatedFileBlob {
 
 export const fetchAuthenticatedFileBlob = async (
   fileId: number,
-  signal?: AbortSignal,
+  variantOrSignal?: FileDownloadVariant | AbortSignal,
+  signalArg?: AbortSignal,
 ): Promise<AuthenticatedFileBlob> => {
+  const variant: FileDownloadVariant =
+    variantOrSignal === "preview" || variantOrSignal === "original"
+      ? variantOrSignal
+      : "original";
+  const signal =
+    variantOrSignal instanceof AbortSignal ? variantOrSignal : signalArg;
+
   const res = await AxiosClient.init().get<Blob>(`/api/file/download/${fileId}`, {
+    params: variant === "preview" ? { variant: "preview" } : undefined,
     responseType: "blob",
     signal,
   });
@@ -551,6 +612,11 @@ export const normalizeFileItem = (
     folder,
     mimeType: item.mimeType,
     originalName: item.originalName,
+    previewUrl: item.previewUrl ?? null,
+    previewMimeType: item.previewMimeType ?? null,
+    previewMetaJson: parsePreviewMetaJson(item.previewMetaJson),
+    conversionStatus: normalizeConversionStatus(item.conversionStatus),
+    conversionError: item.conversionError ?? null,
   };
 };
 
@@ -683,6 +749,25 @@ export const updateFolder = async (oldName: string, newName: string) => {
  */
 export const deleteFolder = async (name: string) => {
   return await AxiosClient.post<void>("/api/file/deleteFolder", { name });
+};
+
+/**
+ * POST /api/file/:id/generate-preview
+ * Kích hoạt hoặc tạo lại bản xem trước 3D / thumbnail cho tệp CAD/BIM
+ * @returns Promise<FileItem>
+ */
+export const generateFilePreview = async (fileId: number): Promise<fileItem> => {
+  const res = await AxiosClient.post<FileData | { data?: FileData }>(
+    `/api/file/${fileId}/generate-preview`,
+  );
+  const payload =
+    res.data &&
+    typeof res.data === "object" &&
+    "data" in res.data &&
+    res.data.data
+      ? res.data.data
+      : res.data;
+  return normalizeFileItem(payload as FileData);
 };
 
 /**
