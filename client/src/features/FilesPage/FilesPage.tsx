@@ -5,15 +5,18 @@ import {
   Download,
   DraftingCompass,
   ExternalLink,
+  Eye,
   File,
   FileArchive,
   FileCode2,
+  FilePenLine,
   FileSpreadsheet,
   FileText,
   FileVideo,
   Folder,
   FolderOpen,
   FolderPlus,
+  Globe,
   Grid2X2,
   HardDrive,
   Image as ImageIcon,
@@ -53,6 +56,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { UserBadge } from "@/components/ui/user-badge";
+import { useLanguage } from "@/features/Language/LanguageContext";
 import { getProjects, type ProjectItem } from "@/features/Project/projectService";
 import {
   loadAppSettings,
@@ -70,6 +74,7 @@ import {
   fetchAuthenticatedFileBlob,
   formatFileSize,
   getCadFormat,
+  getFile,
   getFileDownloadUrl,
   getFiles,
   hasRasterCadThumbnail,
@@ -88,6 +93,16 @@ import {
 } from "./fileService";
 import { CadModelPreview } from "./CadModelPreview";
 import FileShareDialog from "./FileShareDialog";
+import { OfficeFallbackPreview } from "./OfficeFallbackPreview";
+import { OnlyOfficeEditorModal } from "./OnlyOfficeEditorModal";
+import {
+  fetchOnlyOfficeConfig,
+  getDocumentServerHostLabel,
+  getOfficeDocumentType,
+  isOfficeDocument,
+  normalizeOnlyOfficeLang,
+  type OnlyOfficeConfigResponse,
+} from "./onlyofficeService";
 import "./FilesPage.css";
 
 interface ApiError {
@@ -596,19 +611,151 @@ const FileMedia = ({
   );
 };
 
+const OfficePreviewStage = ({
+  item,
+  onDownload,
+  onOpenOnlyOffice,
+}: {
+  item: fileItem;
+  onDownload?: (item: fileItem) => void;
+  onOpenOnlyOffice?: (
+    item: fileItem,
+    config: OnlyOfficeConfigResponse,
+  ) => void;
+}) => {
+  const { language } = useLanguage();
+  const lang = normalizeOnlyOfficeLang(language);
+  const isEn = lang === "en";
+  const fileName = item.originalName || item.name;
+  const docType = getOfficeDocumentType(fileName, item.mimeType);
+
+  const requestKey = `${item.id}:${lang}`;
+  const [configState, setConfigState] = useState<{
+    key: string;
+    config: OnlyOfficeConfigResponse;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!item.id || item.id <= 0) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    fetchOnlyOfficeConfig(item.id, lang, controller.signal)
+      .then((cfg) => {
+        if (!cancelled) {
+          setConfigState({ key: requestKey, config: cfg });
+        }
+      })
+      .catch(() => {
+        if (!cancelled && !controller.signal.aborted) {
+          setConfigState({ key: requestKey, config: { configured: false } });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [item.id, lang, requestKey]);
+
+  const activeConfig =
+    configState?.key === requestKey ? configState.config : null;
+  const checking = activeConfig === null;
+  const isConfigured = Boolean(activeConfig?.configured);
+  const hostLabel = getDocumentServerHostLabel(activeConfig?.documentServerUrl);
+
+  const openOnlineLabel = isEn
+    ? docType === "slide"
+      ? "Open full-screen (PowerPoint Online)"
+      : "Open full-screen (Word / Excel Online)"
+    : docType === "slide"
+      ? "Mở toàn màn hình (PowerPoint Online)"
+      : "Mở toàn màn hình (Word / Excel Online)";
+
+  return (
+    <div className="fp-office-stage">
+      <div className="fp-office-bar">
+        <div className="fp-office-bar-meta">
+          {checking ? (
+            <span className="fp-office-pill">
+              <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+              {isEn
+                ? "Checking ONLYOFFICE..."
+                : "Đang kiểm tra ONLYOFFICE..."}
+            </span>
+          ) : isConfigured ? (
+            <>
+              <span className="fp-office-pill is-online">
+                <Globe size={12} aria-hidden="true" />
+                {hostLabel || "ONLYOFFICE Online"}
+              </span>
+              <span
+                className={`fp-office-pill ${activeConfig?.canEdit ? "is-edit" : ""}`}
+              >
+                {activeConfig?.canEdit ? (
+                  <FilePenLine size={11} aria-hidden="true" />
+                ) : (
+                  <Eye size={11} aria-hidden="true" />
+                )}
+                {activeConfig?.canEdit
+                  ? isEn
+                    ? "Editable"
+                    : "Có thể chỉnh sửa"
+                  : isEn
+                    ? "View only"
+                    : "Chỉ xem"}
+              </span>
+            </>
+          ) : (
+            <span className="fp-office-pill">
+              {isEn ? "Built-in quick preview" : "Xem nhanh tích hợp"}
+            </span>
+          )}
+        </div>
+
+        {isConfigured && activeConfig && onOpenOnlyOffice && (
+          <button
+            type="button"
+            className="fp-btn fp-btn-action fp-btn-sm"
+            onClick={() => onOpenOnlyOffice(item, activeConfig)}
+          >
+            <Maximize2 size={13} aria-hidden="true" />
+            {openOnlineLabel}
+          </button>
+        )}
+      </div>
+
+      <OfficeFallbackPreview
+        fileId={item.id}
+        fileName={fileName}
+        mimeType={item.mimeType}
+        onDownload={onDownload ? () => onDownload(item) : undefined}
+      />
+    </div>
+  );
+};
+
 const FilePreviewStage = ({
   item,
   onPreviewUpdated,
   onDownload,
+  onOpenOnlyOffice,
 }: {
   item: fileItem;
   onPreviewUpdated?: (updated: fileItem) => void;
   onDownload?: (item: fileItem) => void;
+  onOpenOnlyOffice?: (
+    item: fileItem,
+    config: OnlyOfficeConfigResponse,
+  ) => void;
 }) => {
   const cadFormat = getCadFormat(item.originalName || item.name, item.mimeType);
-  const isImage = !cadFormat && isImageFile(item);
+  const isOffice =
+    !cadFormat && isOfficeDocument(item.originalName || item.name, item.mimeType);
+  const isImage = !cadFormat && !isOffice && isImageFile(item);
   const isUnsafeIframe = isUnsafeIframeTarget(item);
-  const isPdf = !cadFormat && item.kind === "pdf" && !isUnsafeIframe;
+  const isPdf = !cadFormat && !isOffice && item.kind === "pdf" && !isUnsafeIframe;
   const {
     src: resolvedImgUrl,
     loading: imgLoading,
@@ -631,6 +778,16 @@ const FilePreviewStage = ({
         item={item}
         onPreviewUpdated={onPreviewUpdated}
         onDownload={onDownload}
+      />
+    );
+  }
+
+  if (isOffice) {
+    return (
+      <OfficePreviewStage
+        item={item}
+        onDownload={onDownload}
+        onOpenOnlyOffice={onOpenOnlyOffice}
       />
     );
   }
@@ -775,6 +932,8 @@ const FilePreviewStage = ({
 
 const FilesPage = () => {
   const currentUser = useSelector((state: RootState) => state.users);
+  const { language } = useLanguage();
+  const onlyOfficeLang = normalizeOnlyOfficeLang(language);
 
   const [viewMode, setViewMode] = useState<ViewMode>(
     () => loadAppSettings().files.defaultView,
@@ -793,6 +952,13 @@ const FilesPage = () => {
   // Quick Preview Modal
   const [previewItem, setPreviewItem] = useState<fileItem | null>(null);
   const [previewFullscreen, setPreviewFullscreen] = useState<boolean>(false);
+
+  // ONLYOFFICE Full-Screen Editor Modal
+  const [officeEditorTarget, setOfficeEditorTarget] = useState<{
+    item: fileItem;
+    initialConfig?: OnlyOfficeConfigResponse | null;
+  } | null>(null);
+  const [openingOfficeId, setOpeningOfficeId] = useState<number | null>(null);
 
   // Modal: Public Share Link
   const [shareItem, setShareItem] = useState<fileItem | null>(null);
@@ -1243,6 +1409,90 @@ const FilesPage = () => {
 
   const handleOpenExternal = async (item: fileItem) => {
     await downloadFileAuthenticated(item);
+  };
+
+  const handleOpenOnlyOffice = useCallback(
+    async (item: fileItem, preloadedConfig?: OnlyOfficeConfigResponse) => {
+      if (preloadedConfig?.configured) {
+        setOfficeEditorTarget({ item, initialConfig: preloadedConfig });
+        return;
+      }
+
+      setOpeningOfficeId(item.id);
+      try {
+        const cfg = await fetchOnlyOfficeConfig(item.id, onlyOfficeLang);
+        if (cfg.configured) {
+          setOfficeEditorTarget({ item, initialConfig: cfg });
+        } else {
+          toast.info(
+            onlyOfficeLang === "en"
+              ? "ONLYOFFICE server is not enabled — opening built-in quick preview."
+              : "Máy chủ ONLYOFFICE chưa bật — đang mở bản xem nhanh tích hợp.",
+          );
+          setPreviewItem(item);
+        }
+      } catch (err: unknown) {
+        const status = isAxiosError(err) ? err.response?.status : undefined;
+        if (status === 403) {
+          toast.error("Bạn không có quyền truy cập tệp này");
+        } else {
+          toast.info(
+            onlyOfficeLang === "en"
+              ? "Could not reach ONLYOFFICE — opening built-in quick preview."
+              : "Không thể kết nối ONLYOFFICE — đang mở bản xem nhanh tích hợp.",
+          );
+          setPreviewItem(item);
+        }
+      } finally {
+        setOpeningOfficeId((curr) => (curr === item.id ? null : curr));
+      }
+    },
+    [onlyOfficeLang],
+  );
+
+  const handleOfficeSavedOrClosed = useCallback(
+    (closedFileId?: number) => {
+      void loadFiles();
+      if (closedFileId && previewItem?.id === closedFileId) {
+        getFile(closedFileId)
+          .then((res) => {
+            const payload =
+              res.data &&
+              typeof res.data === "object" &&
+              "data" in res.data &&
+              (res.data as { data?: FileData }).data
+                ? (res.data as { data: FileData }).data
+                : res.data;
+            if (payload && typeof payload === "object") {
+              const refreshed = normalizeFileItem(payload);
+              setPreviewItem((prev) =>
+                prev && prev.id === refreshed.id ? refreshed : prev,
+              );
+            }
+          })
+          .catch(() => {
+            // Keep existing metadata if refresh fails
+          });
+      }
+    },
+    [loadFiles, previewItem?.id],
+  );
+
+  const renderOfficeQuickIcon = (item: fileItem, size = 14) => {
+    if (openingOfficeId === item.id) {
+      return <Loader2 size={size} className="animate-spin" aria-hidden="true" />;
+    }
+    const docType = getOfficeDocumentType(
+      item.originalName || item.name,
+      item.mimeType,
+    );
+    if (docType === "cell") {
+      return <FileSpreadsheet size={size} aria-hidden="true" />;
+    }
+    if (docType === "slide") {
+      return <Presentation size={size} aria-hidden="true" />;
+    }
+    return <FilePenLine size={size} aria-hidden="true" />;
   };
 
   const handleRowClick = (item: fileItem) => {
@@ -1713,6 +1963,13 @@ const FilesPage = () => {
                             item.originalName || item.name,
                             item.mimeType,
                           );
+                    const isOffice =
+                      item.kind !== "folder" &&
+                      !cadFormat &&
+                      isOfficeDocument(
+                        item.originalName || item.name,
+                        item.mimeType,
+                      );
 
                     return (
                       <tr
@@ -1772,6 +2029,26 @@ const FilesPage = () => {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="fp-row-actions">
+                            {isOffice && (
+                              <button
+                                type="button"
+                                className="fp-icon-btn is-office"
+                                title={
+                                  onlyOfficeLang === "en"
+                                    ? "Open Online"
+                                    : "Mở Online"
+                                }
+                                aria-label={
+                                  onlyOfficeLang === "en"
+                                    ? "Open Online"
+                                    : "Mở Online"
+                                }
+                                disabled={openingOfficeId === item.id}
+                                onClick={() => void handleOpenOnlyOffice(item)}
+                              >
+                                {renderOfficeQuickIcon(item, 15)}
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="fp-icon-btn"
@@ -1841,6 +2118,13 @@ const FilesPage = () => {
                         item.originalName || item.name,
                         item.mimeType,
                       );
+                const isOffice =
+                  item.kind !== "folder" &&
+                  !cadFormat &&
+                  isOfficeDocument(
+                    item.originalName || item.name,
+                    item.mimeType,
+                  );
                 return (
                   <div
                     className="fp-mobile-row"
@@ -1863,6 +2147,21 @@ const FilesPage = () => {
                       className="fp-row-actions"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {isOffice && (
+                        <button
+                          type="button"
+                          className="fp-icon-btn is-office"
+                          aria-label={
+                            onlyOfficeLang === "en"
+                              ? "Open Online"
+                              : "Mở Online"
+                          }
+                          disabled={openingOfficeId === item.id}
+                          onClick={() => void handleOpenOnlyOffice(item)}
+                        >
+                          {renderOfficeQuickIcon(item, 14)}
+                        </button>
+                      )}
                       {item.kind !== "folder" && (
                         <button
                           type="button"
@@ -1906,6 +2205,10 @@ const FilesPage = () => {
                 item.kind === "folder"
                   ? null
                   : getCadFormat(item.originalName || item.name, item.mimeType);
+              const isOffice =
+                item.kind !== "folder" &&
+                !cadFormat &&
+                isOfficeDocument(item.originalName || item.name, item.mimeType);
               const hasCardThumbnail =
                 isImageFile(item) || hasRasterCadThumbnail(item);
               const ownerInfo = resolveOwnerDisplay(item);
@@ -1914,6 +2217,22 @@ const FilesPage = () => {
                   className="fp-row-actions"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {isOffice && (
+                    <button
+                      type="button"
+                      className="fp-icon-btn is-office"
+                      title={
+                        onlyOfficeLang === "en" ? "Open Online" : "Mở Online"
+                      }
+                      aria-label={
+                        onlyOfficeLang === "en" ? "Open Online" : "Mở Online"
+                      }
+                      disabled={openingOfficeId === item.id}
+                      onClick={() => void handleOpenOnlyOffice(item)}
+                    >
+                      {renderOfficeQuickIcon(item, 14)}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="fp-icon-btn"
@@ -2183,6 +2502,9 @@ const FilesPage = () => {
                         item={previewItem}
                         onPreviewUpdated={handlePreviewUpdated}
                         onDownload={(file) => void handleOpenExternal(file)}
+                        onOpenOnlyOffice={(file, cfg) =>
+                          void handleOpenOnlyOffice(file, cfg)
+                        }
                       />
                     </div>
 
@@ -2488,6 +2810,33 @@ const FilesPage = () => {
         open={Boolean(shareItem)}
         onOpenChange={(open) => {
           if (!open) setShareItem(null);
+        }}
+      />
+
+      {/* Modal 5: ONLYOFFICE Full-Screen Editor */}
+      <OnlyOfficeEditorModal
+        open={Boolean(officeEditorTarget)}
+        fileId={officeEditorTarget?.item.id}
+        fileName={
+          officeEditorTarget?.item.originalName ||
+          officeEditorTarget?.item.name ||
+          ""
+        }
+        mimeType={officeEditorTarget?.item.mimeType}
+        initialConfig={officeEditorTarget?.initialConfig}
+        onClose={() => setOfficeEditorTarget(null)}
+        onSavedOrClosed={() =>
+          handleOfficeSavedOrClosed(officeEditorTarget?.item.id)
+        }
+        onSwitchToFallback={() => {
+          if (officeEditorTarget?.item) {
+            setPreviewItem(officeEditorTarget.item);
+          }
+        }}
+        onDownload={() => {
+          if (officeEditorTarget?.item) {
+            void handleOpenExternal(officeEditorTarget.item);
+          }
         }}
       />
     </div>

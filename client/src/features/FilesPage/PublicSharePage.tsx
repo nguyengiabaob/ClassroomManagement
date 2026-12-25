@@ -6,14 +6,18 @@ import {
   Download,
   Eye,
   File,
+  FileSpreadsheet,
   FileText,
   HardDrive,
   Loader2,
   Lock,
+  Maximize2,
+  Presentation,
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 
+import { useLanguage } from "@/features/Language/LanguageContext";
 import { formatFileSize } from "./fileService";
 import {
   getPublicFileContentUrl,
@@ -23,6 +27,14 @@ import {
   PublicFileError,
   type PublicFileMeta,
 } from "./fileShareService";
+import { OnlyOfficeEditorModal } from "./OnlyOfficeEditorModal";
+import {
+  fetchPublicOnlyOfficeConfig,
+  getOfficeDocumentType,
+  isOfficeDocument,
+  normalizeOnlyOfficeLang,
+  type OnlyOfficeConfigResponse,
+} from "./onlyofficeService";
 
 const getDisplayExtension = (fileName: string, mimeType?: string | null): string => {
   const clean = fileName.split("?")[0].split("#")[0];
@@ -51,6 +63,10 @@ const formatDateTime = (iso?: string | null): string => {
 };
 
 function PublicShareViewer({ token }: { token: string }) {
+  const { language } = useLanguage();
+  const ooLang = normalizeOnlyOfficeLang(language);
+  const isEn = ooLang === "en";
+
   const [meta, setMeta] = useState<PublicFileMeta | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(token.trim()));
   const [errorStatus, setErrorStatus] = useState<number | null>(
@@ -60,6 +76,11 @@ function PublicShareViewer({ token }: { token: string }) {
   const [retryCountdown, setRetryCountdown] = useState<number>(0);
   const [previewFailed, setPreviewFailed] = useState<boolean>(false);
   const [reloadTick, setReloadTick] = useState<number>(0);
+  const [officeConfigState, setOfficeConfigState] = useState<{
+    key: string;
+    config: OnlyOfficeConfigResponse;
+  } | null>(null);
+  const [officeModalOpen, setOfficeModalOpen] = useState<boolean>(false);
 
   const retry = useCallback(() => {
     if (retryCountdown > 0) return;
@@ -139,6 +160,47 @@ function PublicShareViewer({ token }: { token: string }) {
     meta !== null &&
     !previewFailed &&
     isPreviewablePublicPdf(meta.mimeType, meta.fileName);
+
+  const isOffice =
+    meta !== null && isOfficeDocument(meta.fileName, meta.mimeType);
+  const officeDocType = meta
+    ? getOfficeDocumentType(meta.fileName, meta.mimeType)
+    : null;
+  const officeConfigKey =
+    isOffice && token.trim() ? `${token.trim()}:${meta.fileName}:${ooLang}` : "";
+
+  useEffect(() => {
+    if (!officeConfigKey) return;
+
+    const controller = new AbortController();
+    let active = true;
+
+    fetchPublicOnlyOfficeConfig(token, ooLang, controller.signal)
+      .then((cfg) => {
+        if (active) {
+          setOfficeConfigState({ key: officeConfigKey, config: cfg });
+        }
+      })
+      .catch(() => {
+        if (active && !controller.signal.aborted) {
+          setOfficeConfigState({
+            key: officeConfigKey,
+            config: { configured: false },
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [officeConfigKey, token, ooLang]);
+
+  const officeConfig =
+    officeConfigState?.key === officeConfigKey
+      ? officeConfigState.config
+      : null;
+  const canOpenOfficeOnline = Boolean(officeConfig?.configured);
 
   const extBadge = meta ? getDisplayExtension(meta.fileName, meta.mimeType) : "";
   const isGoneOrNotFound = errorStatus === 404 || errorStatus === 410;
@@ -271,22 +333,35 @@ function PublicShareViewer({ token }: { token: string }) {
               </div>
             </div>
 
-            {meta.allowDownload ? (
-              <a
-                href={downloadUrl}
-                download={meta.fileName}
-                rel="noopener noreferrer"
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-[#9e762c] bg-[#b88d3e] px-4 text-xs font-semibold text-white no-underline transition-colors hover:bg-[#9e762c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b88d3e]"
-              >
-                <Download size={15} aria-hidden="true" />
-                Tải xuống
-              </a>
-            ) : (
-              <span className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-[#e0d8c7] bg-white px-3.5 text-xs font-semibold text-[#5c5140]">
-                <Lock size={13} aria-hidden="true" />
-                Chỉ xem
-              </span>
-            )}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {canOpenOfficeOnline && (
+                <button
+                  type="button"
+                  onClick={() => setOfficeModalOpen(true)}
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-[#1d4ed8] bg-[#2563eb] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1d4ed8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb]"
+                >
+                  <Maximize2 size={14} aria-hidden="true" />
+                  {isEn ? "Open Office Online" : "Mở xem Office Online"}
+                </button>
+              )}
+
+              {meta.allowDownload ? (
+                <a
+                  href={downloadUrl}
+                  download={meta.fileName}
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-[#9e762c] bg-[#b88d3e] px-4 text-xs font-semibold text-white no-underline transition-colors hover:bg-[#9e762c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b88d3e]"
+                >
+                  <Download size={15} aria-hidden="true" />
+                  Tải xuống
+                </a>
+              ) : (
+                <span className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-[#e0d8c7] bg-white px-3.5 text-xs font-semibold text-[#5c5140]">
+                  <Lock size={13} aria-hidden="true" />
+                  Chỉ xem
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Safe Preview Area */}
@@ -330,32 +405,74 @@ function PublicShareViewer({ token }: { token: string }) {
             ) : (
               <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[12px] border border-[#e4dccb] bg-white px-6 py-10 text-center">
                 <div className="grid size-14 place-items-center rounded-[14px] border border-[#ead4a8] bg-[#fdf8ec] text-[#855f1b]">
-                  <File size={26} aria-hidden="true" />
+                  {officeDocType === "cell" ? (
+                    <FileSpreadsheet size={26} aria-hidden="true" />
+                  ) : officeDocType === "slide" ? (
+                    <Presentation size={26} aria-hidden="true" />
+                  ) : isOffice ? (
+                    <FileText size={26} aria-hidden="true" />
+                  ) : (
+                    <File size={26} aria-hidden="true" />
+                  )}
                 </div>
                 <p className="max-w-full break-all text-[14.5px] font-semibold text-[#1e1c22]">
                   {meta.fileName}
                 </p>
                 <p className="max-w-[440px] text-[12.5px] leading-[1.55] text-[#5c5140]">
-                  Định dạng tệp này không được hiển thị trực tiếp để đảm bảo an
-                  toàn bảo mật.{" "}
-                  {meta.allowDownload
-                    ? "Bạn có thể tải tệp về máy để mở."
-                    : "Liên kết này hiện ở chế độ chỉ xem."}
+                  {canOpenOfficeOnline
+                    ? isEn
+                      ? "This Office document can be opened in view-only mode with ONLYOFFICE Online."
+                      : "Tài liệu Office này có thể mở trực tiếp ở chế độ chỉ xem bằng ONLYOFFICE Online."
+                    : `Định dạng tệp này không được hiển thị trực tiếp để đảm bảo an toàn bảo mật. ${
+                        meta.allowDownload
+                          ? "Bạn có thể tải tệp về máy để mở."
+                          : "Liên kết này hiện ở chế độ chỉ xem."
+                      }`}
                 </p>
-                {meta.allowDownload && (
-                  <a
-                    href={downloadUrl}
-                    download={meta.fileName}
-                    rel="noopener noreferrer"
-                    className="mt-1 inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#9e762c] bg-[#b88d3e] px-4 text-xs font-semibold text-white no-underline hover:bg-[#9e762c]"
-                  >
-                    <Download size={14} aria-hidden="true" />
-                    Tải xuống ({formatFileSize(meta.size)})
-                  </a>
-                )}
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                  {canOpenOfficeOnline && (
+                    <button
+                      type="button"
+                      onClick={() => setOfficeModalOpen(true)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#1d4ed8] bg-[#2563eb] px-4 text-xs font-semibold text-white hover:bg-[#1d4ed8]"
+                    >
+                      <Maximize2 size={14} aria-hidden="true" />
+                      {isEn ? "Open Office Online" : "Mở xem Office Online"}
+                    </button>
+                  )}
+                  {meta.allowDownload && (
+                    <a
+                      href={downloadUrl}
+                      download={meta.fileName}
+                      rel="noopener noreferrer"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#9e762c] bg-[#b88d3e] px-4 text-xs font-semibold text-white no-underline hover:bg-[#9e762c]"
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      Tải xuống ({formatFileSize(meta.size)})
+                    </a>
+                  )}
+                </div>
               </div>
             )}
           </div>
+
+          {canOpenOfficeOnline && (
+            <OnlyOfficeEditorModal
+              open={officeModalOpen}
+              fileName={meta.fileName}
+              mimeType={meta.mimeType}
+              publicToken={token}
+              initialConfig={officeConfig}
+              onClose={() => setOfficeModalOpen(false)}
+              onDownload={
+                meta.allowDownload
+                  ? () => {
+                      window.open(downloadUrl, "_blank", "noopener,noreferrer");
+                    }
+                  : undefined
+              }
+            />
+          )}
         </>
       )}
     </section>
