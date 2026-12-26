@@ -4,6 +4,8 @@ import {
   CalendarRange,
   Check,
   CheckCheck,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   HardHat,
   Hash,
@@ -101,10 +103,21 @@ const TEAM_SHORT_LABELS: Record<string, string> = {
   "Ban An toàn HSE": "An toàn HSE",
 };
 
-function formatShortDayMonth(isoDate: string): string {
-  const parts = isoDate.split("-");
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}/${parts[1]}`;
+const WEEKDAY_LABELS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+
+function toIsoDate(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function getShortPersonName(fullName: string): string {
+  const parts = fullName.replace(/\([^)]*\)/g, "").trim().split(/\s+/);
+  return parts[parts.length - 1] || fullName;
+}
+
+function getRecordBadgeLabel(rec: EmployeeAttendanceRecord): string {
+  if (rec.status === "Đúng giờ") return rec.checkIn !== "--:--" ? rec.checkIn : "Đủ ca";
+  if (rec.status === "Đi muộn") return rec.checkIn !== "--:--" ? rec.checkIn : "Muộn";
+  return rec.status === "Nghỉ phép" ? "Phép" : "Vắng";
 }
 
 const ATTENDANCE_STATUSES: AttendanceStatus[] = [
@@ -426,8 +439,12 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
   const [statusFilter, setStatusFilter] = useState<"Tất cả" | AttendanceStatus>(
     "Tất cả",
   );
-  const [teamFilter, setTeamFilter] = useState<string>("Tất cả");
   const [viewMode, setViewMode] = useState<"roster" | "timeline">("roster");
+  const [calendarMonth, setCalendarMonth] = useState<{
+    year: number;
+    month: number;
+  } | null>(null);
+  const [selectedCalDate, setSelectedCalDate] = useState<string | null>(null);
 
   // Create / Edit Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -490,51 +507,19 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
     return { total, onTime, late, absent, presentCount, attendanceRate };
   }, [employees]);
 
-  const teamCoverRows = useMemo(() => {
-    const orderedTeams = [
-      ...TEAM_OPTIONS.filter((t) => employees.some((e) => e.team === t)),
-      ...Array.from(new Set(employees.map((e) => e.team))).filter(
-        (t) => !TEAM_OPTIONS.includes(t),
-      ),
-    ];
-
-    return orderedTeams.map((teamName) => {
-      const members = employees.filter((e) => e.team === teamName);
-      const present = members.filter(
-        (e) => e.status === "Đúng giờ" || e.status === "Đi muộn",
-      ).length;
-      const late = members.filter((e) => e.status === "Đi muộn").length;
-      const off = members.length - present;
-      const pct =
-        members.length > 0 ? Math.round((present / members.length) * 100) : 0;
-
-      return {
-        team: teamName,
-        shortLabel: TEAM_SHORT_LABELS[teamName] ?? teamName,
-        total: members.length,
-        present,
-        late,
-        off,
-        pct,
-      };
-    });
-  }, [employees]);
-
   const filteredEmployees = useMemo(() => {
     const q = searchQuery.trim().toLocaleLowerCase("vi");
     return employees.filter((emp) => {
       const matchesStatus =
         statusFilter === "Tất cả" || emp.status === statusFilter;
-      const matchesTeam =
-        teamFilter === "Tất cả" || emp.team === teamFilter;
       const matchesQuery =
         !q ||
         `${emp.code} ${emp.name} ${emp.role} ${emp.team} ${emp.phone}`
           .toLocaleLowerCase("vi")
           .includes(q);
-      return matchesStatus && matchesTeam && matchesQuery;
+      return matchesStatus && matchesQuery;
     });
-  }, [employees, searchQuery, statusFilter, teamFilter]);
+  }, [employees, searchQuery, statusFilter]);
 
   const groupedEmployees = useMemo(() => {
     const orderedTeams = [
@@ -555,15 +540,66 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
     });
   }, [filteredEmployees]);
 
-  const timelineDates = useMemo(() => {
-    const set = new Set<string>();
-    employees.forEach((emp) => {
+  const recordsByDate = useMemo(() => {
+    const map = new Map<
+      string,
+      Array<{ emp: ProjectEmployee; rec: EmployeeAttendanceRecord }>
+    >();
+    filteredEmployees.forEach((emp) => {
       (emp.attendanceHistory ?? []).forEach((rec) => {
-        if (rec.date) set.add(rec.date);
+        if (!rec.date) return;
+        const list = map.get(rec.date) ?? [];
+        list.push({ emp, rec });
+        map.set(rec.date, list);
       });
     });
-    return Array.from(set).sort().slice(-6);
-  }, [employees]);
+    return map;
+  }, [filteredEmployees]);
+
+  const latestRecordDate = useMemo(() => {
+    const allDates = Array.from(recordsByDate.keys()).sort();
+    return allDates[allDates.length - 1] ?? attendanceDate;
+  }, [recordsByDate, attendanceDate]);
+
+  const activeCalendarMonth = useMemo(() => {
+    if (calendarMonth) return calendarMonth;
+    const [y, m] = latestRecordDate.split("-").map(Number);
+    if (y && m) return { year: y, month: m - 1 };
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  }, [calendarMonth, latestRecordDate]);
+
+  const calendarCells = useMemo(() => {
+    const { year, month } = activeCalendarMonth;
+    const firstDay = new Date(year, month, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const totalSlots = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+
+    return Array.from({ length: totalSlots }, (_, idx) => {
+      const d = new Date(year, month, idx - startOffset + 1);
+      const iso = toIsoDate(d.getFullYear(), d.getMonth(), d.getDate());
+      const weekday = idx % 7;
+      return {
+        iso,
+        day: d.getDate(),
+        inMonth: d.getMonth() === month,
+        isWeekend: weekday >= 5,
+      };
+    });
+  }, [activeCalendarMonth]);
+
+  const shiftCalendarMonth = (delta: number) => {
+    const next = new Date(
+      activeCalendarMonth.year,
+      activeCalendarMonth.month + delta,
+      1,
+    );
+    setCalendarMonth({ year: next.getFullYear(), month: next.getMonth() });
+  };
+
+  const activeCalDate = selectedCalDate ?? latestRecordDate;
+  const activeCalEntries = recordsByDate.get(activeCalDate) ?? [];
 
   const handleQuickAttendanceChange = (
     emp: ProjectEmployee,
@@ -906,222 +942,94 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
     stats.total > 0 ? Math.round((stats.late / stats.total) * 100) : 0;
   const offPct = Math.max(0, 100 - onTimePct - latePct);
   const hasActiveFilter =
-    statusFilter !== "Tất cả" ||
-    teamFilter !== "Tất cả" ||
-    searchQuery.trim() !== "";
+    statusFilter !== "Tất cả" || searchQuery.trim() !== "";
 
   return (
     <section className="emp-ladder" aria-label="Quản lý chấm công nhân lực">
       {/* Framed Header Band */}
       <header className="emp-header">
-        <div className="emp-header__left">
-          <span className="emp-header__mark" aria-hidden="true">
-            <UsersRound size={18} />
-          </span>
-          <div className="emp-header__copy">
-            <h2 className="emp-header__title">
-              Điểm danh &amp; Tổ đội hiện trường
-            </h2>
-            <p className="emp-header__finding">
-              Hiện diện{" "}
-              <strong>
-                {stats.presentCount}/{stats.total} người
-              </strong>{" "}
-              ({stats.attendanceRate}%) ·{" "}
-              <span className="emp-finding-chip is-ontime">
-                {stats.onTime} đúng giờ
-              </span>{" "}
-              ·{" "}
-              <span
-                className={`emp-finding-chip ${stats.late > 0 ? "is-late" : ""}`}
-              >
-                {stats.late} đi muộn
-              </span>{" "}
-              ·{" "}
-              <span
-                className={`emp-finding-chip ${stats.absent > 0 ? "is-absent" : ""}`}
-              >
-                {stats.absent} nghỉ / vắng
-              </span>{" "}
-              · Định biên {project.expectedPersonnel} người
-            </p>
-          </div>
-        </div>
-
-        <div className="emp-header__actions">
-          <div
-            className="emp-view-switch"
-            role="group"
-            aria-label="Chế độ xem nhân sự"
-          >
-            <button
-              type="button"
-              className={`emp-view-btn ${viewMode === "roster" ? "is-active" : ""}`}
-              aria-pressed={viewMode === "roster"}
-              onClick={() => setViewMode("roster")}
-            >
-              <ListChecks size={14} />
-              <span>Điểm danh ngày</span>
-            </button>
-            <button
-              type="button"
-              className={`emp-view-btn ${viewMode === "timeline" ? "is-active" : ""}`}
-              aria-pressed={viewMode === "timeline"}
-              onClick={() => setViewMode("timeline")}
-            >
-              <CalendarRange size={14} />
-              <span>Lịch ca 6 ngày</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="emp-secondary-btn"
-            onClick={handleMarkAllPresent}
-          >
-            <CheckCheck size={14} />
-            <span>Chấm công tất cả</span>
-          </button>
-
-          <button
-            type="button"
-            className="emp-primary-btn"
-            onClick={openCreateModal}
-          >
-            <UserPlus size={14} />
-            <span>Thêm nhân sự</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Signature Cover Matrix Strip (Accent Ladder by Site Trade Team) */}
-      <div
-        className="emp-cover-strip"
-        role="group"
-        aria-label="Quân số hiện diện theo tổ đội"
-      >
-        <button
-          type="button"
-          data-tone="all"
-          className={`emp-cover-cell ${teamFilter === "Tất cả" ? "is-selected" : ""}`}
-          onClick={() => setTeamFilter("Tất cả")}
-        >
-          <div className="emp-cover-top">
-            <span className="emp-cover-name">Toàn công trường</span>
-            <span className="emp-cover-num">
-              {stats.presentCount}
-              <small>/{stats.total}</small>
+        <div className="emp-header__top">
+          <div className="emp-header__left">
+            <span className="emp-header__mark" aria-hidden="true">
+              <UsersRound size={18} />
             </span>
+            <div className="emp-header__copy">
+              <h2 className="emp-header__title">
+                Điểm danh &amp; Tổ đội hiện trường
+              </h2>
+              <p className="emp-header__finding">
+                Hiện diện{" "}
+                <strong>
+                  {stats.presentCount}/{stats.total} người
+                </strong>{" "}
+                ({stats.attendanceRate}%) ·{" "}
+                <span className="emp-finding-chip is-ontime">
+                  {stats.onTime} đúng giờ
+                </span>{" "}
+                ·{" "}
+                <span
+                  className={`emp-finding-chip ${stats.late > 0 ? "is-late" : ""}`}
+                >
+                  {stats.late} đi muộn
+                </span>{" "}
+                ·{" "}
+                <span
+                  className={`emp-finding-chip ${stats.absent > 0 ? "is-absent" : ""}`}
+                >
+                  {stats.absent} nghỉ / vắng
+                </span>{" "}
+                · Định biên {project.expectedPersonnel} người
+              </p>
+            </div>
           </div>
-          <div className="emp-cover-track">
+
+          <div className="emp-header__actions">
             <div
-              className="emp-cover-fill"
-              style={{ width: `${stats.attendanceRate}%` }}
-            />
-          </div>
-          <span className="emp-cover-meta">
-            {teamCoverRows.length} tổ đội chuyên môn
-          </span>
-        </button>
-
-        {teamCoverRows.map((row) => {
-          const isSelected = teamFilter === row.team;
-          const hasAlert = row.late > 0 || row.off > 0;
-          const alertText =
-            row.late > 0 && row.off > 0
-              ? `${row.late} muộn · ${row.off} vắng`
-              : row.late > 0
-                ? `${row.late} đi muộn`
-                : row.off > 0
-                  ? `${row.off} nghỉ / vắng`
-                  : "Đủ quân số ca sáng";
-          return (
-            <button
-              key={row.team}
-              type="button"
-              data-tone={getTeamTone(row.team)}
-              className={`emp-cover-cell ${isSelected ? "is-selected" : ""}`}
-              onClick={() =>
-                setTeamFilter(isSelected ? "Tất cả" : row.team)
-              }
-              title={row.team}
+              className="emp-view-switch"
+              role="group"
+              aria-label="Chế độ xem nhân sự"
             >
-              <div className="emp-cover-top">
-                <span className="emp-cover-name">{row.shortLabel}</span>
-                <span className="emp-cover-num">
-                  {row.present}
-                  <small>/{row.total}</small>
-                </span>
-              </div>
-              <div className="emp-cover-track">
-                <div
-                  className={`emp-cover-fill ${hasAlert ? "is-warn" : ""}`}
-                  style={{ width: `${row.pct}%` }}
-                />
-              </div>
-              <span className={`emp-cover-meta ${hasAlert ? "is-warn" : ""}`}>
-                {alertText}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Controls Bar Directly Above Ledger */}
-      <div className="emp-controls">
-        <div
-          className="emp-filter-pills"
-          role="tablist"
-          aria-label="Lọc theo trạng thái chấm công"
-        >
-          {ATTENDANCE_FILTERS.map((filterName) => {
-            const count =
-              filterName === "Tất cả"
-                ? employees.length
-                : employees.filter((e) => e.status === filterName).length;
-            const active = statusFilter === filterName;
-            return (
               <button
-                key={filterName}
                 type="button"
-                role="tab"
-                data-tone={getStatusFilterTone(filterName)}
-                aria-selected={active}
-                className={`emp-filter-chip ${active ? "is-active" : ""}`}
-                onClick={() => setStatusFilter(filterName)}
+                className={`emp-view-btn ${viewMode === "roster" ? "is-active" : ""}`}
+                aria-pressed={viewMode === "roster"}
+                onClick={() => setViewMode("roster")}
               >
-                {filterName !== "Tất cả" && (
-                  <span
-                    className="emp-status-dot"
-                    style={{
-                      backgroundColor: getAttendanceDotColor(filterName),
-                    }}
-                    aria-hidden="true"
-                  />
-                )}
-                <span>{filterName}</span>
-                <span className="emp-filter-count">{count}</span>
+                <ListChecks size={14} />
+                <span>Điểm danh ngày</span>
               </button>
-            );
-          })}
+              <button
+                type="button"
+                className={`emp-view-btn ${viewMode === "timeline" ? "is-active" : ""}`}
+                aria-pressed={viewMode === "timeline"}
+                onClick={() => setViewMode("timeline")}
+              >
+                <CalendarRange size={14} />
+                <span>Lịch</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="emp-secondary-btn"
+              onClick={handleMarkAllPresent}
+            >
+              <CheckCheck size={14} />
+              <span>Chấm công tất cả</span>
+            </button>
+
+            <button
+              type="button"
+              className="emp-primary-btn"
+              onClick={openCreateModal}
+            >
+              <UserPlus size={14} />
+              <span>Thêm nhân sự</span>
+            </button>
+          </div>
         </div>
 
-        <div className="emp-controls-right">
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("Tất cả");
-                setTeamFilter("Tất cả");
-                setSearchQuery("");
-              }}
-              className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[#6d4d13] hover:bg-[#f6ebd5]"
-            >
-              <X size={13} />
-              <span>Xóa lọc</span>
-            </button>
-          )}
-
+        <div className="emp-header__controls">
           <label className="emp-search">
             <Search size={14} aria-hidden="true" />
             <input
@@ -1142,7 +1050,71 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
               aria-label="Chọn ngày chấm công"
             />
           </label>
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter("Tất cả");
+                setSearchQuery("");
+              }}
+              className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[#6d4d13] hover:bg-[#f6ebd5]"
+            >
+              <X size={13} />
+              <span>Xóa lọc</span>
+            </button>
+          )}
         </div>
+      </header>
+
+      {/* Clickable Attendance Status Filter Cards */}
+      <div
+        className="emp-filter-cards"
+        role="group"
+        aria-label="Lọc theo trạng thái chấm công"
+      >
+        {ATTENDANCE_FILTERS.map((filterName) => {
+          const count =
+            filterName === "Tất cả"
+              ? employees.length
+              : employees.filter((e) => e.status === filterName).length;
+          const share =
+            employees.length > 0
+              ? Math.round((count / employees.length) * 100)
+              : 0;
+          const active = statusFilter === filterName;
+          return (
+            <button
+              key={filterName}
+              type="button"
+              data-tone={getStatusFilterTone(filterName)}
+              aria-pressed={active}
+              className={`emp-filter-card ${active ? "is-active" : ""}`}
+              onClick={() =>
+                setStatusFilter(
+                  active && filterName !== "Tất cả" ? "Tất cả" : filterName,
+                )
+              }
+            >
+              <span className="emp-filter-card__label">
+                {filterName !== "Tất cả" && (
+                  <span
+                    className="emp-status-dot"
+                    style={{
+                      backgroundColor: getAttendanceDotColor(filterName),
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{filterName}</span>
+              </span>
+              <span className="emp-filter-card__value">
+                <strong className="emp-filter-count">{count}</strong>
+                <small>{share}%</small>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Open Ledger or 6-Day Timeline */}
@@ -1165,108 +1137,150 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
             </Button>
           </div>
         ) : viewMode === "timeline" ? (
-          <>
-            <div className="emp-table-wrap">
-              <table className="emp-tl-table">
-                <thead>
-                  <tr>
-                    <th>Nhân sự</th>
-                    {timelineDates.map((isoDate, idx) => {
-                      const isToday = idx === timelineDates.length - 1;
-                      return (
-                        <th
-                          key={isoDate}
-                          className={isToday ? "is-today" : ""}
-                        >
-                          {formatShortDayMonth(isoDate)}
-                        </th>
-                      );
-                    })}
-                    <th className="is-num">Tổng công</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEmployees.map((emp) => {
-                    const historyMap = new Map(
-                      (emp.attendanceHistory ?? []).map((r) => [r.date, r]),
-                    );
-                    const totalUnits = timelineDates.reduce(
-                      (sum, d) => sum + Number(historyMap.get(d)?.workUnits ?? 0),
-                      0,
-                    );
-                    return (
-                      <tr key={emp.id} onClick={() => openEditModal(emp)}>
-                        <td>
-                          <div className="emp-person-copy">
-                            <UserBadge
-                              name={emp.name}
-                              role={emp.role}
-                              department={emp.team}
-                              size="sm"
-                              nameClassName="emp-name-trigger"
-                            />
-                            <span className="emp-person-meta pl-[34px]">
-                              {emp.code} · {TEAM_SHORT_LABELS[emp.team] ?? emp.team}
-                            </span>
-                          </div>
-                        </td>
+          <div className="emp-cal">
+            <div className="emp-cal-header">
+              <h3 className="emp-cal-title">
+                Tháng {activeCalendarMonth.month + 1}, {activeCalendarMonth.year}
+              </h3>
+              <div className="emp-cal-nav">
+                <button
+                  type="button"
+                  className="emp-cal-nav-btn"
+                  aria-label="Tháng trước"
+                  onClick={() => shiftCalendarMonth(-1)}
+                >
+                  <ChevronLeft size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="emp-cal-today-btn"
+                  onClick={() => {
+                    const [y, m] = latestRecordDate.split("-").map(Number);
+                    if (y && m) setCalendarMonth({ year: y, month: m - 1 });
+                    setSelectedCalDate(latestRecordDate);
+                  }}
+                >
+                  Gần nhất
+                </button>
+                <button
+                  type="button"
+                  className="emp-cal-nav-btn"
+                  aria-label="Tháng sau"
+                  onClick={() => shiftCalendarMonth(1)}
+                >
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
 
-                        {timelineDates.map((isoDate, idx) => {
-                          const rec = historyMap.get(isoDate);
-                          const isToday = idx === timelineDates.length - 1;
-                          if (!rec) {
-                            return (
-                              <td
-                                key={isoDate}
-                                className={isToday ? "is-today" : ""}
-                              >
-                                <span className="emp-tl-empty-dash">—</span>
-                              </td>
-                            );
-                          }
-                          const label =
-                            rec.status === "Đúng giờ"
-                              ? rec.checkIn !== "--:--"
-                                ? rec.checkIn
-                                : "Đủ ca"
-                              : rec.status === "Đi muộn"
-                                ? rec.checkIn !== "--:--"
-                                  ? rec.checkIn
-                                  : "Muộn"
-                                : rec.status === "Nghỉ phép"
-                                  ? "Phép"
-                                  : "Vắng";
-                          return (
-                            <td
-                              key={isoDate}
-                              className={isToday ? "is-today" : ""}
-                            >
+            <div className="emp-cal-grid-wrap">
+              <div className="emp-cal-weekdays" role="row">
+                {WEEKDAY_LABELS.map((label, idx) => (
+                  <span
+                    key={label}
+                    className={idx >= 5 ? "is-weekend" : ""}
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+
+              <div className="emp-cal-grid" role="grid">
+                {calendarCells.map((cell) => {
+                  const entries = recordsByDate.get(cell.iso) ?? [];
+                  const isToday = cell.iso === latestRecordDate;
+                  const isSelected = cell.iso === activeCalDate;
+                  const visible = entries.slice(0, 3);
+                  const extraCount = entries.length - visible.length;
+
+                  return (
+                    <div
+                      key={cell.iso}
+                      role="gridcell"
+                      aria-selected={isSelected}
+                      className={`emp-cal-cell ${!cell.inMonth ? "is-outside" : ""} ${cell.isWeekend ? "is-weekend" : ""} ${isToday ? "is-today" : ""} ${isSelected ? "is-selected" : ""}`}
+                      onClick={() => {
+                        setSelectedCalDate(cell.iso);
+                        if (!cell.inMonth) {
+                          const [y, m] = cell.iso.split("-").map(Number);
+                          if (y && m) setCalendarMonth({ year: y, month: m - 1 });
+                        }
+                      }}
+                    >
+                      <span className="emp-cal-day">{cell.day}</span>
+                      <div className="emp-cal-entries">
+                        {visible.map(({ emp, rec }) => (
+                          <UserBadge
+                            key={emp.id}
+                            name={emp.name}
+                            role={emp.role}
+                            department={emp.team}
+                            date={formatDateViShort(rec.date)}
+                            trigger={
                               <button
                                 type="button"
-                                className={`emp-tl-mark ${getStatusChipClass(rec.status)}`}
-                                title={`${formatDateViShort(rec.date)}: ${rec.status} (${rec.workUnits.toFixed(2)} công) — ${rec.note}`}
+                                className={`emp-cal-pill emp-tl-mark ${getStatusChipClass(rec.status)}`}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   openEditModal(emp);
                                 }}
                               >
-                                {label}
+                                <span className="emp-cal-pill-name">
+                                  {getShortPersonName(emp.name)}
+                                </span>
+                                <span className="emp-cal-pill-time">
+                                  {getRecordBadgeLabel(rec)}
+                                </span>
                               </button>
-                            </td>
-                          );
-                        })}
-
-                        <td className="is-num">
-                          <strong className="text-[13px] font-semibold text-[#111111]">
-                            {totalUnits.toFixed(2)}
-                          </strong>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                            }
+                          />
+                        ))}
+                        {extraCount > 0 && (
+                          <span className="emp-cal-more">+{extraCount} khác</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+
+            {activeCalEntries.length > 0 && (
+              <div className="emp-cal-detail">
+                <div className="emp-cal-detail-head">
+                  <strong>
+                    Chi tiết ngày {formatDateViShort(activeCalDate)}
+                  </strong>
+                  <span>{activeCalEntries.length} bản ghi</span>
+                </div>
+                <div className="emp-cal-detail-list">
+                  {activeCalEntries.map(({ emp, rec }) => (
+                    <button
+                      key={emp.id}
+                      type="button"
+                      className="emp-cal-detail-row"
+                      onClick={() => openEditModal(emp)}
+                    >
+                      <span className="emp-cal-detail-person">
+                        <UserBadge
+                          name={emp.name}
+                          role={emp.role}
+                          department={emp.team}
+                          size="sm"
+                          nameClassName="emp-name-trigger"
+                        />
+                      </span>
+                      <span className={`emp-tl-mark ${getStatusChipClass(rec.status)}`}>
+                        {rec.status} · {getRecordBadgeLabel(rec)}
+                      </span>
+                      <span className="emp-cal-detail-units">
+                        {rec.workUnits.toFixed(2)} công
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="emp-tl-legend">
               <div className="emp-tl-legend-items">
@@ -1287,9 +1301,9 @@ export default function EmployeeManager({ project }: { project: ProjectItem }) {
                   Vắng mặt
                 </span>
               </div>
-              <span>Nhấn vào ô ngày bất kỳ để sửa nhật ký công chi tiết</span>
+              <span>Nhấn vào ngày để xem danh sách, nhấn nhân sự để sửa công</span>
             </div>
-          </>
+          </div>
         ) : (
           <>
             <div className="emp-table-wrap emp-table-wrap--roster">

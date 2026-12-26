@@ -11,6 +11,7 @@ import {
   type ProjectItem,
 } from "../projectService";
 import {
+  ArrowLeft,
   ArrowUpRight,
   Banknote,
   CheckCircle2,
@@ -233,8 +234,13 @@ export default function ProjectDetail() {
       <div className="project-detail-app">
         <main className="project-detail-content">
           <p role="alert">{result.error}</p>
-          <Button onClick={retry}>Thử lại</Button>
-          <Link to="/projects">Quay lại danh sách dự án</Link>
+          <div className="project-detail-state-actions">
+            <Button onClick={retry}>Thử lại</Button>
+            <Link to="/projects" className="project-detail-back-link">
+              <ArrowLeft size={15} aria-hidden="true" />
+              {isEn ? "Back to Projects" : "Quay lại danh sách dự án"}
+            </Link>
+          </div>
         </main>
       </div>
     );
@@ -246,7 +252,10 @@ export default function ProjectDetail() {
         <main className="project-detail-content">
           <h1>Không tìm thấy dự án</h1>
           <p role="alert">Mã dự án {projectId} không tồn tại.</p>
-          <Link to="/projects">Quay lại danh sách dự án</Link>
+          <Link to="/projects" className="project-detail-back-link">
+            <ArrowLeft size={15} aria-hidden="true" />
+            {isEn ? "Back to Projects" : "Quay lại danh sách dự án"}
+          </Link>
         </main>
       </div>
     );
@@ -387,6 +396,13 @@ export default function ProjectDetail() {
     >
       <main className="project-detail-main">
         <section className="project-detail-content">
+          <div className="project-detail-top-nav">
+            <Link to="/projects" className="project-detail-back-link">
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>{isEn ? "Back to Projects" : "Quay lại danh sách dự án"}</span>
+            </Link>
+          </div>
+
           <div className="project-detail-title-row">
             <div className="project-detail-title-copy">
               <div className="project-detail-badges">

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
-import { Briefcase, Building2 } from "lucide-react";
+import { Briefcase, Building2, CalendarDays } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -128,11 +128,13 @@ export interface UserBadgeProps {
   name: string;
   role?: string;
   department?: string;
+  date?: string;
   avatarUrl?: string;
   size?: "xs" | "sm" | "md";
   showName?: boolean;
   className?: string;
   nameClassName?: string;
+  trigger?: ReactElement;
 }
 
 const AVATAR_SIZES = {
@@ -145,11 +147,13 @@ export function UserBadge({
   name,
   role,
   department,
+  date,
   avatarUrl,
   size = "sm",
   showName = true,
   className,
   nameClassName,
+  trigger,
 }: UserBadgeProps) {
   const safeName = name?.trim() || "—";
   const tone = getToneForName(safeName);
@@ -159,35 +163,39 @@ export function UserBadge({
 
   return (
     <TooltipPrimitive.Root>
-      <TooltipPrimitive.Trigger
-        render={
-          <span
-            tabIndex={0}
-            className={cn(
-              "inline-flex max-w-full min-w-0 cursor-default items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]/35",
-              className,
-            )}
+      {trigger ? (
+        <TooltipPrimitive.Trigger render={trigger} />
+      ) : (
+        <TooltipPrimitive.Trigger
+          render={
+            <span
+              tabIndex={0}
+              className={cn(
+                "inline-flex max-w-full min-w-0 cursor-default items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]/35",
+                className,
+              )}
+            />
+          }
+        >
+          <UserAvatarCircle
+            name={safeName}
+            avatarUrl={avatarUrl}
+            tone={tone}
+            sizeClass={avatarCfg.box}
+            textClass={avatarCfg.text}
           />
-        }
-      >
-        <UserAvatarCircle
-          name={safeName}
-          avatarUrl={avatarUrl}
-          tone={tone}
-          sizeClass={avatarCfg.box}
-          textClass={avatarCfg.text}
-        />
-        {showName && (
-          <span
-            className={cn(
-              "truncate text-[13px] font-medium text-[#111111]",
-              nameClassName,
-            )}
-          >
-            {safeName}
-          </span>
-        )}
-      </TooltipPrimitive.Trigger>
+          {showName && (
+            <span
+              className={cn(
+                "truncate text-[13px] font-medium text-[#111111]",
+                nameClassName,
+              )}
+            >
+              {safeName}
+            </span>
+          )}
+        </TooltipPrimitive.Trigger>
+      )}
 
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Positioner
@@ -251,6 +259,25 @@ export function UserBadge({
                   </span>
                 </div>
               </div>
+
+              {date && (
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-6 shrink-0 place-items-center rounded-md border border-[#ead4a8] bg-[#fdf8ec] text-[#855f1b]"
+                  >
+                    <CalendarDays size={12} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-[10.5px] font-medium text-[#64748b]">
+                      Ngày
+                    </span>
+                    <span className="block truncate font-semibold text-[#111111] tabular-nums">
+                      {date}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-2.5">
                 <span
