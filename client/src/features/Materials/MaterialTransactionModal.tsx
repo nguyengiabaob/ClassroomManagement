@@ -113,6 +113,29 @@ export default function MaterialTransactionModal({
     return map;
   }, [projectRows]);
 
+  const catalogById = useMemo(() => {
+    const map = new Map<number, MaterialCatalogItem>();
+    for (const item of catalog) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [catalog]);
+
+  const resolveSuggestedUnitCost = (
+    type: MaterialTxType,
+    materialId: number,
+  ): number => {
+    const row = rowByMaterialId.get(materialId);
+    const cat = catalogById.get(materialId);
+    if (type === "SITE_ISSUE" || type === "SITE_RETURN") {
+      return row?.avgUnitCost || row?.plannedUnitPrice || cat?.referencePrice || 0;
+    }
+    if (type === "PURCHASE_IMPORT") {
+      return cat?.referencePrice || row?.plannedUnitPrice || row?.avgUnitCost || 0;
+    }
+    return row?.avgUnitCost || cat?.referencePrice || row?.plannedUnitPrice || 0;
+  };
+
   const materialOptions = useMemo(() => {
     const map = new Map<
       number,
@@ -135,7 +158,7 @@ export default function MaterialTransactionModal({
           code: item.code,
           name: item.name,
           unit: item.unit,
-          defaultPrice: item.defaultUnitPrice,
+          defaultPrice: item.referencePrice,
         });
       }
     }
@@ -173,12 +196,9 @@ export default function MaterialTransactionModal({
       : materialOptions[0]
         ? String(materialOptions[0].id)
         : "";
-    const firstMat = materialOptions.find((m) => String(m.id) === firstId);
-    const firstRow = firstId ? rowByMaterialId.get(Number(firstId)) : undefined;
-    const defaultCost =
-      initialType === "SITE_ISSUE" || initialType === "SITE_RETURN"
-        ? firstRow?.avgUnitCost || firstMat?.defaultPrice || 0
-        : firstMat?.defaultPrice || 0;
+    const defaultCost = firstId
+      ? resolveSuggestedUnitCost(initialType, Number(firstId))
+      : 0;
     return [
       {
         key: nextLineKey(),
@@ -205,13 +225,24 @@ export default function MaterialTransactionModal({
     });
   }, [lines, vatPct, freightCost, isPurchase]);
 
+  const handleChangeTxType = (nextType: MaterialTxType) => {
+    if (nextType === txType) return;
+    setTxType(nextType);
+    setLines((prev) =>
+      prev.map((line) => {
+        const matId = Number(line.materialId);
+        if (!Number.isInteger(matId) || matId <= 0) return line;
+        const suggested = resolveSuggestedUnitCost(nextType, matId);
+        return {
+          ...line,
+          unitCost: suggested > 0 ? String(Math.round(suggested)) : "",
+        };
+      }),
+    );
+  };
+
   const handleSelectMaterial = (lineIdx: number, nextMatId: string) => {
-    const mat = materialOptions.find((m) => String(m.id) === nextMatId);
-    const row = rowByMaterialId.get(Number(nextMatId));
-    const suggestedCost =
-      txType === "SITE_ISSUE" || txType === "SITE_RETURN"
-        ? row?.avgUnitCost || mat?.defaultPrice || 0
-        : mat?.defaultPrice || 0;
+    const suggestedCost = resolveSuggestedUnitCost(txType, Number(nextMatId));
     setLines((prev) =>
       prev.map((line, idx) =>
         idx === lineIdx
@@ -231,11 +262,9 @@ export default function MaterialTransactionModal({
       (opt) => !lines.some((l) => l.materialId === String(opt.id)),
     );
     const picked = unused ?? materialOptions[0];
-    const row = picked ? rowByMaterialId.get(picked.id) : undefined;
-    const suggestedCost =
-      txType === "SITE_ISSUE" || txType === "SITE_RETURN"
-        ? row?.avgUnitCost || picked?.defaultPrice || 0
-        : picked?.defaultPrice || 0;
+    const suggestedCost = picked
+      ? resolveSuggestedUnitCost(txType, picked.id)
+      : 0;
     setLines((prev) => [
       ...prev,
       {
@@ -399,7 +428,7 @@ export default function MaterialTransactionModal({
                   <button
                     key={type}
                     type="button"
-                    onClick={() => setTxType(type)}
+                    onClick={() => handleChangeTxType(type)}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[12px] font-semibold transition-colors ${
                       active
                         ? "border-[#b88d3e] bg-[#fdf8ec] text-[#855f1b]"
@@ -711,12 +740,12 @@ export default function MaterialTransactionModal({
                           )}
 
                         {isPurchase &&
-                          Number(freightCost) > 0 &&
+                          (Number(vatPct) > 0 || Number(freightCost) > 0) &&
                           linePreview && (
                             <div className="text-[11px] text-[#64748b] tabular-nums">
                               {isEn
-                                ? "Est. landed unit cost (incl. freight)"
-                                : "Đơn giá nhập kho dự kiến (gồm vận chuyển)"}
+                                ? "Est. landed unit cost (incl. VAT & freight)"
+                                : "Đơn giá nhập kho dự kiến (gồm VAT & vận chuyển)"}
                               : <strong>{formatVnd(linePreview.landedUnitCost)}</strong>
                             </div>
                           )}

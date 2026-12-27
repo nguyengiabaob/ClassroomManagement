@@ -62,9 +62,9 @@ export interface ProjectCostConfigData {
   defaultContingencyPct: number;
   defaultProfitPct: number;
   defaultVatPct: number;
-  otRateWeekday: number;
-  otRateWeekend: number;
-  otRateHoliday: number;
+  otNormalMultiplier: number;
+  otWeekendMultiplier: number;
+  otHolidayMultiplier: number;
   approvalRequiredAbove: number | null;
   updatedAt?: string | null;
 }
@@ -83,7 +83,7 @@ export interface QuotationCategoryBreakdownItem {
   categoryCode: string;
   name: string;
   amount: number;
-  sharePct: number;
+  pct: number;
 }
 
 export interface ProjectQuotationItemData {
@@ -99,9 +99,9 @@ export interface ProjectQuotationItemData {
   areaFactor: number;
   materialUnitPrice: number;
   laborUnitPrice: number;
-  equipmentUnitPrice: number;
+  machineUnitPrice: number;
   unitPrice: number;
-  amount: number;
+  lineTotal: number;
   budgetCategoryCode?: string | null;
   materialCatalogId?: number | null;
   note?: string | null;
@@ -157,8 +157,7 @@ export interface ProjectQuotationSummary {
 }
 
 export interface ProjectQuotationDetail extends ProjectQuotationSummary {
-  notes?: string | null;
-  terms?: string | null;
+  note?: string | null;
   sections: ProjectQuotationSectionData[];
   categoryBreakdown: QuotationCategoryBreakdownItem[];
 }
@@ -173,8 +172,9 @@ export interface QuotationTemplateItemData {
   areaFactor: number;
   materialUnitPrice: number;
   laborUnitPrice: number;
-  equipmentUnitPrice: number;
+  machineUnitPrice: number;
   unitPrice: number;
+  lineTotal?: number;
   budgetCategoryCode?: string | null;
   materialCatalogId?: number | null;
   note?: string | null;
@@ -242,9 +242,9 @@ export const PROJECT_PROFILE_PRESETS: ProjectProfilePreset[] = [
       defaultContingencyPct: 3,
       defaultProfitPct: 12,
       defaultVatPct: 8,
-      otRateWeekday: 1.5,
-      otRateWeekend: 2.0,
-      otRateHoliday: 3.0,
+      otNormalMultiplier: 1.5,
+      otWeekendMultiplier: 2.0,
+      otHolidayMultiplier: 3.0,
       approvalRequiredAbove: 50_000_000,
     },
   },
@@ -266,9 +266,9 @@ export const PROJECT_PROFILE_PRESETS: ProjectProfilePreset[] = [
       defaultContingencyPct: 5,
       defaultProfitPct: 10,
       defaultVatPct: 8,
-      otRateWeekday: 1.5,
-      otRateWeekend: 2.0,
-      otRateHoliday: 3.0,
+      otNormalMultiplier: 1.5,
+      otWeekendMultiplier: 2.0,
+      otHolidayMultiplier: 3.0,
       approvalRequiredAbove: 100_000_000,
     },
   },
@@ -290,9 +290,9 @@ export const PROJECT_PROFILE_PRESETS: ProjectProfilePreset[] = [
       defaultContingencyPct: 3,
       defaultProfitPct: 12,
       defaultVatPct: 8,
-      otRateWeekday: 1.5,
-      otRateWeekend: 2.0,
-      otRateHoliday: 3.0,
+      otNormalMultiplier: 1.5,
+      otWeekendMultiplier: 2.0,
+      otHolidayMultiplier: 3.0,
       approvalRequiredAbove: 30_000_000,
     },
   },
@@ -314,9 +314,9 @@ export const PROJECT_PROFILE_PRESETS: ProjectProfilePreset[] = [
       defaultContingencyPct: 3,
       defaultProfitPct: 10,
       defaultVatPct: 8,
-      otRateWeekday: 1.5,
-      otRateWeekend: 2.0,
-      otRateHoliday: 3.0,
+      otNormalMultiplier: 1.5,
+      otWeekendMultiplier: 2.0,
+      otHolidayMultiplier: 3.0,
       approvalRequiredAbove: null,
     },
   },
@@ -329,16 +329,12 @@ export interface BudgetCategoryOption {
 }
 
 export const DEFAULT_BUDGET_CATEGORIES: BudgetCategoryOption[] = [
-  { code: "STRUCT", nameVi: "Kết cấu & Phần thô", nameEn: "Structure & Core" },
-  { code: "ARCH", nameVi: "Hoàn thiện & Kiến trúc", nameEn: "Architecture & Finishing" },
-  { code: "MEP", nameVi: "Cơ điện & PCCC (M&E)", nameEn: "M&E & Fire Safety" },
-  { code: "INTERIOR", nameVi: "Nội thất & Trang trí", nameEn: "Interior & Fit-out" },
-  { code: "MAT", nameVi: "Vật tư xây dựng", nameEn: "Materials" },
-  { code: "LABOR", nameVi: "Nhân công & Tổ đội", nameEn: "Labor & Crews" },
-  { code: "EQUIP", nameVi: "Máy thi công & Thiết bị", nameEn: "Equipment & Machinery" },
-  { code: "SUBCON", nameVi: "Thầu phụ chuyên ngành", nameEn: "Subcontractors" },
-  { code: "OVERHEAD", nameVi: "Chi phí chung & Biện pháp", nameEn: "General & Preliminaries" },
-  { code: "OTHER", nameVi: "Hạng mục khác", nameEn: "Other" },
+  { code: "STRUCTURE", nameVi: "Kết cấu & Phần thô", nameEn: "Structure & Core" },
+  { code: "ME_FIRE", nameVi: "Cơ điện & PCCC (M&E)", nameEn: "M&E & Fire Safety" },
+  { code: "LABOR_OPS", nameVi: "Nhân công & Tổ đội", nameEn: "Labor & Operations" },
+  { code: "MACHINE", nameVi: "Máy thi công & Thiết bị", nameEn: "Machinery & Equipment" },
+  { code: "CONTINGENCY", nameVi: "Dự phòng & Phát sinh", nameEn: "Contingency & Variation" },
+  { code: "GENERAL", nameVi: "Chi phí chung & Khác", nameEn: "General & Preliminaries" },
 ];
 
 export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
@@ -360,7 +356,7 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
         code: "I",
         name: "Phần móng & Ngầm",
         pricingMode: "AREA_PACKAGE",
-        budgetCategoryCode: "STRUCT",
+        budgetCategoryCode: "STRUCTURE",
         items: [
           {
             sortOrder: 1,
@@ -371,9 +367,9 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
             areaFactor: 0.5,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 5_800_000,
-            budgetCategoryCode: "STRUCT",
+            budgetCategoryCode: "STRUCTURE",
           },
         ],
       },
@@ -382,7 +378,7 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
         code: "II",
         name: "Phần thân & Hoàn thiện chìa khóa trao tay",
         pricingMode: "AREA_PACKAGE",
-        budgetCategoryCode: "ARCH",
+        budgetCategoryCode: "STRUCTURE",
         items: [
           {
             sortOrder: 1,
@@ -393,9 +389,9 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
             areaFactor: 1,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 6_200_000,
-            budgetCategoryCode: "ARCH",
+            budgetCategoryCode: "STRUCTURE",
           },
           {
             sortOrder: 2,
@@ -406,9 +402,9 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
             areaFactor: 0.5,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 5_800_000,
-            budgetCategoryCode: "STRUCT",
+            budgetCategoryCode: "STRUCTURE",
           },
         ],
       },
@@ -432,7 +428,7 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
         code: "I",
         name: "Kết cấu móng & Khung thép",
         pricingMode: "DETAILED_BREAKDOWN",
-        budgetCategoryCode: "STRUCT",
+        budgetCategoryCode: "STRUCTURE",
         items: [
           {
             sortOrder: 1,
@@ -443,9 +439,9 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
             areaFactor: 1,
             materialUnitPrice: 1_350_000,
             laborUnitPrice: 320_000,
-            equipmentUnitPrice: 180_000,
+            machineUnitPrice: 180_000,
             unitPrice: 1_850_000,
-            budgetCategoryCode: "STRUCT",
+            budgetCategoryCode: "STRUCTURE",
           },
           {
             sortOrder: 2,
@@ -456,9 +452,9 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
             areaFactor: 1,
             materialUnitPrice: 15_500_000,
             laborUnitPrice: 4_200_000,
-            equipmentUnitPrice: 650_000,
+            machineUnitPrice: 650_000,
             unitPrice: 20_350_000,
-            budgetCategoryCode: "STRUCT",
+            budgetCategoryCode: "STRUCTURE",
           },
         ],
       },
@@ -482,7 +478,7 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
         code: "I",
         name: "Hệ thống Điện & Chiếu sáng",
         pricingMode: "UNIT_RATE",
-        budgetCategoryCode: "MEP",
+        budgetCategoryCode: "ME_FIRE",
         items: [
           {
             sortOrder: 1,
@@ -493,9 +489,9 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
             areaFactor: 1,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 28_500_000,
-            budgetCategoryCode: "MEP",
+            budgetCategoryCode: "ME_FIRE",
           },
           {
             sortOrder: 2,
@@ -506,9 +502,9 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
             areaFactor: 1,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 620_000,
-            budgetCategoryCode: "MEP",
+            budgetCategoryCode: "ME_FIRE",
           },
         ],
       },
@@ -532,7 +528,7 @@ export const SYSTEM_FALLBACK_TEMPLATES: QuotationTemplateData[] = [
         code: "I",
         name: "Hạng mục chính",
         pricingMode: null,
-        budgetCategoryCode: "STRUCT",
+        budgetCategoryCode: "STRUCTURE",
         items: [],
       },
     ],
@@ -754,22 +750,71 @@ export function normalizeProjectCostConfig(
       raw.defaultVatPct ?? raw.default_vat_pct,
       presetDefaults.defaultVatPct,
     ),
-    otRateWeekday: toNonNegativeNumber(
-      raw.otRateWeekday ?? raw.ot_rate_weekday,
-      presetDefaults.otRateWeekday,
+    otNormalMultiplier: toNonNegativeNumber(
+      raw.otNormalMultiplier ??
+        raw.ot_normal_multiplier ??
+        raw.otRateWeekday ??
+        raw.ot_rate_weekday,
+      presetDefaults.otNormalMultiplier,
     ),
-    otRateWeekend: toNonNegativeNumber(
-      raw.otRateWeekend ?? raw.ot_rate_weekend,
-      presetDefaults.otRateWeekend,
+    otWeekendMultiplier: toNonNegativeNumber(
+      raw.otWeekendMultiplier ??
+        raw.ot_weekend_multiplier ??
+        raw.otRateWeekend ??
+        raw.ot_rate_weekend,
+      presetDefaults.otWeekendMultiplier,
     ),
-    otRateHoliday: toNonNegativeNumber(
-      raw.otRateHoliday ?? raw.ot_rate_holiday,
-      presetDefaults.otRateHoliday,
+    otHolidayMultiplier: toNonNegativeNumber(
+      raw.otHolidayMultiplier ??
+        raw.ot_holiday_multiplier ??
+        raw.otRateHoliday ??
+        raw.ot_rate_holiday,
+      presetDefaults.otHolidayMultiplier,
     ),
     approvalRequiredAbove: toNullableNonNegativeNumber(
       raw.approvalRequiredAbove ?? raw.approval_required_above,
     ),
     updatedAt: toOptionalString(raw.updatedAt ?? raw.updated_at),
+  };
+}
+
+export interface ProjectCostConfigUpdatePayload {
+  profileCode: ProjectProfileCode;
+  defaultPricingMode: QuotationPricingMode;
+  materialCostPolicy: MaterialCostPolicy;
+  enableCentralWarehouse: boolean;
+  enableDailyAttendance: boolean;
+  enableSubcontract: boolean;
+  enableSalaryAllocation: boolean;
+  defaultOverheadPct: number;
+  defaultContingencyPct: number;
+  defaultProfitPct: number;
+  defaultVatPct: number;
+  otNormalMultiplier: number;
+  otWeekendMultiplier: number;
+  otHolidayMultiplier: number;
+  approvalRequiredAbove: number | null;
+}
+
+export function buildProjectCostConfigUpdatePayload(
+  config: ProjectCostConfigData,
+): ProjectCostConfigUpdatePayload {
+  return {
+    profileCode: config.profileCode,
+    defaultPricingMode: config.defaultPricingMode,
+    materialCostPolicy: config.materialCostPolicy,
+    enableCentralWarehouse: Boolean(config.enableCentralWarehouse),
+    enableDailyAttendance: Boolean(config.enableDailyAttendance),
+    enableSubcontract: Boolean(config.enableSubcontract),
+    enableSalaryAllocation: Boolean(config.enableSalaryAllocation),
+    defaultOverheadPct: toNonNegativeNumber(config.defaultOverheadPct, 0),
+    defaultContingencyPct: toNonNegativeNumber(config.defaultContingencyPct, 0),
+    defaultProfitPct: toNonNegativeNumber(config.defaultProfitPct, 0),
+    defaultVatPct: toNonNegativeNumber(config.defaultVatPct, 0),
+    otNormalMultiplier: toNonNegativeNumber(config.otNormalMultiplier, 1.5),
+    otWeekendMultiplier: toNonNegativeNumber(config.otWeekendMultiplier, 2.0),
+    otHolidayMultiplier: toNonNegativeNumber(config.otHolidayMultiplier, 3.0),
+    approvalRequiredAbove: config.approvalRequiredAbove,
   };
 }
 
@@ -823,21 +868,21 @@ export function computeQuotationItem(
 
   const materialUnitPrice = toNonNegativeNumber(item.materialUnitPrice, 0);
   const laborUnitPrice = toNonNegativeNumber(item.laborUnitPrice, 0);
-  const equipmentUnitPrice = toNonNegativeNumber(item.equipmentUnitPrice, 0);
+  const machineUnitPrice = toNonNegativeNumber(item.machineUnitPrice, 0);
 
   let unitPrice = toNonNegativeNumber(item.unitPrice, 0);
-  let amount = 0;
+  let lineTotal = 0;
 
   if (effectiveMode === "DETAILED_BREAKDOWN") {
     unitPrice = roundDecimal(
-      materialUnitPrice + laborUnitPrice + equipmentUnitPrice,
+      materialUnitPrice + laborUnitPrice + machineUnitPrice,
       2,
     );
-    amount = roundCurrency(quantity * unitPrice);
+    lineTotal = roundCurrency(quantity * unitPrice);
   } else if (effectiveMode === "AREA_PACKAGE") {
-    amount = roundCurrency(quantity * areaFactor * unitPrice);
+    lineTotal = roundCurrency(quantity * areaFactor * unitPrice);
   } else {
-    amount = roundCurrency(quantity * unitPrice);
+    lineTotal = roundCurrency(quantity * unitPrice);
   }
 
   return {
@@ -846,9 +891,9 @@ export function computeQuotationItem(
     areaFactor,
     materialUnitPrice,
     laborUnitPrice,
-    equipmentUnitPrice,
+    machineUnitPrice,
     unitPrice,
-    amount,
+    lineTotal,
   };
 }
 
@@ -863,8 +908,8 @@ export function computeCategoryBreakdown(
     const sectionCat = (section.budgetCategoryCode ?? "").trim().toUpperCase();
     for (const item of section.items) {
       const itemCat = (item.budgetCategoryCode ?? "").trim().toUpperCase();
-      const code = itemCat || sectionCat || "OTHER";
-      const amt = toNonNegativeNumber(item.amount, 0);
+      const code = itemCat || sectionCat || "GENERAL";
+      const amt = toNonNegativeNumber(item.lineTotal, 0);
       totalsByCode.set(code, (totalsByCode.get(code) ?? 0) + amt);
       grandDirect += amt;
     }
@@ -878,7 +923,7 @@ export function computeCategoryBreakdown(
   const breakdown: QuotationCategoryBreakdownItem[] = [];
   for (const [categoryCode, amount] of totalsByCode.entries()) {
     const roundedAmt = roundCurrency(amount);
-    const sharePct =
+    const pct =
       grandDirect > 0 ? Math.round((roundedAmt / grandDirect) * 1000) / 10 : 0;
     breakdown.push({
       categoryCode,
@@ -887,7 +932,7 @@ export function computeCategoryBreakdown(
         defaultLabels[categoryCode] ??
         categoryCode,
       amount: roundedAmt,
-      sharePct,
+      pct,
     });
   }
 
@@ -944,7 +989,7 @@ export function computeQuotationTotals(
         sortOrder: itemIndex + 1,
       }));
       const subtotal = roundCurrency(
-        computedItems.reduce((sum, item) => sum + item.amount, 0),
+        computedItems.reduce((sum, item) => sum + item.lineTotal, 0),
       );
       return {
         ...section,
@@ -1048,12 +1093,18 @@ export function normalizeQuotationItem(
       raw.laborUnitPrice ?? raw.labor_unit_price,
       0,
     ),
-    equipmentUnitPrice: toNonNegativeNumber(
-      raw.equipmentUnitPrice ?? raw.equipment_unit_price,
+    machineUnitPrice: toNonNegativeNumber(
+      raw.machineUnitPrice ??
+        raw.machine_unit_price ??
+        raw.equipmentUnitPrice ??
+        raw.equipment_unit_price,
       0,
     ),
     unitPrice: toNonNegativeNumber(raw.unitPrice ?? raw.unit_price, 0),
-    amount: toNonNegativeNumber(raw.amount, 0),
+    lineTotal: toNonNegativeNumber(
+      raw.lineTotal ?? raw.line_total ?? raw.amount,
+      0,
+    ),
     budgetCategoryCode: toOptionalString(
       raw.budgetCategoryCode ?? raw.budget_category_code,
     ),
@@ -1063,7 +1114,11 @@ export function normalizeQuotationItem(
     note: toOptionalString(raw.note),
   };
 
-  if (effectiveMode && raw.amount === undefined) {
+  const hasExplicitTotal =
+    raw.lineTotal !== undefined ||
+    raw.line_total !== undefined ||
+    raw.amount !== undefined;
+  if (effectiveMode && !hasExplicitTotal) {
     return computeQuotationItem(item, effectiveMode);
   }
   return item;
@@ -1091,7 +1146,7 @@ export function normalizeQuotationSection(
     .map((entry, idx) => normalizeQuotationItem(entry, idx, effectiveMode))
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
-  const computedSubtotal = items.reduce((sum, item) => sum + item.amount, 0);
+  const computedSubtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
 
   return {
     id,
@@ -1105,7 +1160,8 @@ export function normalizeQuotationSection(
       Math.trunc(toNumber(raw.sortOrder ?? raw.sort_order, fallbackIndex + 1)),
     ),
     code: toOptionalString(raw.code),
-    name: toOptionalString(raw.name) ?? `Chương ${fallbackIndex + 1}`,
+    name:
+      toOptionalString(raw.title ?? raw.name) ?? `Chương ${fallbackIndex + 1}`,
     description: toOptionalString(raw.description),
     pricingMode,
     milestoneId: toNullablePositiveInt(raw.milestoneId ?? raw.milestone_id),
@@ -1231,14 +1287,16 @@ export function normalizeQuotationDetail(
               toOptionalString(entry.categoryCode ?? entry.category_code) ??
               "Khác",
             amount: toNonNegativeNumber(entry.amount, 0),
-            sharePct: toNonNegativeNumber(entry.sharePct ?? entry.share_pct, 0),
+            pct: toNonNegativeNumber(
+              entry.pct ?? entry.sharePct ?? entry.share_pct,
+              0,
+            ),
           }))
       : computeCategoryBreakdown(sections);
 
   return {
     ...summary,
-    notes: toOptionalString(raw.notes),
-    terms: toOptionalString(raw.terms),
+    note: toOptionalString(raw.note ?? raw.notes),
     sections,
     categoryBreakdown,
   };
@@ -1290,7 +1348,7 @@ export function normalizeQuotationTemplate(
           Math.trunc(toNumber(sec.sortOrder ?? sec.sort_order, sIdx + 1)),
         ),
         code: toOptionalString(sec.code),
-        name: toOptionalString(sec.name) ?? `Chương ${sIdx + 1}`,
+        name: toOptionalString(sec.title ?? sec.name) ?? `Chương ${sIdx + 1}`,
         description: toOptionalString(sec.description),
         pricingMode: normalizeNullablePricingMode(
           sec.pricingMode ?? sec.pricing_mode,
@@ -1321,11 +1379,18 @@ export function normalizeQuotationTemplate(
               item.laborUnitPrice ?? item.labor_unit_price,
               0,
             ),
-            equipmentUnitPrice: toNonNegativeNumber(
-              item.equipmentUnitPrice ?? item.equipment_unit_price,
+            machineUnitPrice: toNonNegativeNumber(
+              item.machineUnitPrice ??
+                item.machine_unit_price ??
+                item.equipmentUnitPrice ??
+                item.equipment_unit_price,
               0,
             ),
             unitPrice: toNonNegativeNumber(item.unitPrice ?? item.unit_price, 0),
+            lineTotal: toNonNegativeNumber(
+              item.lineTotal ?? item.line_total ?? item.amount,
+              0,
+            ),
             budgetCategoryCode: toOptionalString(
               item.budgetCategoryCode ?? item.budget_category_code,
             ),
@@ -1482,9 +1547,9 @@ export function createEmptyQuotationItem(
     areaFactor: 1,
     materialUnitPrice: 0,
     laborUnitPrice: 0,
-    equipmentUnitPrice: 0,
+    machineUnitPrice: 0,
     unitPrice: 0,
-    amount: 0,
+    lineTotal: 0,
     budgetCategoryCode: budgetCategoryCode ?? null,
     materialCatalogId: null,
     note: null,
@@ -1494,12 +1559,12 @@ export function createEmptyQuotationItem(
 export function createEmptyQuotationSection(
   sortOrder: number,
   pricingMode: QuotationPricingMode | null = null,
-  budgetCategoryCode: string | null = "STRUCT",
+  budgetCategoryCode: string | null = "STRUCTURE",
 ): ProjectQuotationSectionData {
   return {
     clientKey: nextClientKey("sec"),
     sortOrder,
-    code: String(sortOrder),
+    code: String(sortOrder).padStart(2, "0"),
     name: `Hạng mục ${sortOrder}`,
     description: null,
     pricingMode,
@@ -1521,13 +1586,12 @@ export interface UpdateQuotationPayload {
   contingencyPct: number;
   profitPct: number;
   vatPct: number;
-  notes?: string | null;
-  terms?: string | null;
+  note?: string | null;
   sections: Array<{
     id?: number;
     sortOrder: number;
-    code?: string | null;
-    name: string;
+    code: string;
+    title: string;
     description?: string | null;
     pricingMode?: QuotationPricingMode | null;
     milestoneId?: number | null;
@@ -1543,8 +1607,9 @@ export interface UpdateQuotationPayload {
       areaFactor: number;
       materialUnitPrice: number;
       laborUnitPrice: number;
-      equipmentUnitPrice: number;
+      machineUnitPrice: number;
       unitPrice: number;
+      lineTotal: number;
       budgetCategoryCode?: string | null;
       materialCatalogId?: number | null;
       note?: string | null;
@@ -1567,13 +1632,12 @@ export function buildQuotationUpdatePayload(
     contingencyPct: toNonNegativeNumber(detail.contingencyPct, 0),
     profitPct: toNonNegativeNumber(detail.profitPct, 0),
     vatPct: toNonNegativeNumber(detail.vatPct, 0),
-    notes: detail.notes?.trim() || null,
-    terms: detail.terms?.trim() || null,
+    note: detail.note?.trim() || null,
     sections: computed.sections.map((section, sIdx) => ({
       ...(section.id ? { id: section.id } : {}),
       sortOrder: sIdx + 1,
-      code: section.code?.trim() || null,
-      name: section.name.trim() || `Chương ${sIdx + 1}`,
+      code: section.code?.trim() || String(sIdx + 1).padStart(2, "0"),
+      title: section.name.trim() || `Chương ${sIdx + 1}`,
       description: section.description?.trim() || null,
       pricingMode: section.pricingMode ?? null,
       milestoneId: section.milestoneId ?? null,
@@ -1589,12 +1653,122 @@ export function buildQuotationUpdatePayload(
         areaFactor: item.areaFactor,
         materialUnitPrice: item.materialUnitPrice,
         laborUnitPrice: item.laborUnitPrice,
-        equipmentUnitPrice: item.equipmentUnitPrice,
+        machineUnitPrice: item.machineUnitPrice,
         unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
         budgetCategoryCode: item.budgetCategoryCode?.trim() || null,
         materialCatalogId: item.materialCatalogId ?? null,
         note: item.note?.trim() || null,
       })),
     })),
+  };
+}
+
+export interface CreateQuotationTemplateOutboundPayload {
+  code: string;
+  name: string;
+  description?: string | null;
+  profileCode: ProjectProfileCode;
+  pricingMode: QuotationPricingMode;
+  templateData: {
+    overheadPct: number;
+    contingencyPct: number;
+    profitPct: number;
+    vatPct: number;
+    sections: Array<{
+      sortOrder: number;
+      code: string;
+      title: string;
+      description?: string | null;
+      pricingMode?: QuotationPricingMode | null;
+      budgetCategoryCode?: string | null;
+      items: Array<{
+        sortOrder: number;
+        code?: string | null;
+        name: string;
+        specification?: string | null;
+        unit: string;
+        quantity: number;
+        areaFactor: number;
+        materialUnitPrice: number;
+        laborUnitPrice: number;
+        machineUnitPrice: number;
+        unitPrice: number;
+        lineTotal: number;
+        budgetCategoryCode?: string | null;
+        materialCatalogId?: number | null;
+        note?: string | null;
+      }>;
+    }>;
+  };
+}
+
+export function generateQuotationTemplateCode(
+  name: string,
+  timestamp = Date.now(),
+): string {
+  const ascii = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 18);
+  const suffix = String(timestamp).slice(-4);
+  return ascii ? `TPL-${ascii}-${suffix}` : `TPL-${suffix}`;
+}
+
+export function buildQuotationTemplatePayload(input: {
+  code?: string | null;
+  name: string;
+  description?: string | null;
+  profileCode: ProjectProfileCode;
+  quotation: ProjectQuotationDetail;
+  timestamp?: number;
+}): CreateQuotationTemplateOutboundPayload {
+  const cleanName = input.name.trim() || "Mẫu báo giá công ty";
+  const cleanCode =
+    input.code?.trim().toUpperCase().replace(/[^A-Z0-9_-]+/g, "-") ||
+    generateQuotationTemplateCode(cleanName, input.timestamp);
+  const computed = computeQuotationTotals(input.quotation);
+
+  return {
+    code: cleanCode,
+    name: cleanName,
+    description: input.description?.trim() || null,
+    profileCode: input.profileCode,
+    pricingMode: input.quotation.pricingMode,
+    templateData: {
+      overheadPct: toNonNegativeNumber(input.quotation.overheadPct, 0),
+      contingencyPct: toNonNegativeNumber(input.quotation.contingencyPct, 0),
+      profitPct: toNonNegativeNumber(input.quotation.profitPct, 0),
+      vatPct: toNonNegativeNumber(input.quotation.vatPct, 0),
+      sections: computed.sections.map((sec, sIdx) => ({
+        sortOrder: sIdx + 1,
+        code: sec.code?.trim() || String(sIdx + 1).padStart(2, "0"),
+        title: sec.name.trim() || `Chương ${sIdx + 1}`,
+        description: sec.description?.trim() || null,
+        pricingMode: sec.pricingMode ?? null,
+        budgetCategoryCode: sec.budgetCategoryCode?.trim() || null,
+        items: sec.items.map((item, iIdx) => ({
+          sortOrder: iIdx + 1,
+          code: item.code?.trim() || null,
+          name: item.name.trim() || "Công tác chưa đặt tên",
+          specification: item.specification?.trim() || null,
+          unit: item.unit.trim() || "cái",
+          quantity: item.quantity,
+          areaFactor: item.areaFactor,
+          materialUnitPrice: item.materialUnitPrice,
+          laborUnitPrice: item.laborUnitPrice,
+          machineUnitPrice: item.machineUnitPrice,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+          budgetCategoryCode: item.budgetCategoryCode?.trim() || null,
+          materialCatalogId: item.materialCatalogId ?? null,
+          note: item.note?.trim() || null,
+        })),
+      })),
+    },
   };
 }

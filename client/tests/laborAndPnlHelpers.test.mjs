@@ -56,7 +56,11 @@ test("computeAttendanceCostPreview computes base, OT multipliers, allowance, and
     otHours: 4,
     otType: "HOLIDAY",
     allowanceAmount: 40_000,
-    otRates: { otRateWeekday: 1.5, otRateWeekend: 2.0, otRateHoliday: 3.5 },
+    otRates: {
+      otNormalMultiplier: 1.5,
+      otWeekendMultiplier: 2.0,
+      otHolidayMultiplier: 3.5,
+    },
   });
   assert.equal(holidayCustom.baseCost, 400_000);
   assert.equal(holidayCustom.otMultiplier, 3.5);

@@ -8,6 +8,7 @@ import {
   getExpenseSourceMeta,
   getMaterialTxStatusMeta,
   getMaterialTxTypeMeta,
+  getOverPlanExcessPct,
   normalizeMaterialCatalogItem,
   normalizeMaterialTransaction,
   normalizeProjectMaterialRow,
@@ -35,15 +36,17 @@ test("computeTransactionPreview computes subtotal, VAT, freight allocation, and 
   assert.equal(preview.freightCost, 4_000_000);
   assert.equal(preview.totalAmount, 220_000_000);
 
-  // Line 1 receives 75% of 4M = 3M -> +300,000 / unit
+  // Line 1 receives 75% of 16M VAT (12M) + 75% of 4M freight (3M) -> 165M / 10 = 16,500,000 / unit
   assert.equal(preview.lines[0].lineTotal, 150_000_000);
+  assert.equal(preview.lines[0].allocatedVat, 12_000_000);
   assert.equal(preview.lines[0].allocatedFreight, 3_000_000);
-  assert.equal(preview.lines[0].landedUnitCost, 15_300_000);
+  assert.equal(preview.lines[0].landedUnitCost, 16_500_000);
 
-  // Line 2 receives 25% of 4M = 1M -> +20,000 / unit
+  // Line 2 receives 25% of 16M VAT (4M) + 25% of 4M freight (1M) -> 55M / 50 = 1,100,000 / unit
   assert.equal(preview.lines[1].lineTotal, 50_000_000);
+  assert.equal(preview.lines[1].allocatedVat, 4_000_000);
   assert.equal(preview.lines[1].allocatedFreight, 1_000_000);
-  assert.equal(preview.lines[1].landedUnitCost, 1_020_000);
+  assert.equal(preview.lines[1].landedUnitCost, 1_100_000);
 });
 
 test("computeMaterialControlFlags detects low-stock and over-plan thresholds accurately", () => {
@@ -66,7 +69,8 @@ test("computeMaterialControlFlags detects low-stock and over-plan thresholds acc
   });
   assert.equal(alerted.isLowStock, true);
   assert.equal(alerted.isOverPlan, true);
-  assert.equal(alerted.overPlanPct, 15);
+  assert.equal(alerted.overPlanPct, 115);
+  assert.equal(getOverPlanExcessPct(alerted), 15);
   assert.equal(alerted.consumedPctOfPlan, 115);
 
   // Threshold 0 disables low-stock alert
@@ -87,13 +91,15 @@ test("normalizers map camelCase and snake_case catalog, supplier, summary, row, 
     name: "Thép D16 Hòa Phát",
     category: "Cốt thép & Kết cấu",
     unit: "Tấn",
-    default_unit_price: 15_200_000,
+    reference_price: 15_200_000,
     default_min_stock: 5,
+    specs: "CB400-V",
     is_active: true,
   });
   assert.equal(cat.id, 11);
-  assert.equal(cat.defaultUnitPrice, 15_200_000);
+  assert.equal(cat.referencePrice, 15_200_000);
   assert.equal(cat.defaultMinStock, 5);
+  assert.equal(cat.specs, "CB400-V");
   assert.equal(cat.isActive, true);
 
   const sup = normalizeSupplierItem({
@@ -134,7 +140,8 @@ test("normalizers map camelCase and snake_case catalog, supplier, summary, row, 
   assert.equal(row.netConsumedQty, 22);
   assert.equal(row.isLowStock, true);
   assert.equal(row.isOverPlan, true);
-  assert.equal(row.overPlanPct, 10);
+  assert.equal(row.overPlanPct, 110);
+  assert.equal(getOverPlanExcessPct(row), 10);
   assert.equal(row.etaDate, "2026-12-30");
 
   const summary = normalizeProjectMaterialsSummary({

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  filterPortfolioAlerts,
   getDashboardError,
   getPortfolioSummary,
   type PortfolioAlertItem,
@@ -24,6 +25,8 @@ export interface DashboardDataResult {
   kpis: PortfolioKpis;
   costBySource: PortfolioCostBySource;
   taskSummary: PortfolioTaskSummary;
+  scopedOverdueTasks: number;
+  isScoped: boolean;
   loading: boolean;
   error: string | null;
   isRefreshing: boolean;
@@ -187,24 +190,18 @@ export function useDashboardData({
     });
   }, [allProjects, projectScope, query]);
 
-  const scopedAlerts = useMemo(() => {
-    return allAlerts.filter((al) => {
-      if (
-        projectScope !== "all" &&
-        al.projectCode &&
-        al.projectCode !== projectScope
-      ) {
-        return false;
-      }
-      if (query) {
-        const hay = normalizeText(
-          `${al.title} ${al.message} ${al.projectName ?? ""} ${al.projectCode ?? ""}`,
-        );
-        if (!hay.includes(query)) return false;
-      }
-      return true;
-    });
-  }, [allAlerts, projectScope, query]);
+  const scopedAlerts = useMemo(
+    () => filterPortfolioAlerts(allAlerts, allProjects, projectScope, searchQuery),
+    [allAlerts, allProjects, projectScope, searchQuery],
+  );
+
+  const isScoped = projectScope !== "all" || Boolean(query);
+
+  const scopedOverdueTasks = useMemo(() => {
+    if (!state.portfolio) return 0;
+    if (!isScoped) return state.portfolio.taskSummary.overdue;
+    return scopedProjects.reduce((sum, p) => sum + p.overdueTasksCount, 0);
+  }, [state.portfolio, isScoped, scopedProjects]);
 
   const kpis = useMemo<PortfolioKpis>(() => {
     if (!state.portfolio) return EMPTY_KPIS;
@@ -293,6 +290,8 @@ export function useDashboardData({
     kpis,
     costBySource: state.portfolio?.costBySource ?? EMPTY_COST_BY_SOURCE,
     taskSummary: state.portfolio?.taskSummary ?? EMPTY_TASK_SUMMARY,
+    scopedOverdueTasks,
+    isScoped,
     loading,
     error: state.error,
     isRefreshing,

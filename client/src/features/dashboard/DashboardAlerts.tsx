@@ -14,10 +14,15 @@ import type { PortfolioAlertItem } from "./dashboardApiService";
 
 interface DashboardAlertsProps {
   alerts: PortfolioAlertItem[];
+  scopeLabel?: string;
   loading?: boolean;
 }
 
-export function DashboardAlerts({ alerts, loading }: DashboardAlertsProps) {
+export function DashboardAlerts({
+  alerts,
+  scopeLabel,
+  loading,
+}: DashboardAlertsProps) {
   const { language } = useLanguage();
   const isEn = language.toLowerCase().startsWith("en");
   const visibleAlerts = alerts.slice(0, 6);
@@ -46,7 +51,13 @@ export function DashboardAlerts({ alerts, loading }: DashboardAlertsProps) {
               id="dashboard-alerts-heading"
               className="text-sm font-semibold text-foreground"
             >
-              {isEn ? "Live Portfolio Alerts" : "Cảnh báo danh mục trực tiếp"}
+              {scopeLabel
+                ? isEn
+                  ? `Alerts · ${scopeLabel}`
+                  : `Cảnh báo · ${scopeLabel}`
+                : isEn
+                  ? "Live Portfolio Alerts"
+                  : "Cảnh báo danh mục trực tiếp"}
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
               {alerts.length}{" "}

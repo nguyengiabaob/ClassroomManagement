@@ -46,6 +46,8 @@ export function DashboardPage() {
     kpis,
     costBySource,
     taskSummary,
+    scopedOverdueTasks,
+    isScoped,
     loading,
     error,
     isRefreshing,
@@ -258,7 +260,8 @@ export function DashboardPage() {
       {/* 6 Executive Portfolio KPIs */}
       <DashboardKpiStrip
         kpis={kpis}
-        taskSummary={taskSummary}
+        scopedOverdueTasks={scopedOverdueTasks}
+        isScoped={isScoped}
         loading={loading}
         error={error}
       />
@@ -275,6 +278,7 @@ export function DashboardPage() {
           <DashboardProgressChart
             projects={scopedProjects}
             costBySource={costBySource}
+            isScoped={isScoped}
             loading={loading}
             error={error}
             onRetry={refresh}
@@ -294,12 +298,21 @@ export function DashboardPage() {
                   aria-hidden="true"
                 />
                 <div>
-                  <h2
-                    id="dashboard-task-summary-heading"
-                    className="text-sm font-semibold text-foreground"
-                  >
-                    {isEn ? "Portfolio Task Execution" : "Tình hình công việc toàn hệ thống"}
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2
+                      id="dashboard-task-summary-heading"
+                      className="text-sm font-semibold text-foreground"
+                    >
+                      {isEn
+                        ? "Portfolio Task Execution"
+                        : "Tình hình công việc toàn hệ thống"}
+                    </h2>
+                    {isScoped && (
+                      <span className="rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        {isEn ? "Portfolio-wide" : "Toàn hệ thống"}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                     {taskSummary.done}/{taskSummary.total}{" "}
                     {isEn ? "completed" : "đã hoàn thành"}
@@ -359,7 +372,11 @@ export function DashboardPage() {
             </div>
           </section>
 
-          <DashboardAlerts alerts={scopedAlerts} loading={loading} />
+          <DashboardAlerts
+            alerts={scopedAlerts}
+            scopeLabel={projectScope !== "all" ? selectedProjectLabel : undefined}
+            loading={loading}
+          />
         </div>
       </div>
     </div>

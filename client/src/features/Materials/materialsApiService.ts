@@ -76,10 +76,23 @@ export interface UpsertMaterialCatalogData {
   name: string;
   category?: string;
   unit: string;
-  defaultUnitPrice?: number;
+  referencePrice?: number;
   defaultMinStock?: number;
-  specification?: string | null;
+  specs?: string | null;
   isActive?: boolean;
+}
+
+function stripBlankCode<T extends { code?: string }>(data: T): T {
+  const clean = { ...data };
+  if (typeof clean.code === "string") {
+    const trimmed = clean.code.trim();
+    if (trimmed) {
+      clean.code = trimmed;
+    } else {
+      delete clean.code;
+    }
+  }
+  return clean;
 }
 
 export async function getMaterialCatalog(
@@ -105,7 +118,7 @@ export async function createMaterialCatalogItem(
 ): Promise<MaterialCatalogItem> {
   const response = await AxiosClient.post<unknown>(
     `${basePath}/catalog/create`,
-    data,
+    stripBlankCode(data),
   );
   return normalizeMaterialCatalogItem(unwrap(response.data));
 }
@@ -116,7 +129,7 @@ export async function updateMaterialCatalogItem(
 ): Promise<MaterialCatalogItem> {
   const response = await AxiosClient.post<unknown>(
     `${basePath}/catalog/${id}/update`,
-    data,
+    stripBlankCode(data),
   );
   return normalizeMaterialCatalogItem(unwrap(response.data));
 }
@@ -176,7 +189,7 @@ export async function createSupplier(
 ): Promise<SupplierItem> {
   const response = await AxiosClient.post<unknown>(
     `${basePath}/suppliers/create`,
-    data,
+    stripBlankCode(data),
   );
   return normalizeSupplierItem(unwrap(response.data));
 }
@@ -187,7 +200,7 @@ export async function updateSupplier(
 ): Promise<SupplierItem> {
   const response = await AxiosClient.post<unknown>(
     `${basePath}/suppliers/${id}/update`,
-    data,
+    stripBlankCode(data),
   );
   return normalizeSupplierItem(unwrap(response.data));
 }

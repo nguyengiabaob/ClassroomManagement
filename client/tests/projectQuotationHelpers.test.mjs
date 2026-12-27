@@ -33,14 +33,14 @@ test("computeQuotationItem calculates DETAILED_BREAKDOWN, UNIT_RATE, and AREA_PA
       areaFactor: 1,
       materialUnitPrice: 1_350_000,
       laborUnitPrice: 320_000,
-      equipmentUnitPrice: 180_000,
+      machineUnitPrice: 180_000,
       unitPrice: 0,
-      amount: 0,
+      lineTotal: 0,
     },
     "DETAILED_BREAKDOWN",
   );
   assert.equal(detailed.unitPrice, 1_850_000);
-  assert.equal(detailed.amount, 185_000_000);
+  assert.equal(detailed.lineTotal, 185_000_000);
 
   const unitRate = computeQuotationItem(
     {
@@ -51,14 +51,14 @@ test("computeQuotationItem calculates DETAILED_BREAKDOWN, UNIT_RATE, and AREA_PA
       areaFactor: 1,
       materialUnitPrice: 0,
       laborUnitPrice: 0,
-      equipmentUnitPrice: 0,
+      machineUnitPrice: 0,
       unitPrice: 25_000_000,
-      amount: 0,
+      lineTotal: 0,
     },
     "UNIT_RATE",
   );
   assert.equal(unitRate.unitPrice, 25_000_000);
-  assert.equal(unitRate.amount, 75_000_000);
+  assert.equal(unitRate.lineTotal, 75_000_000);
 
   const areaPackage = computeQuotationItem(
     {
@@ -69,13 +69,13 @@ test("computeQuotationItem calculates DETAILED_BREAKDOWN, UNIT_RATE, and AREA_PA
       areaFactor: 0.5,
       materialUnitPrice: 0,
       laborUnitPrice: 0,
-      equipmentUnitPrice: 0,
+      machineUnitPrice: 0,
       unitPrice: 6_000_000,
-      amount: 0,
+      lineTotal: 0,
     },
     "AREA_PACKAGE",
   );
-  assert.equal(areaPackage.amount, 240_000_000);
+  assert.equal(areaPackage.lineTotal, 240_000_000);
 });
 
 test("computeQuotationTotals handles mixed-mode sections and overhead/contingency/profit/VAT waterfall math", () => {
@@ -100,7 +100,7 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
         code: "I",
         name: "Phần diện tích (Trọn gói m²)",
         pricingMode: "AREA_PACKAGE",
-        budgetCategoryCode: "STRUCT",
+        budgetCategoryCode: "STRUCTURE",
         subtotal: 0,
         items: [
           {
@@ -111,9 +111,9 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
             areaFactor: 0.5,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 5_000_000,
-            amount: 0,
+            lineTotal: 0,
           },
           {
             sortOrder: 2,
@@ -123,10 +123,10 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
             areaFactor: 1,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 6_000_000,
-            amount: 0,
-            budgetCategoryCode: "ARCH",
+            lineTotal: 0,
+            budgetCategoryCode: "GENERAL",
           },
         ],
       },
@@ -135,7 +135,7 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
         code: "II",
         name: "Bóc tách kết cấu phụ",
         pricingMode: "DETAILED_BREAKDOWN",
-        budgetCategoryCode: "STRUCT",
+        budgetCategoryCode: "STRUCTURE",
         subtotal: 0,
         items: [
           {
@@ -146,9 +146,9 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
             areaFactor: 1,
             materialUnitPrice: 15_000_000,
             laborUnitPrice: 4_000_000,
-            equipmentUnitPrice: 1_000_000,
+            machineUnitPrice: 1_000_000,
             unitPrice: 0,
-            amount: 0,
+            lineTotal: 0,
           },
         ],
       },
@@ -157,7 +157,7 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
         code: "III",
         name: "Hệ thống M&E (kế thừa UNIT_RATE)",
         pricingMode: null,
-        budgetCategoryCode: "MEP",
+        budgetCategoryCode: "ME_FIRE",
         subtotal: 0,
         items: [
           {
@@ -168,9 +168,9 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
             areaFactor: 1,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 50_000_000,
-            amount: 0,
+            lineTotal: 0,
           },
         ],
       },
@@ -199,23 +199,23 @@ test("computeQuotationTotals handles mixed-mode sections and overhead/contingenc
   // Grand total: 1,306,800,000
   assert.equal(result.grandTotal, 1_306_800_000);
 
-  // Category breakdown: ARCH = 600M (60%), STRUCT = 350M (35%), MEP = 50M (5%)
+  // Category breakdown: GENERAL = 600M (60%), STRUCTURE = 350M (35%), ME_FIRE = 50M (5%)
   assert.equal(result.categoryBreakdown.length, 3);
   assert.deepEqual(
     result.categoryBreakdown.map((c) => ({
       code: c.categoryCode,
       amount: c.amount,
-      sharePct: c.sharePct,
+      pct: c.pct,
     })),
     [
-      { code: "ARCH", amount: 600_000_000, sharePct: 60 },
-      { code: "STRUCT", amount: 350_000_000, sharePct: 35 },
-      { code: "MEP", amount: 50_000_000, sharePct: 5 },
+      { code: "GENERAL", amount: 600_000_000, pct: 60 },
+      { code: "STRUCTURE", amount: 350_000_000, pct: 35 },
+      { code: "ME_FIRE", amount: 50_000_000, pct: 5 },
     ],
   );
 });
 
-test("computeCategoryBreakdown falls back to OTHER when neither item nor section specifies a category", () => {
+test("computeCategoryBreakdown falls back to GENERAL when neither item nor section specifies a category", () => {
   const breakdown = computeCategoryBreakdown(
     [
       {
@@ -231,21 +231,21 @@ test("computeCategoryBreakdown falls back to OTHER when neither item nor section
             areaFactor: 1,
             materialUnitPrice: 0,
             laborUnitPrice: 0,
-            equipmentUnitPrice: 0,
+            machineUnitPrice: 0,
             unitPrice: 2_000_000,
-            amount: 20_000_000,
+            lineTotal: 20_000_000,
           },
         ],
       },
     ],
-    { OTHER: "Chi phí khác" },
+    { GENERAL: "Chi phí chung" },
   );
 
   assert.equal(breakdown.length, 1);
-  assert.equal(breakdown[0].categoryCode, "OTHER");
-  assert.equal(breakdown[0].name, "Chi phí khác");
+  assert.equal(breakdown[0].categoryCode, "GENERAL");
+  assert.equal(breakdown[0].name, "Chi phí chung");
   assert.equal(breakdown[0].amount, 20_000_000);
-  assert.equal(breakdown[0].sharePct, 100);
+  assert.equal(breakdown[0].pct, 100);
 });
 
 test("computeTargetMargin computes positive, negative, and null contract values cleanly", () => {
@@ -293,9 +293,9 @@ test("response normalizers handle camelCase and snake_case payloads for costConf
     default_contingency_pct: 4.5,
     default_profit_pct: 11,
     default_vat_pct: 10,
-    ot_rate_weekday: 1.5,
-    ot_rate_weekend: 2.0,
-    ot_rate_holiday: 3.0,
+    ot_normal_multiplier: 1.5,
+    ot_weekend_multiplier: 2.0,
+    ot_holiday_multiplier: 3.0,
     approval_required_above: 120_000_000,
   });
   assert.equal(cfg.id, null);
@@ -303,6 +303,9 @@ test("response normalizers handle camelCase and snake_case payloads for costConf
   assert.equal(cfg.enableCentralWarehouse, true);
   assert.equal(cfg.enableSubcontract, false);
   assert.equal(cfg.defaultOverheadPct, 7);
+  assert.equal(cfg.otNormalMultiplier, 1.5);
+  assert.equal(cfg.otWeekendMultiplier, 2.0);
+  assert.equal(cfg.otHolidayMultiplier, 3.0);
   assert.equal(cfg.approvalRequiredAbove, 120_000_000);
 
   assert.deepEqual(
@@ -409,12 +412,14 @@ test("response normalizers handle camelCase and snake_case payloads for costConf
   assert.equal(detail.version, 2);
   assert.equal(detail.validUntil, "2027-01-31");
   assert.equal(detail.exportedFileId, 77);
-  assert.equal(detail.sections[0].items[0].amount, 300_000_000);
+  assert.equal(detail.sections[0].items[0].lineTotal, 300_000_000);
   assert.equal(detail.categoryBreakdown[0].categoryCode, "STRUCT");
 
   const payload = buildQuotationUpdatePayload(detail);
   assert.equal(payload.sections[0].sortOrder, 1);
+  assert.equal(payload.sections[0].title, "Hạng mục 1");
   assert.equal(payload.sections[0].items[0].unitPrice, 3_000_000);
+  assert.equal(payload.sections[0].items[0].lineTotal, 300_000_000);
   assert.equal("clientKey" in payload.sections[0], false);
 
   assert.equal(getPricingModeLabel("AREA_PACKAGE", false), "Trọn gói theo m²");

@@ -5,6 +5,7 @@ import {
   normalizeQuotationDetail,
   normalizeQuotationSummary,
   normalizeQuotationTemplate,
+  type CreateQuotationTemplateOutboundPayload,
   type MaterialCostPolicy,
   type ProjectCostConfigData,
   type ProjectProfileCode,
@@ -15,8 +16,6 @@ import {
   type QuotationPricingMode,
   type QuotationStatus,
   type QuotationTemplateData,
-  type QuotationTemplatePayloadData,
-  type QuotationTemplateSectionData,
   type UpdateQuotationPayload,
 } from "./projectQuotationHelpers";
 
@@ -78,9 +77,9 @@ export interface UpdateProjectCostConfigData {
   defaultContingencyPct?: number;
   defaultProfitPct?: number;
   defaultVatPct?: number;
-  otRateWeekday?: number;
-  otRateWeekend?: number;
-  otRateHoliday?: number;
+  otNormalMultiplier?: number;
+  otWeekendMultiplier?: number;
+  otHolidayMultiplier?: number;
   approvalRequiredAbove?: number | null;
 }
 
@@ -119,14 +118,7 @@ export async function applyProjectCostProfile(
 
 // ==================== QUOTATION TEMPLATES ====================
 
-export interface CreateQuotationTemplateData {
-  code?: string;
-  name: string;
-  description?: string | null;
-  profileCode: ProjectProfileCode;
-  pricingMode: QuotationPricingMode;
-  templateData: QuotationTemplatePayloadData;
-}
+export type CreateQuotationTemplateData = CreateQuotationTemplateOutboundPayload;
 
 export async function getQuotationTemplates(
   signal?: AbortSignal,
@@ -177,9 +169,8 @@ export interface CreateProjectQuotationData {
   contingencyPct?: number;
   profitPct?: number;
   vatPct?: number;
-  notes?: string | null;
-  terms?: string | null;
-  sections?: QuotationTemplateSectionData[];
+  note?: string | null;
+  sections?: UpdateQuotationPayload["sections"];
 }
 
 export interface ApplyQuotationBaselinePayload {

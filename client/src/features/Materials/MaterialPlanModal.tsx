@@ -26,6 +26,7 @@ import type {
   ProjectMilestoneItem,
 } from "../Project/projectOverviewHelpers";
 import {
+  buildMaterialCatalogPayload,
   createMaterialCatalogItem,
   DEFAULT_MATERIAL_CATEGORIES,
   getMaterialsError,
@@ -88,7 +89,7 @@ export default function MaterialPlanModal({
   const [plannedUnitPrice, setPlannedUnitPrice] = useState<string>(() => {
     if (editingRow) return String(Math.round(editingRow.plannedUnitPrice));
     const first = activeCatalog[0];
-    return first?.defaultUnitPrice ? String(Math.round(first.defaultUnitPrice)) : "0";
+    return first?.referencePrice ? String(Math.round(first.referencePrice)) : "0";
   });
   const [minStockThreshold, setMinStockThreshold] = useState<string>(() => {
     if (editingRow) return String(editingRow.minStockThreshold);
@@ -116,7 +117,7 @@ export default function MaterialPlanModal({
     setSelectedMaterialId(idStr);
     const found = activeCatalog.find((c) => String(c.id) === idStr);
     if (found) {
-      setPlannedUnitPrice(String(Math.round(found.defaultUnitPrice)));
+      setPlannedUnitPrice(String(Math.round(found.referencePrice)));
       setMinStockThreshold(String(found.defaultMinStock));
     }
   };
@@ -148,14 +149,16 @@ export default function MaterialPlanModal({
           setSaving(false);
           return;
         }
-        const createdCat = await createMaterialCatalogItem({
-          code: newCode.trim() || undefined,
-          name: newName.trim(),
-          category: newCategory,
-          unit: newUnit.trim(),
-          defaultUnitPrice: priceNum,
-          defaultMinStock: minNum,
-        });
+        const createdCat = await createMaterialCatalogItem(
+          buildMaterialCatalogPayload({
+            code: newCode,
+            name: newName,
+            category: newCategory,
+            unit: newUnit,
+            referencePrice: priceNum,
+            defaultMinStock: minNum,
+          }),
+        );
         onCatalogCreated(createdCat);
         targetMaterialId = createdCat.id;
       }

@@ -149,7 +149,7 @@ export default function QuotationBoqEditor({
     const newSec = createEmptyQuotationSection(
       nextIdx,
       null,
-      categoryOptions[0]?.code ?? "STRUCT",
+      categoryOptions[0]?.code ?? "STRUCTURE",
     );
     onChange({ ...draft, sections: [...draft.sections, newSec] });
   };
@@ -933,10 +933,10 @@ export default function QuotationBoqEditor({
                                       min={0}
                                       step="any"
                                       disabled={!canEdit}
-                                      value={item.equipmentUnitPrice}
+                                      value={item.machineUnitPrice}
                                       onChange={(e) =>
                                         updateItem(sectionIdx, itemIdx, {
-                                          equipmentUnitPrice: parseNum(e.target.value, 0),
+                                          machineUnitPrice: parseNum(e.target.value, 0),
                                         })
                                       }
                                       className="h-8 border-transparent bg-transparent px-2 text-right text-[12px] tabular-nums hover:border-[#e2e8f0] focus:border-[#b88d3e] focus:bg-white"
@@ -966,7 +966,7 @@ export default function QuotationBoqEditor({
                               )}
 
                               <td className="px-2.5 py-1.5 text-right text-[12.5px] font-semibold text-[#111111] tabular-nums">
-                                {formatVnd(computedItem?.amount ?? 0)}
+                                {formatVnd(computedItem?.lineTotal ?? 0)}
                               </td>
 
                               <td className="px-1.5 py-1.5">
@@ -989,7 +989,7 @@ export default function QuotationBoqEditor({
                                       {item.budgetCategoryCode ??
                                         (section.budgetCategoryCode
                                           ? `(${section.budgetCategoryCode})`
-                                          : "OTHER")}
+                                          : "GENERAL")}
                                     </SelectValue>
                                   </SelectTrigger>
                                   <SelectContent>
@@ -997,8 +997,8 @@ export default function QuotationBoqEditor({
                                       {section.budgetCategoryCode
                                         ? `${isEn ? "Section" : "Theo chương"} (${section.budgetCategoryCode})`
                                         : isEn
-                                          ? "Other (OTHER)"
-                                          : "Mặc định (OTHER)"}
+                                          ? "General (GENERAL)"
+                                          : "Mặc định (GENERAL)"}
                                     </SelectItem>
                                     {categoryOptions.map((cat) => (
                                       <SelectItem key={cat.code} value={cat.code}>
@@ -1103,7 +1103,7 @@ export default function QuotationBoqEditor({
                       <span className="shrink-0 font-semibold text-[#1e1c22] tabular-nums">
                         {formatVnd(cat.amount)}{" "}
                         <span className="font-normal text-[#64748b]">
-                          ({cat.sharePct}%)
+                          ({cat.pct}%)
                         </span>
                       </span>
                     </div>
@@ -1111,7 +1111,7 @@ export default function QuotationBoqEditor({
                       <div
                         className="h-full rounded-full bg-[#b88d3e]"
                         style={{
-                          width: `${Math.max(0, Math.min(100, cat.sharePct))}%`,
+                          width: `${Math.max(0, Math.min(100, cat.pct))}%`,
                         }}
                       />
                     </div>
@@ -1121,46 +1121,29 @@ export default function QuotationBoqEditor({
             )}
           </div>
 
-          {/* Notes & terms */}
-          <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-[#f0efeb] pt-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="boq-notes"
-                className="mb-1 block text-[11.5px] font-medium text-[#5f6368]"
-              >
-                {isEn ? "Internal notes" : "Ghi chú báo giá"}
-              </label>
-              <Textarea
-                id="boq-notes"
-                rows={2}
-                disabled={!canEdit}
-                value={draft.notes ?? ""}
-                onChange={(e) => updateMeta("notes", e.target.value || null)}
-                placeholder={isEn ? "Notes..." : "Ghi chú vật tư, phạm vi công việc..."}
-                className="bg-white text-[12px]"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="boq-terms"
-                className="mb-1 block text-[11.5px] font-medium text-[#5f6368]"
-              >
-                {isEn ? "Payment & validity terms" : "Điều khoản thanh toán"}
-              </label>
-              <Textarea
-                id="boq-terms"
-                rows={2}
-                disabled={!canEdit}
-                value={draft.terms ?? ""}
-                onChange={(e) => updateMeta("terms", e.target.value || null)}
-                placeholder={
-                  isEn
-                    ? "Payment schedule, warranty..."
-                    : "VD: Tạm ứng 30%, thanh toán theo giai đoạn..."
-                }
-                className="bg-white text-[12px]"
-              />
-            </div>
+          {/* Quotation Note */}
+          <div className="mt-4 border-t border-[#f0efeb] pt-3">
+            <label
+              htmlFor="boq-note"
+              className="mb-1 block text-[11.5px] font-medium text-[#5f6368]"
+            >
+              {isEn
+                ? "Quotation notes & payment terms"
+                : "Ghi chú & điều khoản báo giá"}
+            </label>
+            <Textarea
+              id="boq-note"
+              rows={3}
+              disabled={!canEdit}
+              value={draft.note ?? ""}
+              onChange={(e) => updateMeta("note", e.target.value || null)}
+              placeholder={
+                isEn
+                  ? "Scope notes, material brands, payment schedule, warranty..."
+                  : "VD: Ghi chú vật tư, phạm vi công việc, tạm ứng 30%, thanh toán theo giai đoạn..."
+              }
+              className="bg-white text-[12px]"
+            />
           </div>
         </div>
 

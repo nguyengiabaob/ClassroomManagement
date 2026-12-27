@@ -42,9 +42,9 @@ export interface MaterialCatalogItem {
   name: string;
   category: string;
   unit: string;
-  defaultUnitPrice: number;
+  referencePrice: number;
   defaultMinStock: number;
-  specification?: string | null;
+  specs?: string | null;
   isActive: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
@@ -247,15 +247,18 @@ export function normalizeMaterialCatalogItem(
     name: toOptionalString(raw.name) ?? "Vật tư chưa đặt tên",
     category: toOptionalString(raw.category) ?? "Vật tư phụ & Khác",
     unit: toOptionalString(raw.unit) ?? "cái",
-    defaultUnitPrice: toNonNegativeNumber(
-      raw.defaultUnitPrice ?? raw.default_unit_price,
+    referencePrice: toNonNegativeNumber(
+      raw.referencePrice ??
+        raw.reference_price ??
+        raw.defaultUnitPrice ??
+        raw.default_unit_price,
       0,
     ),
     defaultMinStock: toNonNegativeNumber(
       raw.defaultMinStock ?? raw.default_min_stock,
       0,
     ),
-    specification: toOptionalString(raw.specification),
+    specs: toOptionalString(raw.specs ?? raw.specification),
     isActive:
       typeof raw.isActive === "boolean"
         ? raw.isActive
@@ -264,6 +267,77 @@ export function normalizeMaterialCatalogItem(
           : true,
     createdAt: toOptionalString(raw.createdAt ?? raw.created_at),
     updatedAt: toOptionalString(raw.updatedAt ?? raw.updated_at),
+  };
+}
+
+export interface MaterialCatalogOutboundPayload {
+  code?: string;
+  name: string;
+  category?: string;
+  unit: string;
+  referencePrice?: number;
+  defaultMinStock?: number;
+  specs?: string | null;
+  isActive?: boolean;
+}
+
+export function buildMaterialCatalogPayload(input: {
+  code?: string | null;
+  name: string;
+  category?: string | null;
+  unit: string;
+  referencePrice?: number;
+  defaultMinStock?: number;
+  specs?: string | null;
+  isActive?: boolean;
+}): MaterialCatalogOutboundPayload {
+  const cleanCode = input.code?.trim();
+  return {
+    ...(cleanCode ? { code: cleanCode } : {}),
+    name: input.name.trim(),
+    ...(input.category?.trim() ? { category: input.category.trim() } : {}),
+    unit: input.unit.trim(),
+    referencePrice: toNonNegativeNumber(input.referencePrice, 0),
+    defaultMinStock: toNonNegativeNumber(input.defaultMinStock, 0),
+    specs: toOptionalString(input.specs),
+    ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+  };
+}
+
+export interface SupplierOutboundPayload {
+  code?: string;
+  name: string;
+  taxCode?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  contactName?: string | null;
+  note?: string | null;
+  isActive?: boolean;
+}
+
+export function buildSupplierPayload(input: {
+  code?: string | null;
+  name: string;
+  taxCode?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  contactName?: string | null;
+  note?: string | null;
+  isActive?: boolean;
+}): SupplierOutboundPayload {
+  const cleanCode = input.code?.trim();
+  return {
+    ...(cleanCode ? { code: cleanCode } : {}),
+    name: input.name.trim(),
+    ...(input.taxCode !== undefined ? { taxCode: toOptionalString(input.taxCode) } : {}),
+    phone: toOptionalString(input.phone),
+    email: toOptionalString(input.email),
+    address: toOptionalString(input.address),
+    contactName: toOptionalString(input.contactName),
+    ...(input.note !== undefined ? { note: toOptionalString(input.note) } : {}),
+    ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
   };
 }
 
@@ -312,16 +386,44 @@ export function computeMaterialControlFlags(input: {
 
   const isLowStock = minStockThreshold > 0 && qtyOnHand <= minStockThreshold;
   const isOverPlan = plannedQty > 0 && netConsumedQty > plannedQty;
-  const overPlanPct =
-    plannedQty > 0 && netConsumedQty > plannedQty
-      ? Math.round(((netConsumedQty - plannedQty) / plannedQty) * 1000) / 10
-      : 0;
   const consumedPctOfPlan =
     plannedQty > 0
       ? Math.round((Math.max(0, netConsumedQty) / plannedQty) * 1000) / 10
       : 0;
+  // Mirrors backend overPlanPct = total % of plan (e.g. 120 means 120% of plan = +20% over)
+  const overPlanPct = isOverPlan ? consumedPctOfPlan : 0;
 
   return { isLowStock, isOverPlan, overPlanPct, consumedPctOfPlan };
+}
+
+/**
+ * Converts backend overPlanPct (total % of plan, e.g. 120 = 120% of plan)
+ * into the excess percentage over plan (e.g. 20 -> "+20%").
+ */
+export function getOverPlanExcessPct(input: {
+  isOverPlan: boolean;
+  overPlanPct: number;
+  plannedQty?: number;
+  netConsumedQty?: number;
+}): number {
+  if (!input.isOverPlan) return 0;
+  const rawPct = toNonNegativeNumber(input.overPlanPct, 0);
+  if (rawPct > 100) {
+    return Math.round((rawPct - 100) * 10) / 10;
+  }
+  if (
+    input.plannedQty !== undefined &&
+    input.plannedQty > 0 &&
+    input.netConsumedQty !== undefined &&
+    input.netConsumedQty > input.plannedQty
+  ) {
+    return (
+      Math.round(
+        ((input.netConsumedQty - input.plannedQty) / input.plannedQty) * 1000,
+      ) / 10
+    );
+  }
+  return rawPct;
 }
 
 export function normalizeProjectMaterialRow(
@@ -704,6 +806,7 @@ export interface TransactionPreviewResult {
   totalAmount: number;
   lines: Array<{
     lineTotal: number;
+    allocatedVat: number;
     allocatedFreight: number;
     landedUnitCost: number;
   }>;
@@ -711,8 +814,8 @@ export interface TransactionPreviewResult {
 
 /**
  * Computes transaction subtotal, VAT, freight, grand total, and per-line landed unit cost preview.
- * For PURCHASE_IMPORT with freightCost > 0, freight is distributed proportionally by line value
- * (or by quantity if subtotal is 0) to mirror Moving Weighted Average landed cost.
+ * Mirrors backend computePurchaseLandedCosts (subtotal + vat + freight): VAT and freight are
+ * allocated proportionally by line value (or by quantity if subtotal is 0).
  */
 export function computeTransactionPreview(input: {
   items: TransactionPreviewLineInput[];
@@ -729,6 +832,9 @@ export function computeTransactionPreview(input: {
   });
 
   const subtotalAmount = lineTotals.reduce((sum, val) => sum + val, 0);
+  const vatAmount = Math.round(subtotalAmount * (vatPct / 100));
+  const totalAmount = subtotalAmount + vatAmount + freightCost;
+
   const absSubtotal = lineTotals.reduce((sum, val) => sum + Math.abs(val), 0);
   const absTotalQty = input.items.reduce(
     (sum, item) => sum + Math.abs(toNumber(item.quantity, 0)),
@@ -739,6 +845,12 @@ export function computeTransactionPreview(input: {
     const qty = toNumber(item.quantity, 0);
     const unitCost = toNonNegativeNumber(item.unitCost, 0);
     const lineTotal = lineTotals[idx];
+
+    let allocatedVat = 0;
+    if (vatAmount > 0 && absSubtotal > 0) {
+      allocatedVat = Math.round((Math.abs(lineTotal) / absSubtotal) * vatAmount);
+    }
+
     let allocatedFreight = 0;
     if (freightCost > 0) {
       if (absSubtotal > 0) {
@@ -751,20 +863,21 @@ export function computeTransactionPreview(input: {
         );
       }
     }
+
+    const absQty = Math.abs(qty);
+    const landedLineTotal = Math.abs(lineTotal) + allocatedVat + allocatedFreight;
     const landedUnitCost =
-      Math.abs(qty) > 0
-        ? Math.round((unitCost + allocatedFreight / Math.abs(qty)) * 100) / 100
+      absQty > 0
+        ? Math.round((landedLineTotal / absQty) * 100) / 100
         : unitCost;
 
     return {
       lineTotal,
+      allocatedVat,
       allocatedFreight,
       landedUnitCost,
     };
   });
-
-  const vatAmount = Math.round(subtotalAmount * (vatPct / 100));
-  const totalAmount = subtotalAmount + vatAmount + freightCost;
 
   return {
     subtotalAmount,
@@ -952,7 +1065,12 @@ export function buildProjectMaterialsCsv(rows: ProjectMaterialRow[]): string {
   for (const row of rows) {
     const alerts: string[] = [];
     if (row.isLowStock) alerts.push("Sắp hết kho");
-    if (row.isOverPlan) alerts.push(`Vượt định mức +${row.overPlanPct}%`);
+    if (row.isOverPlan) {
+      const excessPct = getOverPlanExcessPct(row);
+      alerts.push(
+        excessPct > 0 ? `Vượt định mức +${excessPct}%` : "Vượt định mức",
+      );
+    }
     lines.push(
       [
         row.code,

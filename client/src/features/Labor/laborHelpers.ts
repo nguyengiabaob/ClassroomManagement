@@ -1,4 +1,7 @@
-import type { ProjectCostConfigData } from "../Project/projectQuotationHelpers";
+import {
+  normalizeProjectCostConfig,
+  type ProjectCostConfigData,
+} from "../Project/projectQuotationHelpers.ts";
 
 export type WorkerType =
   | "INTERNAL_STAFF"
@@ -959,15 +962,18 @@ export function normalizeProjectLaborSummary(
     ),
   };
 
+  const projectId = Math.max(
+    0,
+    Math.trunc(toNum(raw.projectId ?? raw.project_id, fallbackProjectId)),
+  );
+  const rawCostConfig = raw.costConfig ?? raw.cost_config;
+
   return {
-    projectId: Math.max(
-      0,
-      Math.trunc(toNum(raw.projectId ?? raw.project_id, fallbackProjectId)),
-    ),
+    projectId,
     month: toOptStr(raw.month) ?? fallbackMonth,
     costConfig:
-      raw.costConfig && typeof raw.costConfig === "object"
-        ? (raw.costConfig as ProjectCostConfigData)
+      rawCostConfig && typeof rawCostConfig === "object"
+        ? normalizeProjectCostConfig(rawCostConfig, projectId)
         : undefined,
     kpis,
     assignments,
@@ -995,22 +1001,33 @@ export function getDefaultWorkUnitsForAttendance(
   }
 }
 
+export interface OtMultiplierRates {
+  otNormalMultiplier?: number;
+  otWeekendMultiplier?: number;
+  otHolidayMultiplier?: number;
+  otRateWeekday?: number;
+  otRateWeekend?: number;
+  otRateHoliday?: number;
+}
+
 export function getOtMultiplier(
   otType: OtType,
-  rates?: {
-    otRateWeekday?: number;
-    otRateWeekend?: number;
-    otRateHoliday?: number;
-  },
+  rates?: OtMultiplierRates,
 ): number {
   switch (otType) {
     case "WEEKEND":
-      return toNonNeg(rates?.otRateWeekend, 2.0) || 2.0;
+      return (
+        toNonNeg(rates?.otWeekendMultiplier ?? rates?.otRateWeekend, 2.0) || 2.0
+      );
     case "HOLIDAY":
-      return toNonNeg(rates?.otRateHoliday, 3.0) || 3.0;
+      return (
+        toNonNeg(rates?.otHolidayMultiplier ?? rates?.otRateHoliday, 3.0) || 3.0
+      );
     case "NORMAL":
     default:
-      return toNonNeg(rates?.otRateWeekday, 1.5) || 1.5;
+      return (
+        toNonNeg(rates?.otNormalMultiplier ?? rates?.otRateWeekday, 1.5) || 1.5
+      );
   }
 }
 
@@ -1020,11 +1037,7 @@ export function computeAttendanceCostPreview(input: {
   otHours?: number;
   otType?: OtType;
   allowanceAmount?: number;
-  otRates?: {
-    otRateWeekday?: number;
-    otRateWeekend?: number;
-    otRateHoliday?: number;
-  };
+  otRates?: OtMultiplierRates;
 }): AttendanceCostPreview {
   const workUnits = toNonNeg(input.workUnits, 0);
   const dailyRate = toNonNeg(input.dailyRate, 0);
@@ -1083,6 +1096,184 @@ export function computeSubcontractAcceptancePreview(input: {
     retentionAmount,
     netPayableAmount,
     effectivePct,
+  };
+}
+
+/**
+ * Exact backend state machine transitions for Labor Settlements and Subcontract Acceptances:
+ *   DRAFT    -> APPROVED | CANCELLED (NO direct DRAFT -> PAID)
+ *   APPROVED -> PAID | CANCELLED
+ *   PAID     -> CANCELLED (reverses ledger expense & unlocks attendance)
+ *   CANCELLED -> (terminal)
+ */
+export function getAllowedPaymentStatusTransitions(
+  status: LaborSettlementStatus | SubcontractAcceptanceStatus,
+): Array<Exclude<LaborSettlementStatus, "DRAFT">> {
+  switch (status) {
+    case "DRAFT":
+      return ["APPROVED", "CANCELLED"];
+    case "APPROVED":
+      return ["PAID", "CANCELLED"];
+    case "PAID":
+      return ["CANCELLED"];
+    case "CANCELLED":
+    default:
+      return [];
+  }
+}
+
+export function canCreateSubcontractAcceptance(subcontract: {
+  status: SubcontractStatus;
+  remainingContractValue: number;
+}): boolean {
+  return (
+    subcontract.status === "ACTIVE" && subcontract.remainingContractValue > 0
+  );
+}
+
+export function getRemainingAcceptancePct(completionPct: number): number {
+  const safe = toNonNeg(completionPct, 0);
+  return Math.max(0, Math.round((100 - safe) * 10) / 10);
+}
+
+export interface SubcontractAcceptanceOutboundPayload {
+  acceptanceDate: string;
+  acceptedQty?: number | null;
+  acceptedPct?: number | null;
+  grossAmount?: number | null;
+  milestoneId?: number | null;
+  note?: string | null;
+}
+
+export function validateAndBuildSubcontractAcceptancePayload(input: {
+  subcontract: {
+    status: SubcontractStatus;
+    contractType: SubcontractType;
+    contractValue: number;
+    unitRate: number;
+    retentionPct: number;
+    completionPct: number;
+    remainingContractValue: number;
+    milestoneId: number | null;
+  };
+  acceptanceDate: string;
+  completedQtyRaw?: string | number | null;
+  completionPctRaw?: string | number | null;
+  grossAmountRaw?: string | number | null;
+  milestoneId?: number | null;
+  note?: string | null;
+}):
+  | { ok: true; payload: SubcontractAcceptanceOutboundPayload }
+  | { ok: false; errorVi: string; errorEn: string } {
+  const { subcontract } = input;
+  if (!canCreateSubcontractAcceptance(subcontract)) {
+    return {
+      ok: false,
+      errorVi:
+        subcontract.status !== "ACTIVE"
+          ? "Hợp đồng khoán không còn ở trạng thái Đang thực hiện."
+          : "Hợp đồng khoán đã nghiệm thu hết giá trị còn lại.",
+      errorEn:
+        subcontract.status !== "ACTIVE"
+          ? "Subcontract is not active."
+          : "Subcontract has no remaining value to accept.",
+    };
+  }
+
+  const dateStr = String(input.acceptanceDate ?? "").trim();
+  if (!dateStr) {
+    return {
+      ok: false,
+      errorVi: "Vui lòng chọn ngày nghiệm thu.",
+      errorEn: "Please select an acceptance date.",
+    };
+  }
+
+  if (subcontract.contractType === "UNIT_RATE") {
+    const qty = Number(input.completedQtyRaw);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      return {
+        ok: false,
+        errorVi:
+          "Hợp đồng đơn giá khối lượng yêu cầu nhập khối lượng nghiệm thu > 0.",
+        errorEn: "Unit-rate acceptance requires completed quantity greater than 0.",
+      };
+    }
+    return {
+      ok: true,
+      payload: {
+        acceptanceDate: dateStr,
+        acceptedQty: qty,
+        acceptedPct: null,
+        grossAmount: null,
+        milestoneId: input.milestoneId ?? null,
+        note: toOptStr(input.note),
+      },
+    };
+  }
+
+  // LUMP_SUM
+  const remainingPct = getRemainingAcceptancePct(subcontract.completionPct);
+  const grossRawStr =
+    input.grossAmountRaw === null || input.grossAmountRaw === undefined
+      ? ""
+      : String(input.grossAmountRaw).trim();
+
+  if (grossRawStr !== "") {
+    const gross = Number(grossRawStr);
+    if (!Number.isFinite(gross) || gross <= 0) {
+      return {
+        ok: false,
+        errorVi: "Giá trị nghiệm thu Gross phải lớn hơn 0.",
+        errorEn: "Acceptance gross amount must be greater than 0.",
+      };
+    }
+    if (gross > subcontract.remainingContractValue) {
+      return {
+        ok: false,
+        errorVi: "Giá trị nghiệm thu vượt quá giá trị còn lại của hợp đồng.",
+        errorEn: "Acceptance gross amount exceeds remaining contract value.",
+      };
+    }
+    return {
+      ok: true,
+      payload: {
+        acceptanceDate: dateStr,
+        acceptedQty: null,
+        acceptedPct: null,
+        grossAmount: Math.round(gross),
+        milestoneId: input.milestoneId ?? null,
+        note: toOptStr(input.note),
+      },
+    };
+  }
+
+  const pct = Number(input.completionPctRaw);
+  if (!Number.isFinite(pct) || pct <= 0) {
+    return {
+      ok: false,
+      errorVi: "Vui lòng nhập % khối lượng nghiệm thu (> 0) hoặc giá trị Gross.",
+      errorEn: "Please enter completion % (> 0) or direct gross amount.",
+    };
+  }
+  if (pct > remainingPct) {
+    return {
+      ok: false,
+      errorVi: `% nghiệm thu tối đa còn lại là ${remainingPct}%.`,
+      errorEn: `Maximum remaining completion percentage is ${remainingPct}%.`,
+    };
+  }
+
+  return {
+    ok: true,
+    payload: {
+      acceptanceDate: dateStr,
+      acceptedQty: null,
+      acceptedPct: pct,
+      grossAmount: null,
+      milestoneId: input.milestoneId ?? null,
+      note: toOptStr(input.note),
+    },
   };
 }
 

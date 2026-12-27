@@ -152,6 +152,7 @@ export default function ProjectQuotationTab({
   const [draft, setDraft] = useState<ProjectQuotationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [detailReloadTick, setDetailReloadTick] = useState(0);
   const [isDirty, setIsDirty] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -227,7 +228,7 @@ export default function ProjectQuotationTab({
       });
 
     return () => controller.abort();
-  }, [selectedId, isEn]);
+  }, [selectedId, detailReloadTick, isEn]);
 
   const activeDraft = selectedId && draft?.id === selectedId ? draft : null;
   const activeServer =
@@ -249,6 +250,13 @@ export default function ProjectQuotationTab({
     setDetailLoading(true);
     setDetailError("");
     setSelectedId(id);
+  };
+
+  const handleRetryDetail = () => {
+    if (!selectedId) return;
+    setDetailLoading(true);
+    setDetailError("");
+    setDetailReloadTick((n) => n + 1);
   };
 
   const handleRetryList = () => {
@@ -416,7 +424,13 @@ export default function ProjectQuotationTab({
   };
 
   const handleDelete = async () => {
-    if (!activeDraft || !canManage || actionBusy || activeDraft.appliedToBudgetAt) {
+    if (
+      !activeDraft ||
+      !canManage ||
+      actionBusy ||
+      activeDraft.status === "APPROVED" ||
+      activeDraft.appliedToBudgetAt != null
+    ) {
       return;
     }
     const confirmed = window.confirm(
@@ -448,10 +462,18 @@ export default function ProjectQuotationTab({
     }
   };
 
+  const isLockedApprovedOrApplied = Boolean(
+    activeDraft &&
+      (activeDraft.status === "APPROVED" ||
+        activeDraft.appliedToBudgetAt != null),
+  );
+
   const canEditDraft = useMemo(() => {
     if (!canManage || !activeDraft) return false;
     return (
-      activeDraft.status !== "APPROVED" && activeDraft.status !== "SUPERSEDED"
+      activeDraft.status !== "APPROVED" &&
+      activeDraft.status !== "SUPERSEDED" &&
+      activeDraft.appliedToBudgetAt == null
     );
   }, [canManage, activeDraft]);
 
@@ -462,10 +484,13 @@ export default function ProjectQuotationTab({
         ? "Read-only view. Only Project Managers, the Project Creator, or Admins can edit quotations."
         : "Chế độ chỉ xem. Chỉ Quản lý dự án, Chủ dự án hoặc Quản trị viên mới có quyền chỉnh sửa báo giá.";
     }
-    if (activeDraft.status === "APPROVED") {
+    if (
+      activeDraft.status === "APPROVED" ||
+      activeDraft.appliedToBudgetAt != null
+    ) {
       return isEn
-        ? "Approved quotations are locked. Clone a new version (v+1) to negotiate revisions."
-        : "Báo giá đã duyệt được khóa chỉnh sửa. Hãy dùng \"Nhân bản v+1\" để tạo phiên bản thương thảo mới.";
+        ? "Approved or budget-applied quotations are locked. Please click \"Clone New Version\" to create a revision."
+        : "Báo giá đã duyệt hoặc đã áp dụng làm ngân sách dự án và được khóa bất biến. Vui lòng nhấn \"Nhân bản phiên bản mới\" để tạo phiên bản điều chỉnh.";
     }
     if (activeDraft.status === "SUPERSEDED") {
       return isEn
@@ -730,7 +755,7 @@ export default function ProjectQuotationTab({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => selectedId && handleSelectQuotation(selectedId)}
+            onClick={handleRetryDetail}
           >
             <RefreshCw size={13} aria-hidden="true" />
             <span>{isEn ? "Retry" : "Thử lại"}</span>
@@ -766,59 +791,65 @@ export default function ProjectQuotationTab({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Status transitions */}
-              {canManage && activeDraft.status === "DRAFT" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={Boolean(actionBusy)}
-                  onClick={() => void handleStatusChange("SENT")}
-                  className="h-8 gap-1.5 border-[#bfdbfe] bg-[#eff6ff] text-[12px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe]"
-                >
-                  <Send size={13} aria-hidden="true" />
-                  <span>{isEn ? "Mark Sent" : "Gửi khách hàng"}</span>
-                </Button>
-              )}
-
-              {canManage && activeDraft.status === "SENT" && (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={Boolean(actionBusy)}
-                    onClick={() => void handleStatusChange("APPROVED")}
-                    className="h-8 gap-1.5 bg-[#059669] text-[12px] font-semibold text-white hover:bg-[#047857]"
-                  >
-                    <CheckCircle2 size={13} aria-hidden="true" />
-                    <span>{isEn ? "Approve" : "Duyệt báo giá"}</span>
-                  </Button>
+              {/* Status transitions (disabled once APPROVED or applied to budget) */}
+              {canManage &&
+                !isLockedApprovedOrApplied &&
+                activeDraft.status === "DRAFT" && (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     disabled={Boolean(actionBusy)}
-                    onClick={() => void handleStatusChange("REJECTED")}
-                    className="h-8 gap-1.5 border-[#fecdd3] bg-[#fff1f2] text-[12px] font-semibold text-[#be123c] hover:bg-[#ffe4e6]"
+                    onClick={() => void handleStatusChange("SENT")}
+                    className="h-8 gap-1.5 border-[#bfdbfe] bg-[#eff6ff] text-[12px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe]"
                   >
-                    <XCircle size={13} aria-hidden="true" />
-                    <span>{isEn ? "Reject" : "Từ chối"}</span>
+                    <Send size={13} aria-hidden="true" />
+                    <span>{isEn ? "Mark Sent" : "Gửi khách hàng"}</span>
                   </Button>
-                </>
-              )}
+                )}
 
-              {canManage && activeDraft.status === "REJECTED" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={Boolean(actionBusy)}
-                  onClick={() => void handleStatusChange("DRAFT")}
-                  className="h-8 gap-1.5 text-[12px]"
-                >
-                  <span>{isEn ? "Reopen Draft" : "Chuyển về Nháp"}</span>
-                </Button>
-              )}
+              {canManage &&
+                !isLockedApprovedOrApplied &&
+                activeDraft.status === "SENT" && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={Boolean(actionBusy)}
+                      onClick={() => void handleStatusChange("APPROVED")}
+                      className="h-8 gap-1.5 bg-[#059669] text-[12px] font-semibold text-white hover:bg-[#047857]"
+                    >
+                      <CheckCircle2 size={13} aria-hidden="true" />
+                      <span>{isEn ? "Approve" : "Duyệt báo giá"}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(actionBusy)}
+                      onClick={() => void handleStatusChange("REJECTED")}
+                      className="h-8 gap-1.5 border-[#fecdd3] bg-[#fff1f2] text-[12px] font-semibold text-[#be123c] hover:bg-[#ffe4e6]"
+                    >
+                      <XCircle size={13} aria-hidden="true" />
+                      <span>{isEn ? "Reject" : "Từ chối"}</span>
+                    </Button>
+                  </>
+                )}
+
+              {canManage &&
+                !isLockedApprovedOrApplied &&
+                activeDraft.status === "REJECTED" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={Boolean(actionBusy)}
+                    onClick={() => void handleStatusChange("DRAFT")}
+                    className="h-8 gap-1.5 text-[12px]"
+                  >
+                    <span>{isEn ? "Reopen Draft" : "Chuyển về Nháp"}</span>
+                  </Button>
+                )}
 
               {/* Apply to budget baseline */}
               {canManage &&
@@ -857,8 +888,8 @@ export default function ProjectQuotationTab({
                         ? "Cloning..."
                         : "Đang nhân bản..."
                       : isEn
-                        ? "Clone v+1"
-                        : "Nhân bản v+1"}
+                        ? "Clone New Version"
+                        : "Nhân bản phiên bản mới"}
                   </span>
                 </Button>
               )}
@@ -920,13 +951,13 @@ export default function ProjectQuotationTab({
                   variant="outline"
                   size="sm"
                   disabled={
-                    Boolean(actionBusy) || Boolean(activeDraft.appliedToBudgetAt)
+                    Boolean(actionBusy) || isLockedApprovedOrApplied
                   }
                   title={
-                    activeDraft.appliedToBudgetAt
+                    isLockedApprovedOrApplied
                       ? isEn
-                        ? "Cannot delete a quotation already applied to project budget."
-                        : "Không thể xóa báo giá đã áp dụng làm ngân sách dự án."
+                        ? "Cannot delete an approved or budget-applied quotation."
+                        : "Không thể xóa báo giá đã duyệt hoặc đã áp dụng làm ngân sách dự án."
                       : isEn
                         ? "Delete quotation"
                         : "Xóa báo giá"

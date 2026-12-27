@@ -21,6 +21,8 @@ import {
 } from "@/components/ui/select";
 import { formatVnd } from "../Project/projectOverviewHelpers";
 import {
+  buildMaterialCatalogPayload,
+  buildSupplierPayload,
   createMaterialCatalogItem,
   createSupplier,
   DEFAULT_MATERIAL_CATEGORIES,
@@ -60,6 +62,7 @@ export default function MaterialCatalogPanel({
   const [catUnit, setCatUnit] = useState("m³");
   const [catPrice, setCatPrice] = useState("0");
   const [catMinStock, setCatMinStock] = useState("0");
+  const [catSpecs, setCatSpecs] = useState("");
   const [savingCat, setSavingCat] = useState(false);
 
   // Supplier form state
@@ -101,6 +104,7 @@ export default function MaterialCatalogPanel({
     setCatUnit("m³");
     setCatPrice("0");
     setCatMinStock("0");
+    setCatSpecs("");
     setShowCatForm(true);
   };
 
@@ -110,8 +114,9 @@ export default function MaterialCatalogPanel({
     setCatName(item.name);
     setCatCategory(item.category);
     setCatUnit(item.unit);
-    setCatPrice(String(Math.round(item.defaultUnitPrice)));
+    setCatPrice(String(Math.round(item.referencePrice)));
     setCatMinStock(String(item.defaultMinStock));
+    setCatSpecs(item.specs ?? "");
     setShowCatForm(true);
   };
 
@@ -120,14 +125,15 @@ export default function MaterialCatalogPanel({
     if (savingCat || !catName.trim() || !catUnit.trim()) return;
     setSavingCat(true);
     try {
-      const payload = {
-        code: catCode.trim() || undefined,
-        name: catName.trim(),
+      const payload = buildMaterialCatalogPayload({
+        code: catCode,
+        name: catName,
         category: catCategory,
-        unit: catUnit.trim(),
-        defaultUnitPrice: Number(catPrice) || 0,
+        unit: catUnit,
+        referencePrice: Number(catPrice) || 0,
         defaultMinStock: Number(catMinStock) || 0,
-      };
+        specs: catSpecs,
+      });
       if (editingCat) {
         await updateMaterialCatalogItem(editingCat.id, payload);
         toast.success(isEn ? "Updated catalog material." : "Đã cập nhật vật tư chuẩn.");
@@ -193,14 +199,14 @@ export default function MaterialCatalogPanel({
     if (savingSup || !supName.trim()) return;
     setSavingSup(true);
     try {
-      const payload = {
-        code: supCode.trim() || undefined,
-        name: supName.trim(),
-        phone: supPhone.trim() || null,
-        email: supEmail.trim() || null,
-        contactName: supContact.trim() || null,
-        address: supAddress.trim() || null,
-      };
+      const payload = buildSupplierPayload({
+        code: supCode,
+        name: supName,
+        phone: supPhone,
+        email: supEmail,
+        contactName: supContact,
+        address: supAddress,
+      });
       if (editingSup) {
         await updateSupplier(editingSup.id, payload);
         toast.success(isEn ? "Updated supplier." : "Đã cập nhật nhà cung cấp.");
@@ -293,7 +299,7 @@ export default function MaterialCatalogPanel({
                 <Input
                   value={catCode}
                   onChange={(e) => setCatCode(e.target.value.toUpperCase())}
-                  placeholder={isEn ? "Code (auto)" : "Mã VT (tự sinh)"}
+                  placeholder={isEn ? "Code (auto MAT-...)" : "Mã VT (tự sinh MAT-...)"}
                   className="h-8.5 bg-white text-[12px]"
                 />
                 <Input
@@ -330,8 +336,18 @@ export default function MaterialCatalogPanel({
                   min={0}
                   value={catPrice}
                   onChange={(e) => setCatPrice(e.target.value)}
-                  placeholder={isEn ? "Default price" : "Đơn giá tham khảo"}
+                  placeholder={isEn ? "Reference price" : "Đơn giá tham khảo"}
                   className="h-8.5 bg-white text-right text-[12px] tabular-nums"
+                />
+                <Input
+                  value={catSpecs}
+                  onChange={(e) => setCatSpecs(e.target.value)}
+                  placeholder={
+                    isEn
+                      ? "Specs / grade (e.g. CB400-V, M300)"
+                      : "Quy cách / thông số (VD: CB400-V, M300...)"
+                  }
+                  className="h-8.5 bg-white text-[12px] sm:col-span-3"
                 />
               </div>
               <div className="flex items-center justify-end gap-2">
@@ -416,11 +432,14 @@ export default function MaterialCatalogPanel({
                           )}
                         </div>
                         <div className="font-medium text-[#111111]">{item.name}</div>
-                        <div className="text-[11px] text-[#64748b]">{item.category}</div>
+                        <div className="text-[11px] text-[#64748b]">
+                          {item.category}
+                          {item.specs ? ` · ${item.specs}` : ""}
+                        </div>
                       </td>
                       <td className="px-2 py-2 text-[#475569]">{item.unit}</td>
                       <td className="px-2 py-2 text-right font-medium text-[#111111] tabular-nums">
-                        {formatVnd(item.defaultUnitPrice)}
+                        {formatVnd(item.referencePrice)}
                       </td>
                       {canManage && (
                         <td className="px-2 py-2 text-right">
@@ -504,7 +523,7 @@ export default function MaterialCatalogPanel({
                 <Input
                   value={supCode}
                   onChange={(e) => setSupCode(e.target.value.toUpperCase())}
-                  placeholder={isEn ? "Code (auto)" : "Mã NCC (tự sinh)"}
+                  placeholder={isEn ? "Code (auto SUP-...)" : "Mã NCC (tự sinh SUP-...)"}
                   className="h-8.5 bg-white text-[12px]"
                 />
                 <Input

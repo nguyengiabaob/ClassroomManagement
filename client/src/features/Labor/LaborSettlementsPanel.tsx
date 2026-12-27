@@ -37,6 +37,7 @@ import {
 } from "@/features/Project/projectOverviewHelpers";
 import {
   createLaborSettlement,
+  getAllowedPaymentStatusTransitions,
   getLaborError,
   getMonthDateBounds,
   getSettlementStatusMeta,
@@ -133,6 +134,15 @@ export default function LaborSettlementsPanel({
     item: LaborSettlementItem,
     status: Exclude<LaborSettlementStatus, "DRAFT">,
   ) => {
+    if (item.status === "PAID" && status === "CANCELLED") {
+      const confirmed = window.confirm(
+        isEn
+          ? `Cancel & reverse paid settlement ${item.code}? This will reverse the auto-posted Project Expense ledger entry and unlock all daily attendance records in this batch.`
+          : `Hủy & hoàn tác bảng công đã thanh toán ${item.code}? Hệ thống sẽ đảo bút toán chi phí dự án (reversal) và mở khóa toàn bộ bản ghi chấm công trong đợt này.`,
+      );
+      if (!confirmed) return;
+    }
+
     setBusyId(item.id);
     try {
       await updateLaborSettlementStatus(item.id, status);
@@ -145,9 +155,13 @@ export default function LaborSettlementsPanel({
             ? isEn
               ? `Marked ${item.code} as Paid and synced to Project Expenses`
               : `Đã thanh toán ${item.code} và hạch toán vào Chi phí dự án`
-            : isEn
-              ? `Cancelled settlement ${item.code}`
-              : `Đã hủy bảng công ${item.code}`,
+            : item.status === "PAID"
+              ? isEn
+                ? `Cancelled ${item.code}, reversed expense ledger, and unlocked attendance`
+                : `Đã hủy & hoàn tác ${item.code}, đảo sổ chi phí và mở khóa chấm công`
+              : isEn
+                ? `Cancelled settlement ${item.code}`
+                : `Đã hủy bảng công ${item.code}`,
       );
       onChanged();
     } catch (err) {
@@ -213,6 +227,9 @@ export default function LaborSettlementsPanel({
           {settlements.map((item) => {
             const stMeta = getSettlementStatusMeta(item.status, isEn);
             const isBusy = busyId === item.id;
+            const allowedTransitions = getAllowedPaymentStatusTransitions(
+              item.status,
+            );
             return (
               <article
                 key={item.id}
@@ -253,8 +270,8 @@ export default function LaborSettlementsPanel({
                             <AlertTriangle size={11} aria-hidden="true" />
                             <span>
                               {isEn
-                                ? "Director Approval Required"
-                                : "Vượt ngưỡng · Cần Giám đốc duyệt"}
+                                ? "Admin Approval Required"
+                                : "Cần ADMIN duyệt"}
                             </span>
                           </span>
                         )}
@@ -320,23 +337,29 @@ export default function LaborSettlementsPanel({
                       </strong>
                     </div>
 
-                    {canManage && item.status !== "CANCELLED" && (
+                    {canManage && allowedTransitions.length > 0 && (
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        {item.status === "DRAFT" && (
+                        {allowedTransitions.includes("APPROVED") && (
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
                             disabled={isBusy}
                             onClick={() => handleStatusChange(item, "APPROVED")}
+                            title={
+                              item.requiresDirectorApproval
+                                ? isEn
+                                  ? "Requires ADMIN approval"
+                                  : "Cần ADMIN duyệt"
+                                : undefined
+                            }
                             className="h-7.5 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2.5 text-[11.5px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
                           >
                             <Check size={12.5} aria-hidden="true" />
                             <span>{isEn ? "Approve" : "Duyệt"}</span>
                           </Button>
                         )}
-                        {(item.status === "DRAFT" ||
-                          item.status === "APPROVED") && (
+                        {allowedTransitions.includes("PAID") && (
                           <Button
                             type="button"
                             size="sm"
@@ -349,7 +372,7 @@ export default function LaborSettlementsPanel({
                             <span>{isEn ? "Mark Paid" : "Thanh toán"}</span>
                           </Button>
                         )}
-                        {item.status !== "PAID" && (
+                        {allowedTransitions.includes("CANCELLED") && (
                           <Button
                             type="button"
                             size="sm"
@@ -359,7 +382,15 @@ export default function LaborSettlementsPanel({
                             className="h-7.5 gap-1 border-[#fecdd3] bg-[#fff1f2] px-2.5 text-[11.5px] font-semibold text-[#be123c] hover:bg-[#ffe4e6] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]"
                           >
                             <Ban size={12.5} aria-hidden="true" />
-                            <span>{isEn ? "Cancel" : "Hủy"}</span>
+                            <span>
+                              {item.status === "PAID"
+                                ? isEn
+                                  ? "Cancel & Reverse"
+                                  : "Hủy & hoàn tác"
+                                : isEn
+                                  ? "Cancel"
+                                  : "Hủy"}
+                            </span>
                           </Button>
                         )}
                       </div>

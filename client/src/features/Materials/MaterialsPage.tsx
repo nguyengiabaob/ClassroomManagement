@@ -63,6 +63,7 @@ import {
   getMaterialsError,
   getMaterialTxStatusMeta,
   getMaterialTxTypeMeta,
+  getOverPlanExcessPct,
   getProjectMaterialsSummary,
   getProjectMaterialTransactions,
   getSuppliers,
@@ -922,6 +923,7 @@ export default function MaterialsPage({
                                   1000,
                               ) / 10
                             : 0;
+                        const excessPct = getOverPlanExcessPct(row);
                         return (
                           <tr
                             key={`${row.materialId}-${row.planId ?? "noplan"}`}
@@ -1003,8 +1005,8 @@ export default function MaterialsPage({
                                   }`}
                                 >
                                   {pctOfPlan}%{" "}
-                                  {row.isOverPlan
-                                    ? `(+${row.overPlanPct}%)`
+                                  {row.isOverPlan && excessPct > 0
+                                    ? `(+${excessPct}%)`
                                     : ""}
                                 </span>
                               ) : (

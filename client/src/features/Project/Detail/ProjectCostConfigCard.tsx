@@ -26,6 +26,7 @@ import { formatVnd } from "../projectOverviewHelpers";
 import {
   applyProjectCostProfile,
   buildDefaultCostConfig,
+  buildProjectCostConfigUpdatePayload,
   getMaterialPolicyLabel,
   getPricingModeLabel,
   getProfilePreset,
@@ -119,9 +120,9 @@ function sameConfig(a: ProjectCostConfigData, b: ProjectCostConfigData): boolean
     a.defaultContingencyPct === b.defaultContingencyPct &&
     a.defaultProfitPct === b.defaultProfitPct &&
     a.defaultVatPct === b.defaultVatPct &&
-    a.otRateWeekday === b.otRateWeekday &&
-    a.otRateWeekend === b.otRateWeekend &&
-    a.otRateHoliday === b.otRateHoliday &&
+    a.otNormalMultiplier === b.otNormalMultiplier &&
+    a.otWeekendMultiplier === b.otWeekendMultiplier &&
+    a.otHolidayMultiplier === b.otHolidayMultiplier &&
     a.approvalRequiredAbove === b.approvalRequiredAbove
   );
 }
@@ -203,23 +204,10 @@ export default function ProjectCostConfigCard({
     if (!canManage || saving || applyingProfile) return;
     setSaving(true);
     try {
-      const updated = await updateProjectCostConfig(projectId, {
-        profileCode: draft.profileCode,
-        defaultPricingMode: draft.defaultPricingMode,
-        materialCostPolicy: draft.materialCostPolicy,
-        enableCentralWarehouse: draft.enableCentralWarehouse,
-        enableDailyAttendance: draft.enableDailyAttendance,
-        enableSubcontract: draft.enableSubcontract,
-        enableSalaryAllocation: draft.enableSalaryAllocation,
-        defaultOverheadPct: draft.defaultOverheadPct,
-        defaultContingencyPct: draft.defaultContingencyPct,
-        defaultProfitPct: draft.defaultProfitPct,
-        defaultVatPct: draft.defaultVatPct,
-        otRateWeekday: draft.otRateWeekday,
-        otRateWeekend: draft.otRateWeekend,
-        otRateHoliday: draft.otRateHoliday,
-        approvalRequiredAbove: draft.approvalRequiredAbove,
-      });
+      const updated = await updateProjectCostConfig(
+        projectId,
+        buildProjectCostConfigUpdatePayload(draft),
+      );
       setSavedConfig(updated);
       setDraft(updated);
       toast.success(
@@ -241,9 +229,9 @@ export default function ProjectCostConfigCard({
       | "defaultContingencyPct"
       | "defaultProfitPct"
       | "defaultVatPct"
-      | "otRateWeekday"
-      | "otRateWeekend"
-      | "otRateHoliday",
+      | "otNormalMultiplier"
+      | "otWeekendMultiplier"
+      | "otHolidayMultiplier",
     raw: string,
   ) => {
     const val = Number(raw);
@@ -373,7 +361,8 @@ export default function ProjectCostConfigCard({
                   {isEn ? "OT multipliers" : "Hệ số tăng ca (Thường / Cuối tuần / Lễ)"}
                 </span>
                 <strong className="mt-1 block text-[13px] font-semibold text-[#111111] tabular-nums">
-                  {draft.otRateWeekday}x / {draft.otRateWeekend}x / {draft.otRateHoliday}x
+                  {draft.otNormalMultiplier}x / {draft.otWeekendMultiplier}x /{" "}
+                  {draft.otHolidayMultiplier}x
                 </strong>
               </div>
               <div className="rounded-lg border border-[#f0efeb] bg-[#fcfbf8] p-3">
@@ -694,8 +683,8 @@ export default function ProjectCostConfigCard({
                     max={5}
                     step="0.1"
                     className="h-9 bg-white text-[13px] tabular-nums"
-                    value={draft.otRateWeekday}
-                    onChange={(e) => updateNum("otRateWeekday", e.target.value)}
+                    value={draft.otNormalMultiplier}
+                    onChange={(e) => updateNum("otNormalMultiplier", e.target.value)}
                   />
                 </div>
                 <div>
@@ -712,8 +701,8 @@ export default function ProjectCostConfigCard({
                     max={5}
                     step="0.1"
                     className="h-9 bg-white text-[13px] tabular-nums"
-                    value={draft.otRateWeekend}
-                    onChange={(e) => updateNum("otRateWeekend", e.target.value)}
+                    value={draft.otWeekendMultiplier}
+                    onChange={(e) => updateNum("otWeekendMultiplier", e.target.value)}
                   />
                 </div>
                 <div>
@@ -730,8 +719,8 @@ export default function ProjectCostConfigCard({
                     max={5}
                     step="0.1"
                     className="h-9 bg-white text-[13px] tabular-nums"
-                    value={draft.otRateHoliday}
-                    onChange={(e) => updateNum("otRateHoliday", e.target.value)}
+                    value={draft.otHolidayMultiplier}
+                    onChange={(e) => updateNum("otHolidayMultiplier", e.target.value)}
                   />
                 </div>
                 <div>

@@ -39,17 +39,21 @@ import {
   type ProjectMilestoneItem,
 } from "@/features/Project/projectOverviewHelpers";
 import {
+  canCreateSubcontractAcceptance,
   computeSubcontractAcceptancePreview,
   createSubcontract,
   createSubcontractAcceptance,
   deleteSubcontract,
+  getAllowedPaymentStatusTransitions,
   getLaborError,
+  getRemainingAcceptancePct,
   getSettlementStatusMeta,
   getSubcontractStatusMeta,
   getSubcontractTypeMeta,
   SUBCONTRACT_TYPES,
   updateSubcontract,
   updateSubcontractAcceptanceStatus,
+  validateAndBuildSubcontractAcceptancePayload,
   type SubcontractAcceptanceItem,
   type SubcontractAcceptanceStatus,
   type SubcontractItem,
@@ -259,10 +263,21 @@ export default function LaborSubcontractsPanel({
     setAccNote("");
   };
 
+  const remainingPct = useMemo(
+    () =>
+      acceptanceTarget
+        ? getRemainingAcceptancePct(acceptanceTarget.completionPct)
+        : 0,
+    [acceptanceTarget],
+  );
+
   const acceptancePreview = useMemo(() => {
     if (!acceptanceTarget) return null;
     const explicitGross =
-      accGrossAmount.trim() !== "" ? Number(accGrossAmount) : undefined;
+      acceptanceTarget.contractType === "LUMP_SUM" &&
+      accGrossAmount.trim() !== ""
+        ? Number(accGrossAmount)
+        : undefined;
     return computeSubcontractAcceptancePreview({
       contractType: acceptanceTarget.contractType,
       contractValue: acceptanceTarget.contractValue,
@@ -282,47 +297,38 @@ export default function LaborSubcontractsPanel({
 
   const handleCreateAcceptance = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!acceptanceTarget || !acceptancePreview) return;
-    if (acceptancePreview.grossAmount <= 0) {
-      toast.error(
-        isEn
-          ? "Acceptance gross amount must be greater than 0."
-          : "Giá trị nghiệm thu đợt này phải lớn hơn 0.",
-      );
+    if (!acceptanceTarget) return;
+
+    const noteParts = [
+      accNo.trim() ? `[${accNo.trim()}]` : "",
+      accPeriodLabel.trim(),
+      accNote.trim(),
+    ].filter(Boolean);
+
+    const validated = validateAndBuildSubcontractAcceptancePayload({
+      subcontract: acceptanceTarget,
+      acceptanceDate: accDate,
+      completedQtyRaw: accCompletedQty,
+      completionPctRaw: accCompletionPct,
+      grossAmountRaw:
+        acceptanceTarget.contractType === "LUMP_SUM" ? accGrossAmount : null,
+      milestoneId:
+        accMilestoneId === "inherit"
+          ? acceptanceTarget.milestoneId
+          : accMilestoneId === "none"
+            ? null
+            : Number(accMilestoneId),
+      note: noteParts.length > 0 ? noteParts.join(" · ") : null,
+    });
+
+    if (!validated.ok) {
+      toast.error(isEn ? validated.errorEn : validated.errorVi);
       return;
     }
 
     setSavingAcceptance(true);
     try {
-      const noteParts = [
-        accNo.trim() ? `[${accNo.trim()}]` : "",
-        accPeriodLabel.trim(),
-        accNote.trim(),
-      ].filter(Boolean);
-      await createSubcontractAcceptance(acceptanceTarget.id, {
-        acceptanceDate: accDate,
-        acceptedQty:
-          acceptanceTarget.contractType === "UNIT_RATE" &&
-          accGrossAmount.trim() === ""
-            ? Number(accCompletedQty) || null
-            : null,
-        acceptedPct:
-          acceptanceTarget.contractType === "LUMP_SUM" &&
-          accGrossAmount.trim() === ""
-            ? Number(accCompletionPct) || null
-            : null,
-        grossAmount:
-          accGrossAmount.trim() !== ""
-            ? acceptancePreview.grossAmount
-            : null,
-        milestoneId:
-          accMilestoneId === "inherit"
-            ? acceptanceTarget.milestoneId
-            : accMilestoneId === "none"
-              ? null
-              : Number(accMilestoneId),
-        note: noteParts.length > 0 ? noteParts.join(" · ") : null,
-      });
+      await createSubcontractAcceptance(acceptanceTarget.id, validated.payload);
       toast.success(
         isEn
           ? "Recorded subcontract acceptance"
@@ -341,6 +347,15 @@ export default function LaborSubcontractsPanel({
     acc: SubcontractAcceptanceItem,
     status: Exclude<SubcontractAcceptanceStatus, "DRAFT">,
   ) => {
+    if (acc.status === "PAID" && status === "CANCELLED") {
+      const confirmed = window.confirm(
+        isEn
+          ? `Cancel & reverse paid acceptance ${acc.acceptanceNo}? This will reverse the auto-posted Project Expense ledger entry and restore the subcontract remaining value.`
+          : `Hủy & hoàn tác biên bản đã thanh toán ${acc.acceptanceNo}? Hệ thống sẽ đảo bút toán chi phí dự án (reversal) và hoàn lại giá trị còn lại cho hợp đồng khoán.`,
+      );
+      if (!confirmed) return;
+    }
+
     setBusyKey(`acc-${acc.id}`);
     try {
       await updateSubcontractAcceptanceStatus(acc.id, status);
@@ -353,9 +368,13 @@ export default function LaborSubcontractsPanel({
             ? isEn
               ? `Paid ${acc.acceptanceNo} and posted to Project Expenses`
               : `Đã thanh toán ${acc.acceptanceNo} và hạch toán vào Chi phí dự án`
-            : isEn
-              ? `Cancelled ${acc.acceptanceNo}`
-              : `Đã hủy nghiệm thu ${acc.acceptanceNo}`,
+            : acc.status === "PAID"
+              ? isEn
+                ? `Cancelled & reversed ${acc.acceptanceNo}`
+                : `Đã hủy & hoàn tác nghiệm thu ${acc.acceptanceNo}`
+              : isEn
+                ? `Cancelled ${acc.acceptanceNo}`
+                : `Đã hủy nghiệm thu ${acc.acceptanceNo}`,
       );
       onChanged();
     } catch (err) {
@@ -472,19 +491,34 @@ export default function LaborSubcontractsPanel({
 
                   {canManage && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {sc.status === "ACTIVE" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => openAcceptanceModal(sc)}
-                          className="h-8 gap-1.5 bg-[var(--action)] px-2.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
-                        >
-                          <Plus size={13} aria-hidden="true" />
-                          <span>
-                            {isEn ? "New Acceptance" : "Nghiệm thu đợt mới"}
-                          </span>
-                        </Button>
-                      )}
+                      {(() => {
+                        const canAccept = canCreateSubcontractAcceptance(sc);
+                        return (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={!canAccept}
+                            title={
+                              canAccept
+                                ? undefined
+                                : sc.status !== "ACTIVE"
+                                  ? isEn
+                                    ? "Subcontract is no longer active."
+                                    : "Hợp đồng khoán không còn hoạt động."
+                                  : isEn
+                                    ? "100% of contract value has been accepted."
+                                    : "Đã nghiệm thu hết 100% giá trị hợp đồng."
+                            }
+                            onClick={() => openAcceptanceModal(sc)}
+                            className="h-8 gap-1.5 bg-[var(--action)] px-2.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)] disabled:opacity-45"
+                          >
+                            <Plus size={13} aria-hidden="true" />
+                            <span>
+                              {isEn ? "New Acceptance" : "Nghiệm thu đợt mới"}
+                            </span>
+                          </Button>
+                        );
+                      })()}
                       <Button
                         type="button"
                         size="sm"
@@ -590,6 +624,8 @@ export default function LaborSubcontractsPanel({
                             isEn,
                           );
                           const accBusy = busyKey === `acc-${acc.id}`;
+                          const accTransitions =
+                            getAllowedPaymentStatusTransitions(acc.status);
                           return (
                             <div
                               key={acc.id}
@@ -628,8 +664,8 @@ export default function LaborSubcontractsPanel({
                                         />
                                         <span>
                                           {isEn
-                                            ? "Director Approval"
-                                            : "Cần Giám đốc duyệt"}
+                                            ? "Admin Approval"
+                                            : "Cần ADMIN duyệt"}
                                         </span>
                                       </span>
                                     )}
@@ -649,9 +685,9 @@ export default function LaborSubcontractsPanel({
                                 </div>
                               </div>
 
-                              {canManage && acc.status !== "CANCELLED" && (
+                              {canManage && accTransitions.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  {acc.status === "DRAFT" && (
+                                  {accTransitions.includes("APPROVED") && (
                                     <Button
                                       type="button"
                                       size="sm"
@@ -660,14 +696,20 @@ export default function LaborSubcontractsPanel({
                                       onClick={() =>
                                         handleAcceptanceStatus(acc, "APPROVED")
                                       }
+                                      title={
+                                        acc.requiresDirectorApproval
+                                          ? isEn
+                                            ? "Requires ADMIN approval"
+                                            : "Cần ADMIN duyệt"
+                                          : undefined
+                                      }
                                       className="h-7 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
                                     >
                                       <Check size={12} aria-hidden="true" />
                                       <span>{isEn ? "Approve" : "Duyệt"}</span>
                                     </Button>
                                   )}
-                                  {(acc.status === "DRAFT" ||
-                                    acc.status === "APPROVED") && (
+                                  {accTransitions.includes("PAID") && (
                                     <Button
                                       type="button"
                                       size="sm"
@@ -687,7 +729,7 @@ export default function LaborSubcontractsPanel({
                                       </span>
                                     </Button>
                                   )}
-                                  {acc.status !== "PAID" && (
+                                  {accTransitions.includes("CANCELLED") && (
                                     <Button
                                       type="button"
                                       size="sm"
@@ -699,7 +741,15 @@ export default function LaborSubcontractsPanel({
                                       className="h-7 gap-1 border-[#fecdd3] bg-[#fff1f2] px-2 text-[11px] font-semibold text-[#be123c] hover:bg-[#ffe4e6] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]"
                                     >
                                       <Ban size={12} aria-hidden="true" />
-                                      <span>{isEn ? "Cancel" : "Hủy"}</span>
+                                      <span>
+                                        {acc.status === "PAID"
+                                          ? isEn
+                                            ? "Cancel & Reverse"
+                                            : "Hủy & hoàn tác"
+                                          : isEn
+                                            ? "Cancel"
+                                            : "Hủy"}
+                                      </span>
                                     </Button>
                                   )}
                                 </div>
@@ -1080,57 +1130,89 @@ export default function LaborSubcontractsPanel({
                   </div>
 
                   {acceptanceTarget.contractType === "UNIT_RATE" ? (
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 sm:col-span-2">
                       <Label className="text-xs">
                         {isEn
-                          ? `Completed qty (${acceptanceTarget.unit})`
-                          : `Khối lượng đợt này (${acceptanceTarget.unit})`}
+                          ? `Completed qty (${acceptanceTarget.unit}) *`
+                          : `Khối lượng nghiệm thu đợt này (${acceptanceTarget.unit}) *`}
                       </Label>
                       <Input
                         type="number"
-                        min={0}
+                        min={0.01}
                         step="any"
+                        required
                         value={accCompletedQty}
                         onChange={(e) => {
                           setAccCompletedQty(e.target.value);
                           setAccGrossAmount("");
                         }}
+                        placeholder={
+                          isEn
+                            ? `Unit rate: ${formatVnd(acceptanceTarget.unitRate)}/${acceptanceTarget.unit}`
+                            : `Đơn giá: ${formatVnd(acceptanceTarget.unitRate)}/${acceptanceTarget.unit}`
+                        }
                       />
+                      <p className="text-[11px] text-muted-foreground tabular-nums">
+                        {isEn ? "Accepted so far:" : "Đã nghiệm thu:"}{" "}
+                        {acceptanceTarget.totalAcceptedQty}/
+                        {acceptanceTarget.contractedQty} {acceptanceTarget.unit} ·{" "}
+                        {isEn ? "Unit rate:" : "Đơn giá:"}{" "}
+                        {formatVnd(acceptanceTarget.unitRate)}/
+                        {acceptanceTarget.unit}
+                      </p>
                     </div>
                   ) : (
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">
-                        {isEn ? "Completion % this batch" : "% khối lượng đợt này"}
-                      </Label>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step={1}
-                        value={accCompletionPct}
-                        onChange={(e) => {
-                          setAccCompletionPct(e.target.value);
-                          setAccGrossAmount("");
-                        }}
-                      />
-                    </div>
-                  )}
+                    <>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">
+                          {isEn
+                            ? `Completion % (max ${remainingPct}%)`
+                            : `% khối lượng đợt này (tối đa ${remainingPct}%)`}
+                        </Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={remainingPct}
+                          step={0.5}
+                          value={accCompletionPct}
+                          onChange={(e) => {
+                            const rawVal = e.target.value;
+                            if (rawVal === "") {
+                              setAccCompletionPct("");
+                            } else {
+                              const parsed = Number(rawVal);
+                              const clamped = Number.isFinite(parsed)
+                                ? Math.min(remainingPct, Math.max(0, parsed))
+                                : 0;
+                              setAccCompletionPct(String(clamped));
+                            }
+                            setAccGrossAmount("");
+                          }}
+                        />
+                        <p className="text-[11px] text-muted-foreground tabular-nums">
+                          {isEn ? "Remaining:" : "Còn lại:"} {remainingPct}% (
+                          {formatVnd(acceptanceTarget.remainingContractValue)})
+                        </p>
+                      </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">
-                      {isEn
-                        ? "Or direct gross amount (VNĐ)"
-                        : "Hoặc nhập trực tiếp giá trị Gross (VNĐ)"}
-                    </Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step={100000}
-                      value={accGrossAmount}
-                      onChange={(e) => setAccGrossAmount(e.target.value)}
-                      placeholder={String(acceptancePreview?.grossAmount ?? 0)}
-                    />
-                  </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">
+                          {isEn
+                            ? "Or direct gross amount (VNĐ)"
+                            : "Hoặc nhập trực tiếp giá trị Gross (VNĐ)"}
+                        </Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={acceptanceTarget.remainingContractValue}
+                          step={100000}
+                          value={accGrossAmount}
+                          onChange={(e) => setAccGrossAmount(e.target.value)}
+                          placeholder={String(acceptancePreview?.grossAmount ?? 0)}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {acceptancePreview && (

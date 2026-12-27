@@ -201,6 +201,7 @@ export function normalizePortfolioProjectRow(
 export function normalizePortfolioAlert(
   value: unknown,
   index: number,
+  projectCodeById?: ReadonlyMap<number, string>,
 ): PortfolioAlertItem {
   const raw =
     value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -219,7 +220,9 @@ export function normalizePortfolioAlert(
           ? "approval"
           : "pnl";
   const projectName = toOptStr(raw.projectName ?? raw.project_name);
-  const projectCode = toOptStr(raw.projectCode ?? raw.project_code);
+  const projectCode =
+    toOptStr(raw.projectCode ?? raw.project_code) ??
+    (projectId !== null ? (projectCodeById?.get(projectId) ?? null) : null);
   const message = toOptStr(raw.message ?? raw.detail) ?? "";
   const title =
     toOptStr(raw.title) ??
@@ -268,9 +271,15 @@ export function normalizePortfolioSummary(
   const projects = Array.isArray(raw.projects)
     ? raw.projects.map(normalizePortfolioProjectRow)
     : [];
+  const projectCodeById = new Map<number, string>();
+  for (const project of projects) {
+    if (project.id > 0 && project.projectCode) {
+      projectCodeById.set(project.id, project.projectCode);
+    }
+  }
   const alerts = Array.isArray(raw.alerts)
     ? raw.alerts
-        .map((item, idx) => normalizePortfolioAlert(item, idx))
+        .map((item, idx) => normalizePortfolioAlert(item, idx, projectCodeById))
         .filter((a) => Boolean(a.message || a.title))
     : [];
 
@@ -385,4 +394,39 @@ export function normalizePortfolioSummary(
     projects,
     alerts,
   };
+}
+
+export function filterPortfolioAlerts(
+  alerts: PortfolioAlertItem[],
+  projects: PortfolioProjectRow[],
+  projectScope: string,
+  searchQuery = "",
+): PortfolioAlertItem[] {
+  const query = searchQuery.trim().toLocaleLowerCase("vi");
+  const selectedProject =
+    projectScope !== "all"
+      ? (projects.find((p) => p.projectCode === projectScope) ?? null)
+      : null;
+
+  return alerts.filter((al) => {
+    if (projectScope !== "all") {
+      const matchesProjectId =
+        selectedProject !== null &&
+        al.projectId !== null &&
+        al.projectId === selectedProject.id;
+      const matchesProjectCode =
+        Boolean(al.projectCode) && al.projectCode === projectScope;
+      if (!matchesProjectId && !matchesProjectCode) {
+        return false;
+      }
+    }
+    if (query) {
+      const hay =
+        `${al.title} ${al.message} ${al.projectName ?? ""} ${al.projectCode ?? ""}`
+          .trim()
+          .toLocaleLowerCase("vi");
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
 }

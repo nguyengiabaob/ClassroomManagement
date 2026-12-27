@@ -11,15 +11,13 @@ import {
 } from "lucide-react";
 
 import { useLanguage } from "@/features/Language/LanguageContext";
-import type {
-  PortfolioKpis,
-  PortfolioTaskSummary,
-} from "./dashboardApiService";
+import type { PortfolioKpis } from "./dashboardApiService";
 import { formatCompactVnd } from "./useDashboardData";
 
 interface DashboardKpiStripProps {
   kpis: PortfolioKpis;
-  taskSummary: PortfolioTaskSummary;
+  scopedOverdueTasks: number;
+  isScoped?: boolean;
   loading: boolean;
   error: string | null;
 }
@@ -32,7 +30,8 @@ function MetricSkeleton() {
 
 export function DashboardKpiStrip({
   kpis,
-  taskSummary,
+  scopedOverdueTasks,
+  isScoped = false,
   loading,
   error,
 }: DashboardKpiStripProps) {
@@ -53,7 +52,13 @@ export function DashboardKpiStrip({
         <div className="flex flex-col justify-between border-b border-border p-4 sm:border-r">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              {isEn ? "Total Contract Value" : "Tổng giá trị hợp đồng"}
+              {isScoped
+                ? isEn
+                  ? "Project Contract Value"
+                  : "Giá trị hợp đồng (đang lọc)"
+                : isEn
+                  ? "Total Contract Value"
+                  : "Tổng giá trị hợp đồng"}
             </span>
             <Wallet
               className="size-4 text-[#855f1b] dark:text-[#deb975]"
@@ -85,7 +90,13 @@ export function DashboardKpiStrip({
         <div className="flex flex-col justify-between border-b border-border p-4 lg:border-r">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              {isEn ? "Total Actual Cost" : "Tổng thực chi danh mục"}
+              {isScoped
+                ? isEn
+                  ? "Scoped Actual Cost"
+                  : "Thực chi dự án (đang lọc)"
+                : isEn
+                  ? "Total Actual Cost"
+                  : "Tổng thực chi danh mục"}
             </span>
             <Coins
               className="size-4 text-[#2563eb] dark:text-[#60a5fa]"
@@ -196,9 +207,13 @@ export function DashboardKpiStrip({
           )}
           <p className="mt-2 text-xs text-muted-foreground tabular-nums">
             {kpis.pendingApprovalCount}{" "}
-            {isEn
-              ? "items pending approval"
-              : "chứng từ / bảng công chờ duyệt"}
+            {isScoped
+              ? isEn
+                ? "pending approvals (portfolio-wide)"
+                : "chờ duyệt (toàn danh mục)"
+              : isEn
+                ? "items pending approval"
+                : "chứng từ / bảng công chờ duyệt"}
           </p>
         </div>
 
@@ -240,7 +255,7 @@ export function DashboardKpiStrip({
             <span className="text-xs font-medium text-muted-foreground">
               {isEn ? "Materials & Schedule Alerts" : "Cảnh báo vật tư & trễ hạn"}
             </span>
-            {materialIssues > 0 || taskSummary.overdue > 0 ? (
+            {materialIssues > 0 || scopedOverdueTasks > 0 ? (
               <AlertTriangle
                 className="size-4 text-[#d97706] dark:text-[#fbbf24]"
                 aria-hidden="true"
@@ -259,7 +274,7 @@ export function DashboardKpiStrip({
           ) : (
             <div className="mt-2 flex items-baseline gap-2 tabular-nums">
               <span className="text-2xl font-bold tracking-tight text-foreground">
-                {materialIssues + taskSummary.overdue}
+                {materialIssues + scopedOverdueTasks}
               </span>
               <span className="text-xs text-muted-foreground">
                 {isEn ? "active issues" : "cảnh báo mở"}
@@ -269,7 +284,7 @@ export function DashboardKpiStrip({
           <p className="mt-2 text-xs text-muted-foreground tabular-nums">
             {kpis.totalLowStockItems} {isEn ? "low stock" : "sắp hết kho"} ·{" "}
             {kpis.totalOverPlanMaterials} {isEn ? "over BOQ" : "vượt ĐM"} ·{" "}
-            {taskSummary.overdue} {isEn ? "overdue tasks" : "việc trễ"}
+            {scopedOverdueTasks} {isEn ? "overdue tasks" : "việc trễ"}
           </p>
         </div>
       </div>

@@ -13,6 +13,7 @@ import { formatCompactVnd } from "./useDashboardData";
 interface DashboardProgressChartProps {
   projects: PortfolioProjectRow[];
   costBySource: PortfolioCostBySource;
+  isScoped?: boolean;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -21,6 +22,7 @@ interface DashboardProgressChartProps {
 export function DashboardProgressChart({
   projects,
   costBySource,
+  isScoped = false,
   loading,
   error,
   onRetry,
@@ -91,6 +93,11 @@ export function DashboardProgressChart({
             </p>
           </div>
         </div>
+        {isScoped && (
+          <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+            {isEn ? "Cost breakdown: Portfolio-wide" : "Cơ cấu chi phí: Toàn danh mục"}
+          </span>
+        )}
       </div>
 
       <div className="space-y-5 p-5">

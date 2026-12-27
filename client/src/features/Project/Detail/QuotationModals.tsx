@@ -31,10 +31,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatVnd } from "../projectOverviewHelpers";
 import {
   applyQuotationBaseline,
+  buildQuotationTemplatePayload,
   computeQuotationTotals,
   computeTargetMargin,
   createProjectQuotation,
   createQuotationTemplate,
+  generateQuotationTemplateCode,
   getPricingModeLabel,
   getQuotationError,
   PROJECT_PROFILE_PRESETS,
@@ -661,7 +663,7 @@ export function ApplyBaselineModal({
                     <span className="shrink-0 font-semibold text-[#1e1c22] tabular-nums">
                       {formatVnd(cat.amount)}{" "}
                       <span className="font-normal text-[#64748b]">
-                        ({cat.sharePct}%)
+                        ({cat.pct}%)
                       </span>
                     </span>
                   </div>
@@ -720,6 +722,9 @@ export function SaveTemplateModal({
   isEn,
   onSaved,
 }: SaveTemplateModalProps) {
+  const [code, setCode] = useState(() =>
+    generateQuotationTemplateCode(`${quotation.title} (Mẫu)`),
+  );
   const [name, setName] = useState(`${quotation.title} (Mẫu)`);
   const [description, setDescription] = useState("");
   const [profileCode, setProfileCode] = useState<string>("CUSTOM");
@@ -735,41 +740,14 @@ export function SaveTemplateModal({
 
     setSaving(true);
     try {
-      const created = await createQuotationTemplate({
+      const payload = buildQuotationTemplatePayload({
+        code,
         name: name.trim(),
         description: description.trim() || null,
         profileCode: profileCode as ProjectProfileCode,
-        pricingMode: quotation.pricingMode,
-        templateData: {
-          overheadPct: quotation.overheadPct,
-          contingencyPct: quotation.contingencyPct,
-          profitPct: quotation.profitPct,
-          vatPct: quotation.vatPct,
-          sections: quotation.sections.map((sec, sIdx) => ({
-            sortOrder: sIdx + 1,
-            code: sec.code,
-            name: sec.name,
-            description: sec.description,
-            pricingMode: sec.pricingMode ?? null,
-            budgetCategoryCode: sec.budgetCategoryCode,
-            items: sec.items.map((item, iIdx) => ({
-              sortOrder: iIdx + 1,
-              code: item.code,
-              name: item.name,
-              specification: item.specification,
-              unit: item.unit,
-              quantity: item.quantity,
-              areaFactor: item.areaFactor,
-              materialUnitPrice: item.materialUnitPrice,
-              laborUnitPrice: item.laborUnitPrice,
-              equipmentUnitPrice: item.equipmentUnitPrice,
-              unitPrice: item.unitPrice,
-              budgetCategoryCode: item.budgetCategoryCode,
-              note: item.note,
-            })),
-          })),
-        },
+        quotation,
       });
+      const created = await createQuotationTemplate(payload);
       toast.success(
         isEn
           ? `Saved company template "${created.name}".`
@@ -807,6 +785,19 @@ export function SaveTemplateModal({
 
         <form onSubmit={(e) => void handleSubmit(e)}>
           <DialogBody className="space-y-3.5 px-5 py-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="tpl-save-code" className="text-[12.5px] font-semibold">
+                {isEn ? "Template Code" : "Mã mẫu báo giá"}
+              </Label>
+              <Input
+                id="tpl-save-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder="TPL-..."
+                className="tabular-nums"
+              />
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="tpl-save-name" className="text-[12.5px] font-semibold">
                 {isEn ? "Template Name" : "Tên mẫu báo giá"}
