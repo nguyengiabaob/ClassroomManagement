@@ -50,6 +50,7 @@ import {
   getSettlementStatusMeta,
   getSubcontractStatusMeta,
   getSubcontractTypeMeta,
+  requiresDirectorApprovalForAmount,
   SUBCONTRACT_TYPES,
   updateSubcontract,
   updateSubcontractAcceptanceStatus,
@@ -65,6 +66,7 @@ interface LaborSubcontractsPanelProps {
   subcontracts: SubcontractItem[];
   allocations: ProjectBudgetAllocationItem[];
   milestones: ProjectMilestoneItem[];
+  approvalRequiredAbove?: number | null;
   canManage: boolean;
   isEn: boolean;
   onChanged: () => void;
@@ -75,6 +77,7 @@ export default function LaborSubcontractsPanel({
   subcontracts,
   allocations,
   milestones,
+  approvalRequiredAbove = null,
   canManage,
   isEn,
   onChanged,
@@ -626,6 +629,13 @@ export default function LaborSubcontractsPanel({
                           const accBusy = busyKey === `acc-${acc.id}`;
                           const accTransitions =
                             getAllowedPaymentStatusTransitions(acc.status);
+                          const needsDirectorApproval =
+                            acc.requiresDirectorApproval ||
+                            requiresDirectorApprovalForAmount({
+                              grossAmount: acc.grossAmount,
+                              netPayableAmount: acc.netPayableAmount,
+                              approvalRequiredAbove,
+                            });
                           return (
                             <div
                               key={acc.id}
@@ -654,7 +664,7 @@ export default function LaborSubcontractsPanel({
                                   >
                                     {accMeta.label}
                                   </span>
-                                  {acc.requiresDirectorApproval &&
+                                  {needsDirectorApproval &&
                                     acc.status !== "PAID" &&
                                     acc.status !== "CANCELLED" && (
                                       <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-[10px] font-semibold text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]">
@@ -697,7 +707,7 @@ export default function LaborSubcontractsPanel({
                                         handleAcceptanceStatus(acc, "APPROVED")
                                       }
                                       title={
-                                        acc.requiresDirectorApproval
+                                        needsDirectorApproval
                                           ? isEn
                                             ? "Requires ADMIN approval"
                                             : "Cần ADMIN duyệt"
@@ -1216,33 +1226,53 @@ export default function LaborSubcontractsPanel({
                 </div>
 
                 {acceptancePreview && (
-                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs tabular-nums">
-                    <div>
-                      <span className="block text-[11px] text-muted-foreground">
-                        {isEn ? "Gross Amount" : "Giá trị nghiệm thu"}
-                      </span>
-                      <strong className="text-foreground">
-                        {formatVnd(acceptancePreview.grossAmount)}
-                      </strong>
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs tabular-nums">
+                      <div>
+                        <span className="block text-[11px] text-muted-foreground">
+                          {isEn ? "Gross Amount" : "Giá trị nghiệm thu"}
+                        </span>
+                        <strong className="text-foreground">
+                          {formatVnd(acceptancePreview.grossAmount)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[11px] text-muted-foreground">
+                          {isEn
+                            ? `Retention (${acceptanceTarget.retentionPct}%)`
+                            : `Giữ BH (${acceptanceTarget.retentionPct}%)`}
+                        </span>
+                        <strong className="text-[#b45309] dark:text-[#fcd34d]">
+                          -{formatVnd(acceptancePreview.retentionAmount)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[11px] text-muted-foreground">
+                          {isEn ? "Net Payable" : "Thực chi đợt này"}
+                        </span>
+                        <strong className="text-[#047857] dark:text-[#6ee7b7]">
+                          {formatVnd(acceptancePreview.netPayableAmount)}
+                        </strong>
+                      </div>
                     </div>
-                    <div>
-                      <span className="block text-[11px] text-muted-foreground">
-                        {isEn
-                          ? `Retention (${acceptanceTarget.retentionPct}%)`
-                          : `Giữ BH (${acceptanceTarget.retentionPct}%)`}
-                      </span>
-                      <strong className="text-[#b45309] dark:text-[#fcd34d]">
-                        -{formatVnd(acceptancePreview.retentionAmount)}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="block text-[11px] text-muted-foreground">
-                        {isEn ? "Net Payable" : "Thực chi đợt này"}
-                      </span>
-                      <strong className="text-[#047857] dark:text-[#6ee7b7]">
-                        {formatVnd(acceptancePreview.netPayableAmount)}
-                      </strong>
-                    </div>
+                    {requiresDirectorApprovalForAmount({
+                      grossAmount: acceptancePreview.grossAmount,
+                      netPayableAmount: acceptancePreview.netPayableAmount,
+                      approvalRequiredAbove,
+                    }) && (
+                      <div className="flex items-center gap-1.5 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[11.5px] font-medium text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]">
+                        <AlertTriangle
+                          size={13}
+                          className="shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isEn
+                            ? "Gross amount exceeds project approval threshold — requires ADMIN approval."
+                            : "Giá trị nghiệm thu (Gross) vượt ngưỡng duyệt — cần ADMIN duyệt."}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
 

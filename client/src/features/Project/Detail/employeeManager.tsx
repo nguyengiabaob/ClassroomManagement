@@ -491,6 +491,7 @@ export default function EmployeeManager({
               allocations={allocations}
               milestones={milestones}
               enableSalaryAllocation={enableSalaryAllocation}
+              approvalRequiredAbove={effectiveConfig?.approvalRequiredAbove ?? null}
               canManage={canManage}
               isEn={isEn}
               onChanged={handleChanged}
@@ -503,6 +504,7 @@ export default function EmployeeManager({
               subcontracts={subcontracts}
               allocations={allocations}
               milestones={milestones}
+              approvalRequiredAbove={effectiveConfig?.approvalRequiredAbove ?? null}
               canManage={canManage}
               isEn={isEn}
               onChanged={handleChanged}

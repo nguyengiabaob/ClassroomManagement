@@ -1168,7 +1168,10 @@ export function normalizeQuotationSection(
     budgetCategoryCode: toOptionalString(
       raw.budgetCategoryCode ?? raw.budget_category_code,
     ),
-    subtotal: toNonNegativeNumber(raw.subtotal, computedSubtotal),
+    subtotal: toNonNegativeNumber(
+      raw.sectionTotal ?? raw.section_total ?? raw.subtotal,
+      computedSubtotal,
+    ),
     items,
   };
 }

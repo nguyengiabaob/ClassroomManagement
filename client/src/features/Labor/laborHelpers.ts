@@ -1131,6 +1131,29 @@ export function canCreateSubcontractAcceptance(subcontract: {
   );
 }
 
+/**
+ * Mirrors backend threshold check: requires ADMIN/director approval when
+ * Math.max(grossAmount, netPayableAmount) exceeds approvalRequiredAbove.
+ */
+export function requiresDirectorApprovalForAmount(input: {
+  grossAmount: number;
+  netPayableAmount?: number;
+  approvalRequiredAbove?: number | null;
+}): boolean {
+  const threshold = input.approvalRequiredAbove;
+  if (
+    threshold === null ||
+    threshold === undefined ||
+    !Number.isFinite(threshold) ||
+    threshold <= 0
+  ) {
+    return false;
+  }
+  const gross = toNonNeg(input.grossAmount, 0);
+  const net = toNonNeg(input.netPayableAmount ?? 0, 0);
+  return Math.max(gross, net) > threshold;
+}
+
 export function getRemainingAcceptancePct(completionPct: number): number {
   const safe = toNonNeg(completionPct, 0);
   return Math.max(0, Math.round((100 - safe) * 10) / 10);

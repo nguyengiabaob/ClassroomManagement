@@ -8,6 +8,7 @@ import {
   DEFAULT_BUDGET_CATEGORIES,
   normalizeProjectCostConfig,
   normalizeQuotationDetail,
+  normalizeQuotationSection,
 } from "../src/features/Project/projectQuotationHelpers.ts";
 import {
   buildMaterialCatalogPayload,
@@ -24,6 +25,7 @@ import {
   computeAttendanceCostPreview,
   getAllowedPaymentStatusTransitions,
   normalizeProjectLaborSummary,
+  requiresDirectorApprovalForAmount,
   validateAndBuildSubcontractAcceptancePayload,
 } from "../src/features/Labor/laborHelpers.ts";
 import {
@@ -70,7 +72,7 @@ test("Phase 1: normalizeQuotationDetail parses real BE DTO (sections.title, mach
         title: "Kết cấu móng & thân BTCT",
         pricingMode: "DETAILED_BREAKDOWN",
         budgetCategoryCode: "STRUCTURE",
-        subtotal: 185_000_000,
+        sectionTotal: 185_000_000,
         items: [
           {
             id: 5001,
@@ -96,7 +98,7 @@ test("Phase 1: normalizeQuotationDetail parses real BE DTO (sections.title, mach
         title: "Hệ thống điện nước PCCC",
         pricingMode: "UNIT_RATE",
         budgetCategoryCode: "ME_FIRE",
-        subtotal: 65_000_000,
+        sectionTotal: 65_000_000,
         items: [
           {
             id: 5002,
@@ -136,11 +138,25 @@ test("Phase 1: normalizeQuotationDetail parses real BE DTO (sections.title, mach
 
   // Inbound read checks
   assert.equal(detail.sections[0].name, "Kết cấu móng & thân BTCT");
+  assert.equal(detail.sections[0].subtotal, 185_000_000);
   assert.equal(detail.sections[1].name, "Hệ thống điện nước PCCC");
+  assert.equal(detail.sections[1].subtotal, 65_000_000);
   assert.equal(detail.sections[0].items[0].machineUnitPrice, 180_000);
   assert.equal(detail.sections[0].items[0].lineTotal, 185_000_000);
   assert.equal(detail.categoryBreakdown[0].pct, 74);
   assert.equal(detail.categoryBreakdown[1].pct, 26);
+
+  // Empty-item backend section preserves sectionTotal cleanly
+  const emptyItemsSection = normalizeQuotationSection({
+    id: 1003,
+    sortOrder: 3,
+    code: "III",
+    title: "Chi phí tạm tính",
+    sectionTotal: 12_500_000,
+    items: [],
+  });
+  assert.equal(emptyItemsSection.name, "Chi phí tạm tính");
+  assert.equal(emptyItemsSection.subtotal, 12_500_000);
   assert.equal(
     detail.note,
     "Tạm ứng 30% sau khi ký hợp đồng, bảo hành 24 tháng.",
@@ -478,6 +494,32 @@ test("Phase 3: settlement & acceptance state machine transitions and UNIT_RATE/L
       remainingContractValue: 10_000_000,
     }),
     true,
+  );
+
+  // Director approval preview uses Math.max(grossAmount, netPayableAmount) > threshold
+  assert.equal(
+    requiresDirectorApprovalForAmount({
+      grossAmount: 52_000_000,
+      netPayableAmount: 46_800_000,
+      approvalRequiredAbove: 50_000_000,
+    }),
+    true,
+  );
+  assert.equal(
+    requiresDirectorApprovalForAmount({
+      grossAmount: 48_000_000,
+      netPayableAmount: 45_600_000,
+      approvalRequiredAbove: 50_000_000,
+    }),
+    false,
+  );
+  assert.equal(
+    requiresDirectorApprovalForAmount({
+      grossAmount: 100_000_000,
+      netPayableAmount: 95_000_000,
+      approvalRequiredAbove: null,
+    }),
+    false,
   );
 });
 

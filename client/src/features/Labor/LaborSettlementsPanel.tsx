@@ -41,6 +41,7 @@ import {
   getLaborError,
   getMonthDateBounds,
   getSettlementStatusMeta,
+  requiresDirectorApprovalForAmount,
   updateLaborSettlementStatus,
   type LaborSettlementItem,
   type LaborSettlementStatus,
@@ -54,6 +55,7 @@ interface LaborSettlementsPanelProps {
   allocations: ProjectBudgetAllocationItem[];
   milestones: ProjectMilestoneItem[];
   enableSalaryAllocation: boolean;
+  approvalRequiredAbove?: number | null;
   canManage: boolean;
   isEn: boolean;
   onChanged: () => void;
@@ -66,6 +68,7 @@ export default function LaborSettlementsPanel({
   allocations,
   milestones,
   enableSalaryAllocation,
+  approvalRequiredAbove = null,
   canManage,
   isEn,
   onChanged,
@@ -230,6 +233,12 @@ export default function LaborSettlementsPanel({
             const allowedTransitions = getAllowedPaymentStatusTransitions(
               item.status,
             );
+            const needsDirectorApproval =
+              item.requiresDirectorApproval ||
+              requiresDirectorApprovalForAmount({
+                grossAmount: item.totalAmount,
+                approvalRequiredAbove,
+              });
             return (
               <article
                 key={item.id}
@@ -263,7 +272,7 @@ export default function LaborSettlementsPanel({
                             ? "Daily Wage Batch"
                             : "Chốt công nhật"}
                       </span>
-                      {item.requiresDirectorApproval &&
+                      {needsDirectorApproval &&
                         item.status !== "PAID" &&
                         item.status !== "CANCELLED" && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-semibold text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]">
@@ -347,7 +356,7 @@ export default function LaborSettlementsPanel({
                             disabled={isBusy}
                             onClick={() => handleStatusChange(item, "APPROVED")}
                             title={
-                              item.requiresDirectorApproval
+                              needsDirectorApproval
                                 ? isEn
                                   ? "Requires ADMIN approval"
                                   : "Cần ADMIN duyệt"
