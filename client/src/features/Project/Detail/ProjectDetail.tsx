@@ -25,6 +25,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
+  BarChart3,
   Calculator,
   CalendarDays,
   ChevronRight,
@@ -51,10 +52,16 @@ import { useLanguage } from "@/features/Language/LanguageContext";
 import MaterialsPage from "@/features/Materials/MaterialsPage";
 import type { RootState } from "@/redux/store";
 import { computeTargetMargin } from "../projectQuotationHelpers";
+import {
+  formatCpi,
+  formatSignedVnd,
+  getHealthStatusMeta,
+} from "../projectPnlHelpers";
 import EmployeeManager from "./employeeManager";
 import ProjectBudgetSection from "./ProjectBudgetSection";
 import ProjectExpensesSheet from "./ProjectExpensesSheet";
 import ProjectMilestonesSection from "./ProjectMilestonesSection";
+import ProjectPnlTab from "./ProjectPnlTab";
 import ProjectQuotationTab from "./ProjectQuotationTab";
 import ProjectSettingsTab from "./ProjectSettingsTab";
 import ProjectTasksTab from "./ProjectTasksTab";
@@ -63,6 +70,7 @@ import "./ProjectDetail.css";
 type ProjectTabId =
   | "overview"
   | "quotations"
+  | "pnl"
   | "tasks"
   | "materials"
   | "people"
@@ -199,6 +207,12 @@ export default function ProjectDetail() {
       label: isEn ? "Quotations & BOQ" : "Báo giá & Dự toán",
       tone: "emerald",
       icon: Calculator,
+    },
+    {
+      id: "pnl",
+      label: isEn ? "P&L / EVM" : "Lãi / Lỗ (P&L)",
+      tone: "gold",
+      icon: BarChart3,
     },
     {
       id: "tasks",
@@ -400,6 +414,8 @@ export default function ProjectDetail() {
     costConfig,
     quotationSummary,
     expenseBreakdownBySource,
+    laborSummary,
+    pnlSnapshot,
   } = overview;
 
   const hasSourceBreakdown = Boolean(
@@ -486,11 +502,18 @@ export default function ProjectDetail() {
     setExpensesSheetOpen(true);
   };
 
-  const engineersCount = Math.max(
-    1,
-    Math.round(project.expectedPersonnel * 0.18),
+  const hasLiveLabor = Boolean(
+    laborSummary && laborSummary.activeWorkersCount > 0,
   );
-  const workersCount = Math.max(0, project.expectedPersonnel - engineersCount);
+  const engineersCount = hasLiveLabor
+    ? laborSummary!.internalStaffCount
+    : Math.max(1, Math.round(project.expectedPersonnel * 0.18));
+  const workersCount = hasLiveLabor
+    ? laborSummary!.dailyWorkersCount + laborSummary!.subcontractorCount
+    : Math.max(0, project.expectedPersonnel - engineersCount);
+  const pnlHealthMeta = pnlSnapshot
+    ? getHealthStatusMeta(pnlSnapshot.healthStatus, isEn)
+    : null;
 
   const statusTone = getProjectStatusTone(project.status, project.progress);
 
@@ -721,21 +744,41 @@ export default function ProjectDetail() {
                   <span className="project-detail-workforce-icon">
                     <UsersRound size={18} aria-hidden="true" />
                   </span>
-                  {project.rightLabel}
+                  {hasLiveLabor
+                    ? isEn
+                      ? `Active Workforce (${laborSummary!.activeWorkersCount})`
+                      : `Nhân sự thực tế (${laborSummary!.activeWorkersCount})`
+                    : project.rightLabel}
                 </h2>
                 <ChevronRight size={20} aria-hidden="true" />
               </div>
 
               <div className="project-detail-workforce-stats">
                 <div className="is-blue">
-                  <span>{isEn ? "Site Engineers" : "Kỹ sư giám sát"}</span>
+                  <span>
+                    {hasLiveLabor
+                      ? isEn
+                        ? "Staff & Engineers"
+                        : "Kỹ sư / Biên chế"
+                      : isEn
+                        ? "Site Engineers (Est.)"
+                        : "Kỹ sư giám sát (DK)"}
+                  </span>
                   <strong>
                     {engineersCount}{" "}
                     <small>{isEn ? "people" : "người"}</small>
                   </strong>
                 </div>
                 <div className="is-emerald">
-                  <span>{isEn ? "Field Workers" : "Công nhân thi công"}</span>
+                  <span>
+                    {hasLiveLabor
+                      ? isEn
+                        ? "Daily & Subcontract"
+                        : "Công nhật & Tổ đội"
+                      : isEn
+                        ? "Field Workers (Est.)"
+                        : "Công nhân (DK)"}
+                  </span>
                   <strong>
                     {workersCount} <small>{isEn ? "people" : "người"}</small>
                   </strong>
@@ -743,7 +786,7 @@ export default function ProjectDetail() {
               </div>
 
               <Button type="button" onClick={() => setActiveTab("people")}>
-                {isEn ? "Manage attendance" : "Quản lý chấm công"}
+                {isEn ? "Manage labor & subcontracts" : "Quản lý chấm công & khoán"}
               </Button>
             </Card>
           </div>
@@ -959,6 +1002,84 @@ export default function ProjectDetail() {
                     onOpenExpenses={handleOpenExpenses}
                   />
 
+                  {pnlSnapshot && pnlHealthMeta && (
+                    <article className="project-overview-card is-status-accent">
+                      <div className="project-overview-section-header">
+                        <h3>
+                          <BarChart3 size={16} aria-hidden="true" />
+                          <span>
+                            {isEn
+                              ? "P&L & Cost Efficiency (EVM)"
+                              : "Hiệu quả tài chính & Lãi/Lỗ (P&L)"}
+                          </span>
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("pnl")}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#855f1b] hover:underline dark:text-[#deb975]"
+                        >
+                          <span>{isEn ? "Full P&L" : "Chi tiết P&L"}</span>
+                          <ArrowUpRight size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div className="space-y-3 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              pnlHealthMeta.tone === "healthy"
+                                ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#047857] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
+                                : pnlHealthMeta.tone === "watch"
+                                  ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]"
+                                  : pnlHealthMeta.tone === "at_risk"
+                                    ? "border-[#fecdd3] bg-[#fff1f2] text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]"
+                                    : "border-border bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {pnlHealthMeta.label}
+                          </span>
+                          <span className="text-xs font-bold text-foreground tabular-nums">
+                            CPI: {formatCpi(pnlSnapshot.cpi, isEn)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+                          <div className="rounded-lg border border-border bg-muted/20 px-2.5 py-2">
+                            <span className="block text-[10.5px] text-muted-foreground">
+                              {isEn ? "Earned Value" : "Giá trị EV"}
+                            </span>
+                            <strong className="mt-0.5 block font-bold text-foreground">
+                              {formatVnd(pnlSnapshot.earnedValue)}
+                            </strong>
+                          </div>
+                          <div className="rounded-lg border border-border bg-muted/20 px-2.5 py-2">
+                            <span className="block text-[10.5px] text-muted-foreground">
+                              {isEn ? "Forecast EAC" : "Dự báo EAC"}
+                            </span>
+                            <strong className="mt-0.5 block font-bold text-foreground">
+                              {pnlSnapshot.eac !== null
+                                ? formatVnd(pnlSnapshot.eac)
+                                : "—"}
+                            </strong>
+                          </div>
+                          <div className="rounded-lg border border-border bg-muted/20 px-2.5 py-2">
+                            <span className="block text-[10.5px] text-muted-foreground">
+                              {isEn ? "Proj. Margin" : "Lãi dự kiến"}
+                            </span>
+                            <strong
+                              className={`mt-0.5 block font-bold ${
+                                pnlSnapshot.projectedMargin !== null &&
+                                pnlSnapshot.projectedMargin < 0
+                                  ? "text-[#be123c] dark:text-[#fda4af]"
+                                  : "text-[#047857] dark:text-[#6ee7b7]"
+                              }`}
+                            >
+                              {formatSignedVnd(pnlSnapshot.projectedMargin)}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  )}
+
                   {hasSourceBreakdown && expenseBreakdownBySource && (
                     <article className="project-overview-card is-emerald-accent">
                       <div className="project-overview-section-header is-emerald">
@@ -1128,6 +1249,10 @@ export default function ProjectDetail() {
               />
             )}
 
+            {activeTab === "pnl" && (
+              <ProjectPnlTab key={project.id} project={project} isEn={isEn} />
+            )}
+
             {activeTab === "tasks" && (
               <ProjectTasksTab
                 key={project.id}
@@ -1140,7 +1265,20 @@ export default function ProjectDetail() {
               />
             )}
 
-            {activeTab === "people" && <EmployeeManager project={project} />}
+            {activeTab === "people" && (
+              <EmployeeManager
+                key={project.id}
+                project={project}
+                costConfig={costConfig}
+                milestones={milestones}
+                allocations={budgetSummary.allocations}
+                canManage={canManage}
+                canWrite={canWrite}
+                isEn={isEn}
+                onLaborChanged={refreshOverview}
+                onOpenSettings={() => setActiveTab("settings")}
+              />
+            )}
 
             {activeTab === "materials" && (
               <MaterialsPage

@@ -1,211 +1,242 @@
-import { AlertTriangle, ArrowRight, BarChart3, RefreshCw } from "lucide-react";
+import { AlertTriangle, BarChart3, RefreshCw } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/features/Language/LanguageContext";
-import type { ProjectItem } from "@/features/Project/projectService";
+import { getHealthStatusMeta } from "@/features/Project/projectPnlHelpers";
+import type {
+  PortfolioCostBySource,
+  PortfolioProjectRow,
+} from "./dashboardApiService";
 import { formatCompactVnd } from "./useDashboardData";
 
 interface DashboardProgressChartProps {
-  projects: ProjectItem[];
+  projects: PortfolioProjectRow[];
+  costBySource: PortfolioCostBySource;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
 }
 
-function getProgressTone(progress: number) {
-  if (progress >= 80) {
-    return {
-      bar: "bg-[#059669] dark:bg-[#34d399]",
-      track: "bg-[#d1fae5] dark:bg-[#11261e]",
-      badge: "bg-[#ecfdf5] text-[#047857] border-[#a7f3d0] dark:bg-[#11261e] dark:text-[#6ee7b7] dark:border-[#14533c]",
-    };
-  }
-  if (progress >= 50) {
-    return {
-      bar: "bg-[#2563eb] dark:bg-[#60a5fa]",
-      track: "bg-[#dbeafe] dark:bg-[#132036]",
-      badge: "bg-[#eff6ff] text-[#1d4ed8] border-[#bfdbfe] dark:bg-[#132036] dark:text-[#93c5fd] dark:border-[#1e3a5f]",
-    };
-  }
-  if (progress >= 25) {
-    return {
-      bar: "bg-[#d97706] dark:bg-[#fbbf24]",
-      track: "bg-[#fef3c7] dark:bg-[#2c210e]",
-      badge: "bg-[#fffbeb] text-[#b45309] border-[#fde68a] dark:bg-[#2c210e] dark:text-[#fcd34d] dark:border-[#784910]",
-    };
-  }
-  return {
-    bar: "bg-[#e11d48] dark:bg-[#fb7185]",
-    track: "bg-[#ffe4e6] dark:bg-[#2c151b]",
-    badge: "bg-[#fff1f2] text-[#be123c] border-[#fecdd3] dark:bg-[#2c151b] dark:text-[#fda4af] dark:border-[#682135]",
-  };
-}
-
 export function DashboardProgressChart({
   projects,
+  costBySource,
   loading,
   error,
   onRetry,
 }: DashboardProgressChartProps) {
-  const { t, language } = useLanguage();
+  const { language } = useLanguage();
+  const isEn = language.toLowerCase().startsWith("en");
 
-  const sortedProjects = [...projects]
-    .sort((a, b) => b.progress - a.progress)
+  const sources = [
+    {
+      key: "material",
+      label: isEn ? "Materials" : "Vật tư",
+      amount: Math.max(0, costBySource.material),
+      color: "bg-[#059669]",
+      dot: "bg-[#059669]",
+    },
+    {
+      key: "labor",
+      label: isEn ? "Labor & Salary" : "Nhân công & Lương",
+      amount: Math.max(0, costBySource.labor),
+      color: "bg-[#2563eb]",
+      dot: "bg-[#2563eb]",
+    },
+    {
+      key: "subcontractor",
+      label: isEn ? "Subcontractors" : "Thầu phụ / Khoán",
+      amount: Math.max(0, costBySource.subcontractor),
+      color: "bg-[#d97706]",
+      dot: "bg-[#d97706]",
+    },
+    {
+      key: "manual",
+      label: isEn ? "Manual / Other" : "Chi phí khác",
+      amount: Math.max(0, costBySource.manual),
+      color: "bg-[#64748b]",
+      dot: "bg-[#64748b]",
+    },
+  ];
+  const totalCost = sources.reduce((sum, s) => sum + s.amount, 0);
+
+  const topProjects = [...projects]
+    .sort((a, b) => b.actualCost - a.actualCost || b.progress - a.progress)
     .slice(0, 5);
 
   return (
     <section
-      aria-labelledby="dashboard-progress-heading"
+      aria-labelledby="dashboard-cost-source-heading"
       className="overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-[#f8fbff] px-5 py-4 dark:bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <span
+          <BarChart3
+            className="size-4 text-[#2563eb] dark:text-[#60a5fa]"
             aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#bfdbfe] bg-[#eff6ff] text-[#2563eb] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#60a5fa]"
-          >
-            <BarChart3 className="size-4" />
-          </span>
+          />
           <div>
             <h2
-              id="dashboard-progress-heading"
+              id="dashboard-cost-source-heading"
               className="text-sm font-semibold text-foreground"
             >
-              {t("Tiến độ & ngân sách theo công trình")}
+              {isEn
+                ? "Portfolio Cost Breakdown & Site Progress"
+                : "Cơ cấu chi phí 4 nguồn & Tiến độ công trình"}
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {t("So sánh tỷ lệ hoàn thành và ngân sách dự kiến")}
+              {isEn
+                ? "Live spend distribution across Materials, Labor, Subcontractors, and Manual expenses"
+                : "Tỷ trọng thực chi toàn danh mục theo Vật tư, Nhân công, Thầu phụ và Thủ công"}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          {!loading && !error && sortedProjects.length > 0 && (
-            <div className="hidden items-center gap-2.5 text-[11px] text-muted-foreground sm:flex">
-              <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-full bg-[#059669]" aria-hidden="true" />
-                ≥80%
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-full bg-[#2563eb]" aria-hidden="true" />
-                50–79%
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-full bg-[#d97706]" aria-hidden="true" />
-                &lt;50%
-              </span>
-            </div>
-          )}
-          <Link
-            to="/projects"
-            className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[#1d4ed8] hover:bg-[#eff6ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 dark:text-[#60a5fa] dark:hover:bg-accent"
-          >
-            <span>{t("Xem tất cả")}</span>
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </Link>
-        </div>
       </div>
 
-      <div className="p-5">
+      <div className="space-y-5 p-5">
         {loading ? (
-          <div className="space-y-4" aria-busy="true" aria-label={t("Đang tải tiến độ dự án")}>
-            {[1, 2, 3].map((idx) => (
-              <div key={idx} className="space-y-2">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="h-4 w-44 rounded bg-muted" />
-                  <div className="h-4 w-24 rounded bg-muted" />
-                </div>
-                <div className="h-2.5 w-full rounded-full bg-muted" />
-              </div>
-            ))}
+          <div className="space-y-3" aria-busy="true">
+            <div className="h-3 w-full rounded-full bg-muted" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-14 rounded-lg bg-muted" />
+              ))}
+            </div>
           </div>
         ) : error ? (
           <div
             role="alert"
-            className="flex flex-col items-start justify-between gap-3 rounded-lg border border-[#fecdd3] bg-[#fff1f2] p-4 sm:flex-row sm:items-center dark:border-[#682135] dark:bg-[#2c151b]/40"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#fecdd3] bg-[#fff1f2] p-4 text-xs text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b]/40 dark:text-[#fda4af]"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle
-                className="mt-0.5 size-4 shrink-0 text-[#e11d48] dark:text-[#fda4af]"
-                aria-hidden="true"
-              />
-              <div className="text-sm">
-                <p className="font-medium text-foreground">
-                  {t("Không thể tải tiến độ dự án")}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{error}</p>
-              </div>
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
             <Button
               type="button"
-              variant="outline"
               size="sm"
+              variant="outline"
               onClick={onRetry}
-              className="min-h-11 shrink-0 gap-1.5 sm:min-h-8"
+              className="h-8 gap-1.5 text-xs"
             >
               <RefreshCw className="size-3.5" aria-hidden="true" />
-              <span>{t("Thử lại")}</span>
+              <span>{isEn ? "Retry" : "Thử lại"}</span>
             </Button>
           </div>
-        ) : sortedProjects.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center">
-            <p className="text-sm text-muted-foreground">
-              {t("Chưa có dự án nào trong phạm vi lọc.")}
-            </p>
-            <Link
-              to="/projects"
-              className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[#855f1b] hover:underline sm:min-h-8 dark:text-[#deb975]"
-            >
-              <span>{t("Quản lý dự án")}</span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </div>
         ) : (
-          <div className="space-y-4">
-            {sortedProjects.map((project) => {
-              const clamped = Math.min(100, Math.max(0, project.progress));
-              const tone = getProgressTone(clamped);
-              return (
-                <div key={project.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-3 text-[13px]">
-                    <Link
-                      to={`/projects/${project.id}`}
-                      state={{ project }}
-                      className="min-w-0 truncate font-medium text-foreground hover:text-[#1d4ed8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-[#60a5fa]"
-                    >
-                      {project.name}
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        {project.projectCode}
-                      </span>
-                    </Link>
-                    <div className="flex shrink-0 items-center gap-2.5 tabular-nums">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {formatCompactVnd(project.budget, language)}
-                      </span>
-                      <span
-                        className={`inline-flex w-11 items-center justify-center rounded-full border px-1.5 py-0.5 text-[11px] font-bold ${tone.badge}`}
-                      >
-                        {clamped}%
-                      </span>
-                    </div>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-label={`${t("Tiến độ")} ${project.name}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={clamped}
-                    className={`h-2.5 w-full overflow-hidden rounded-full ${tone.track}`}
-                  >
+          <>
+            {/* 100% Stacked 4-Source Bar */}
+            <div className="space-y-3">
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
+                {totalCost > 0 &&
+                  sources.map((src) => {
+                    const pct = (src.amount / totalCost) * 100;
+                    if (pct <= 0) return null;
+                    return (
+                      <div
+                        key={src.key}
+                        className={`h-full ${src.color}`}
+                        style={{ width: `${pct}%` }}
+                        title={`${src.label}: ${formatCompactVnd(src.amount, language)} (${Math.round(pct)}%)`}
+                      />
+                    );
+                  })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {sources.map((src) => {
+                  const pct =
+                    totalCost > 0
+                      ? Math.round((src.amount / totalCost) * 1000) / 10
+                      : 0;
+                  return (
                     <div
-                      className={`h-full rounded-full transition-[width] ${tone.bar}`}
-                      style={{ width: `${clamped}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                      key={src.key}
+                      className="rounded-lg border border-border bg-muted/20 px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5 truncate">
+                          <span
+                            className={`size-2 shrink-0 rounded-full ${src.dot}`}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{src.label}</span>
+                        </span>
+                        <span className="font-semibold tabular-nums">{pct}%</span>
+                      </div>
+                      <strong className="mt-1 block text-xs font-bold text-foreground tabular-nums">
+                        {formatCompactVnd(src.amount, language)}
+                      </strong>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Top Projects Progress Bars */}
+            {topProjects.length > 0 && (
+              <div className="space-y-3 border-t border-border pt-4">
+                <h3 className="text-xs font-semibold text-muted-foreground">
+                  {isEn
+                    ? "Top Projects by Actual Cost & Progress"
+                    : "Tiến độ & Thực chi các công trình nổi bật"}
+                </h3>
+                {topProjects.map((project) => {
+                  const healthMeta = getHealthStatusMeta(
+                    project.healthStatus,
+                    isEn,
+                  );
+                  const clamped = Math.max(0, Math.min(100, project.progress));
+                  return (
+                    <div key={project.id} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <Link
+                          to={`/projects/${project.id}`}
+                          className="min-w-0 truncate font-medium text-foreground hover:text-[#1d4ed8] hover:underline dark:hover:text-[#60a5fa]"
+                        >
+                          {project.name}
+                          <span className="ml-1.5 text-[11px] text-muted-foreground">
+                            {project.projectCode}
+                          </span>
+                        </Link>
+                        <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                          <span className="text-[11px] text-muted-foreground">
+                            {formatCompactVnd(project.actualCost, language)} /{" "}
+                            {formatCompactVnd(project.budgetBaseline, language)}
+                          </span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                              healthMeta.tone === "healthy"
+                                ? "bg-[#ecfdf5] text-[#047857] dark:bg-[#11261e] dark:text-[#6ee7b7]"
+                                : healthMeta.tone === "watch"
+                                  ? "bg-[#fffbeb] text-[#b45309] dark:bg-[#2c210e] dark:text-[#fcd34d]"
+                                  : healthMeta.tone === "at_risk"
+                                    ? "bg-[#fff1f2] text-[#be123c] dark:bg-[#2c151b] dark:text-[#fda4af]"
+                                    : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {clamped}%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={`h-full rounded-full ${
+                            healthMeta.tone === "at_risk"
+                              ? "bg-[#e11d48]"
+                              : healthMeta.tone === "watch"
+                                ? "bg-[#d97706]"
+                                : "bg-[#2563eb]"
+                          }`}
+                          style={{ width: `${clamped}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>

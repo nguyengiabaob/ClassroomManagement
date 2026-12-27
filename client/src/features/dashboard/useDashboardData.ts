@@ -1,36 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-
 import {
-  computeMaterialStatus,
-  loadMaterials,
-  type MaterialItem,
-} from "@/features/Materials/materialsService";
-import {
-  loadNotifications,
-  NOTIFICATION_CHANGE_EVENT,
-  type AppNotification,
-} from "@/features/Notifications/notificationService";
-import type { TaskStatus } from "@/features/Project/Detail/ProjectTasksTab";
-import {
-  getProjectError,
-  getProjects,
-  type ProjectItem,
-} from "@/features/Project/projectService";
-import {
-  deriveProgressForStatus,
-  loadAllAvailableTasks,
-  PROJECT_LIST_OPTIONS,
-  updateProjectTaskStorage,
-  type TaskWithProject,
-} from "@/features/Task/detailTaskData";
-import {
-  fetchEmployees,
-  loadEmployeesFromStorage,
-  type EmployeeItem,
-} from "@/features/UserManagement/UserManagementService";
-
-export type DashboardTimeWindow = "all" | "today" | "week";
+  getDashboardError,
+  getPortfolioSummary,
+  type PortfolioAlertItem,
+  type PortfolioCostBySource,
+  type PortfolioKpis,
+  type PortfolioProjectRow,
+  type PortfolioSummaryData,
+  type PortfolioTaskSummary,
+} from "./dashboardApiService";
 
 export interface DashboardProjectOption {
   id: number;
@@ -38,473 +16,287 @@ export interface DashboardProjectOption {
   name: string;
 }
 
-export interface DashboardKpis {
-  averageProgress: number | null;
-  activeProjectsCount: number | null;
-  totalProjectsCount: number | null;
-  totalBudget: number | null;
-  scopedProjectsCount: number | null;
-  urgentAlertsCount: number;
-  materialAlertsCount: number;
-  pendingReviewTasksCount: number;
-  openTasksCount: number;
-  completedTasksCount: number;
-  activePersonnelCount: number;
-  totalPersonnelCount: number;
-  attendancePct: number;
-  expectedProjectPersonnel: number | null;
+export interface DashboardDataResult {
+  portfolio: PortfolioSummaryData | null;
+  scopedProjects: PortfolioProjectRow[];
+  scopedAlerts: PortfolioAlertItem[];
+  projectOptions: DashboardProjectOption[];
+  kpis: PortfolioKpis;
+  costBySource: PortfolioCostBySource;
+  taskSummary: PortfolioTaskSummary;
+  loading: boolean;
+  error: string | null;
+  isRefreshing: boolean;
+  lastUpdated: Date;
+  refresh: () => void;
 }
 
-export interface DashboardDataResult {
-  projects: ProjectItem[];
-  scopedProjects: ProjectItem[];
-  projectsTotal: number;
-  projectsLoading: boolean;
-  projectsError: string | null;
-  allTasks: TaskWithProject[];
-  scopedTasks: TaskWithProject[];
-  alerts: AppNotification[];
-  lowMaterials: MaterialItem[];
-  employees: EmployeeItem[];
-  projectOptions: DashboardProjectOption[];
-  kpis: DashboardKpis;
-  lastUpdated: Date;
-  isRefreshing: boolean;
-  refresh: () => void;
-  handleTaskCreated: (created: TaskWithProject) => void;
-  handleUpdateTaskStatus: (task: TaskWithProject, nextStatus: TaskStatus) => void;
-}
+const EMPTY_KPIS: PortfolioKpis = {
+  totalProjects: 0,
+  activeProjects: 0,
+  averageProgress: 0,
+  totalContractValue: 0,
+  totalBudgetBaseline: 0,
+  totalActualCost: 0,
+  totalCommittedCost: 0,
+  totalProjectedMargin: 0,
+  atRiskProjectsCount: 0,
+  overBudgetProjectsCount: 0,
+  totalActiveWorkers: 0,
+  totalLowStockItems: 0,
+  totalOverPlanMaterials: 0,
+  pendingApprovalCount: 0,
+};
+
+const EMPTY_COST_BY_SOURCE: PortfolioCostBySource = {
+  material: 0,
+  labor: 0,
+  subcontractor: 0,
+  manual: 0,
+};
+
+const EMPTY_TASK_SUMMARY: PortfolioTaskSummary = {
+  total: 0,
+  todo: 0,
+  inProgress: 0,
+  inReview: 0,
+  done: 0,
+  overdue: 0,
+};
 
 export function formatCompactVnd(amount: number, lang: string): string {
-  if (amount <= 0) return "0 ₫";
-  if (amount >= 1_000_000_000) {
-    const billions = amount / 1_000_000_000;
-    const formatted = new Intl.NumberFormat(lang === "en" ? "en-US" : "vi-VN", {
-      maximumFractionDigits: 1,
+  if (!Number.isFinite(amount) || amount === 0) return "0 đ";
+  const sign = amount < 0 ? "-" : "";
+  const abs = Math.abs(amount);
+  const isEn = lang.toLowerCase().startsWith("en");
+  const locale = isEn ? "en-US" : "vi-VN";
+  if (abs >= 1_000_000_000) {
+    const billions = abs / 1_000_000_000;
+    const formatted = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 2,
     }).format(billions);
-    return lang === "en" ? `${formatted}B ₫` : `${formatted} tỷ ₫`;
+    return `${sign}${formatted}${isEn ? "B đ" : " tỷ đ"}`;
   }
-  if (amount >= 1_000_000) {
-    const millions = amount / 1_000_000;
-    const formatted = new Intl.NumberFormat(lang === "en" ? "en-US" : "vi-VN", {
+  if (abs >= 1_000_000) {
+    const millions = abs / 1_000_000;
+    const formatted = new Intl.NumberFormat(locale, {
       maximumFractionDigits: 1,
     }).format(millions);
-    return lang === "en" ? `${formatted}M ₫` : `${formatted} tr ₫`;
+    return `${sign}${formatted}${isEn ? "M đ" : " tr đ"}`;
   }
-  return `${new Intl.NumberFormat(lang === "en" ? "en-US" : "vi-VN").format(Math.round(amount))} ₫`;
-}
-
-export function getTodayIsoDate(now = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function addDaysIso(baseIso: string, days: number): string {
-  const [y, m, d] = baseIso.split("-").map(Number);
-  const dt = new Date(y, (m || 1) - 1, (d || 1) + days);
-  return getTodayIsoDate(dt);
-}
-
-function matchesTimeWindow(
-  task: TaskWithProject,
-  timeWindow: DashboardTimeWindow,
-  todayIso: string,
-  weekEndIso: string,
-): boolean {
-  if (timeWindow === "all") return true;
-  if (task.status === "Hoàn thành") return false;
-  if (!task.dueDate) return false;
-  if (timeWindow === "today") {
-    return task.dueDate <= todayIso;
-  }
-  return task.dueDate <= weekEndIso;
+  return `${sign}${new Intl.NumberFormat(locale).format(Math.round(abs))} đ`;
 }
 
 function normalizeText(value: string): string {
   return value.trim().toLocaleLowerCase("vi");
 }
 
-function isActiveProjectStatus(status: string): boolean {
-  const norm = normalizeText(status);
-  return (
-    norm.includes("đang thi công") ||
-    norm.includes("đang nghiệm thu") ||
-    norm.includes("in progress") ||
-    norm.includes("active")
-  );
-}
-
 export function useDashboardData({
   projectScope,
-  timeWindow,
   searchQuery,
+  isEn = false,
 }: {
   projectScope: string;
-  timeWindow: DashboardTimeWindow;
   searchQuery: string;
+  isEn?: boolean;
 }): DashboardDataResult {
-  const [projects, setProjects] = useState<ProjectItem[]>([]);
-  const [projectsTotal, setProjectsTotal] = useState(0);
-  const [projectsLoading, setProjectsLoading] = useState(true);
-  const [projectsError, setProjectsError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const [allTasks, setAllTasks] = useState<TaskWithProject[]>(() =>
-    loadAllAvailableTasks(),
-  );
-  const [notifications, setNotifications] = useState<AppNotification[]>(() =>
-    loadNotifications(),
-  );
-  const [materials, setMaterials] = useState<MaterialItem[]>(() =>
-    loadMaterials(),
-  );
-  const [employees, setEmployees] = useState<EmployeeItem[]>(() =>
-    loadEmployeesFromStorage(),
-  );
-  const [lastUpdated, setLastUpdated] = useState<Date>(() => new Date());
-
-  const syncLocalStores = useCallback(() => {
-    setAllTasks(loadAllAvailableTasks());
-    setNotifications(loadNotifications());
-    setMaterials(loadMaterials());
-    setEmployees(loadEmployeesFromStorage());
-  }, []);
+  const [state, setState] = useState<{
+    tick: number;
+    portfolio: PortfolioSummaryData | null;
+    error: string | null;
+    lastUpdated: Date;
+  }>({
+    tick: -1,
+    portfolio: null,
+    error: null,
+    lastUpdated: new Date(),
+  });
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
 
-    const loadRemote = async () => {
+    const load = async () => {
       try {
-        const list = await getProjects(controller.signal);
-        if (!active || controller.signal.aborted) return;
-        setProjects(list.data);
-        setProjectsTotal(list.total ?? list.data.length);
-        setProjectsError(null);
-      } catch (error: unknown) {
-        if (!active || controller.signal.aborted) return;
-        setProjects([]);
-        setProjectsTotal(0);
-        setProjectsError(getProjectError(error));
-      } finally {
+        const data = await getPortfolioSummary(controller.signal);
         if (active && !controller.signal.aborted) {
-          setProjectsLoading(false);
-          setIsRefreshing(false);
-          setLastUpdated(new Date());
+          setState({
+            tick: reloadTick,
+            portfolio: data,
+            error: null,
+            lastUpdated: new Date(),
+          });
+        }
+      } catch (err) {
+        if (active && !controller.signal.aborted) {
+          setState((prev) => ({
+            tick: reloadTick,
+            portfolio: prev.portfolio,
+            error: getDashboardError(err, isEn),
+            lastUpdated: new Date(),
+          }));
         }
       }
     };
 
-    void loadRemote();
-
-    // Reconcile optional employee sync without blocking or failing the dashboard
-    void fetchEmployees()
-      .then((synced) => {
-        if (active) setEmployees(synced);
-      })
-      .catch(() => {
-        // Local storage employees already loaded
-      });
-
+    void load();
     return () => {
       active = false;
       controller.abort();
     };
-  }, [reloadTick]);
+  }, [reloadTick, isEn]);
 
-  useEffect(() => {
-    const handleSync = () => {
-      syncLocalStores();
-      setLastUpdated(new Date());
-    };
-    window.addEventListener(NOTIFICATION_CHANGE_EVENT, handleSync);
-    window.addEventListener("storage", handleSync);
-    return () => {
-      window.removeEventListener(NOTIFICATION_CHANGE_EVENT, handleSync);
-      window.removeEventListener("storage", handleSync);
-    };
-  }, [syncLocalStores]);
+  const loading = state.tick !== reloadTick && !state.portfolio;
+  const isRefreshing = state.tick !== reloadTick && Boolean(state.portfolio);
 
   const refresh = useCallback(() => {
-    setIsRefreshing(true);
-    setProjectsLoading(true);
-    setProjectsError(null);
-    syncLocalStores();
-    setReloadTick((tick) => tick + 1);
-  }, [syncLocalStores]);
+    setReloadTick((n) => n + 1);
+  }, []);
 
-  const handleTaskCreated = useCallback(() => {
-    syncLocalStores();
-    setLastUpdated(new Date());
-  }, [syncLocalStores]);
-
-  const handleUpdateTaskStatus = useCallback(
-    (task: TaskWithProject, nextStatus: TaskStatus) => {
-      const nextProgress = deriveProgressForStatus(nextStatus, task.progress);
-      const updated = updateProjectTaskStorage(task.projectId, task, (items) =>
-        items.map((item) =>
-          item.id === task.id || item.code === task.code
-            ? { ...item, status: nextStatus, progress: nextProgress }
-            : item,
-        ),
-      );
-      if (updated) {
-        syncLocalStores();
-        setLastUpdated(new Date());
-        toast.success(`${task.code} -> ${nextStatus}`);
-      }
-    },
-    [syncLocalStores],
+  const query = normalizeText(searchQuery);
+  const allProjects = useMemo(
+    () => state.portfolio?.projects ?? [],
+    [state.portfolio],
+  );
+  const allAlerts = useMemo(
+    () => state.portfolio?.alerts ?? [],
+    [state.portfolio],
   );
 
-  // Build unified project options from live API projects, falling back to local task projects when API fails
-  const projectOptions = useMemo<DashboardProjectOption[]>(() => {
-    if (projects.length > 0) {
-      return projects.map((p) => ({
+  const projectOptions = useMemo<DashboardProjectOption[]>(
+    () =>
+      allProjects.map((p) => ({
         id: p.id,
         code: p.projectCode,
         name: p.name,
-      }));
-    }
-    const byCode = new Map<string, DashboardProjectOption>();
-    for (const p of PROJECT_LIST_OPTIONS) {
-      byCode.set(p.code, { id: p.id, code: p.code, name: p.name });
-    }
-    for (const t of allTasks) {
-      if (!byCode.has(t.projectCode)) {
-        byCode.set(t.projectCode, {
-          id: t.projectId,
-          code: t.projectCode,
-          name: t.projectName,
-        });
-      }
-    }
-    return Array.from(byCode.values());
-  }, [projects, allTasks]);
-
-  const query = normalizeText(searchQuery);
-  const todayIso = getTodayIsoDate();
-  const weekEndIso = addDaysIso(todayIso, 7);
+      })),
+    [allProjects],
+  );
 
   const scopedProjects = useMemo(() => {
-    return projects.filter((project) => {
-      if (projectScope !== "all" && project.projectCode !== projectScope) {
-        return false;
-      }
+    return allProjects.filter((p) => {
+      if (projectScope !== "all" && p.projectCode !== projectScope) return false;
       if (query) {
         const hay = normalizeText(
-          `${project.name} ${project.projectCode} ${project.location} ${project.status}`,
+          `${p.name} ${p.projectCode} ${p.location} ${p.status}`,
         );
         if (!hay.includes(query)) return false;
       }
       return true;
     });
-  }, [projects, projectScope, query]);
+  }, [allProjects, projectScope, query]);
 
-  const enrichedTasks = useMemo(() => {
-    if (projects.length === 0) return allTasks;
-    const byId = new Map(projects.map((p) => [p.id, p]));
-    return allTasks.map((task) => {
-      const liveProj = byId.get(task.projectId);
-      if (!liveProj) return task;
-      return {
-        ...task,
-        projectCode: liveProj.projectCode,
-        projectName: liveProj.name,
-      };
-    });
-  }, [allTasks, projects]);
-
-  const topLevelTasks = useMemo(
-    () => enrichedTasks.filter((task) => !task.parentTaskId),
-    [enrichedTasks],
-  );
-
-  const scopedTasks = useMemo(() => {
-    return topLevelTasks
-      .filter((task) => {
-        if (projectScope !== "all" && task.projectCode !== projectScope) {
-          return false;
-        }
-        if (!matchesTimeWindow(task, timeWindow, todayIso, weekEndIso)) {
-          return false;
-        }
-        if (query) {
-          const hay = normalizeText(
-            `${task.code} ${task.title} ${task.assignee} ${task.projectName} ${task.category} ${task.status}`,
-          );
-          if (!hay.includes(query)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        const aDone = a.status === "Hoàn thành" ? 1 : 0;
-        const bDone = b.status === "Hoàn thành" ? 1 : 0;
-        if (aDone !== bDone) return aDone - bDone;
-        return (a.dueDate || "9999-99-99").localeCompare(
-          b.dueDate || "9999-99-99",
-        );
-      });
-  }, [topLevelTasks, projectScope, timeWindow, todayIso, weekEndIso, query]);
-
-  const lowMaterials = useMemo(() => {
-    return materials.filter((mat) => {
-      if (projectScope !== "all" && mat.projectCode !== projectScope) {
-        return false;
-      }
-      const status = computeMaterialStatus(mat);
-      return status === "Chờ giao" || status === "Sắp hết";
-    });
-  }, [materials, projectScope]);
-
-  const alerts = useMemo(() => {
-    return notifications.filter((item) => {
-      if (item.severity !== "urgent" && item.severity !== "warning") {
-        return false;
-      }
+  const scopedAlerts = useMemo(() => {
+    return allAlerts.filter((al) => {
       if (
         projectScope !== "all" &&
-        item.projectCode &&
-        item.projectCode !== projectScope
+        al.projectCode &&
+        al.projectCode !== projectScope
       ) {
         return false;
       }
       if (query) {
         const hay = normalizeText(
-          `${item.title} ${item.detail} ${item.projectCode ?? ""}`,
+          `${al.title} ${al.message} ${al.projectName ?? ""} ${al.projectCode ?? ""}`,
         );
         if (!hay.includes(query)) return false;
       }
       return true;
     });
-  }, [notifications, projectScope, query]);
+  }, [allAlerts, projectScope, query]);
 
-  const kpis = useMemo<DashboardKpis>(() => {
-    const projectsUnavailable = Boolean(projectsError);
+  const kpis = useMemo<PortfolioKpis>(() => {
+    if (!state.portfolio) return EMPTY_KPIS;
+    const isUnfiltered = projectScope === "all" && !query;
+    if (isUnfiltered) return state.portfolio.kpis;
 
-    let averageProgress: number | null = null;
-    let activeProjectsCount: number | null = null;
-    let totalProjectsCount: number | null = null;
-    let totalBudget: number | null = null;
-    let scopedProjectsCount: number | null = null;
-    let expectedProjectPersonnel: number | null = null;
-
-    if (!projectsUnavailable && !projectsLoading) {
-      scopedProjectsCount = scopedProjects.length;
-      totalProjectsCount =
-        projectScope === "all" && !query ? projectsTotal : scopedProjects.length;
-      activeProjectsCount = scopedProjects.filter((p) =>
-        isActiveProjectStatus(p.status),
-      ).length;
-      totalBudget = scopedProjects.reduce((sum, p) => sum + p.budget, 0);
-      expectedProjectPersonnel = scopedProjects.reduce(
-        (sum, p) => sum + p.expectedPersonnel,
-        0,
+    const totalProjects = scopedProjects.length;
+    const activeProjects = scopedProjects.filter((p) => {
+      const s = normalizeText(p.status);
+      return (
+        s.includes("đang thi công") ||
+        s.includes("đang nghiệm thu") ||
+        s.includes("active") ||
+        s.includes("in progress")
       );
-      averageProgress =
-        scopedProjects.length > 0
-          ? Math.round(
-              scopedProjects.reduce((sum, p) => sum + p.progress, 0) /
-                scopedProjects.length,
-            )
-          : 0;
-
-      console.assert(
-        averageProgress >= 0 && averageProgress <= 100,
-        "Dashboard average progress must stay in [0, 100]",
-      );
-      console.assert(
-        activeProjectsCount <= scopedProjects.length,
-        "Active projects count cannot exceed scoped projects",
-      );
-    }
-
-    const completedTasksCount = scopedTasks.filter(
-      (t) => t.status === "Hoàn thành",
-    ).length;
-    const openTasksCount = scopedTasks.length - completedTasksCount;
-    const pendingReviewTasksCount = scopedTasks.filter(
-      (t) => t.status === "Chờ nghiệm thu",
-    ).length;
-
-    const scopedEmployees =
-      projectScope === "all"
-        ? employees
-        : employees.filter((emp) => {
-            const matchOpt = projectOptions.find((p) => p.code === projectScope);
-            if (!matchOpt) return true;
-            const shortName = normalizeText(matchOpt.name.split("·")[0] || matchOpt.name);
-            return normalizeText(emp.projectAssignment).includes(shortName);
-          });
-
-    const totalPersonnelCount = scopedEmployees.length;
-    const activePersonnelCount = scopedEmployees.filter(
-      (e) => e.status === "Đang làm việc" || e.status === "Đi công tác",
-    ).length;
-    const attendancePct =
-      totalPersonnelCount > 0
-        ? Math.round((activePersonnelCount / totalPersonnelCount) * 100)
+    }).length;
+    const averageProgress =
+      totalProjects > 0
+        ? Math.round(
+            scopedProjects.reduce((sum, p) => sum + p.progress, 0) /
+              totalProjects,
+          )
         : 0;
-
-    console.assert(
-      openTasksCount + completedTasksCount === scopedTasks.length,
-      "Open + completed tasks must equal scoped tasks total",
+    const totalContractValue = scopedProjects.reduce(
+      (sum, p) => sum + (p.contractValue ?? 0),
+      0,
     );
-    console.assert(
-      activePersonnelCount <= totalPersonnelCount,
-      "Active personnel cannot exceed total personnel",
+    const totalBudgetBaseline = scopedProjects.reduce(
+      (sum, p) => sum + p.budgetBaseline,
+      0,
+    );
+    const totalActualCost = scopedProjects.reduce(
+      (sum, p) => sum + p.actualCost,
+      0,
+    );
+    const totalCommittedCost = scopedProjects.reduce(
+      (sum, p) => sum + p.committedCost,
+      0,
+    );
+    const totalProjectedMargin = scopedProjects.reduce(
+      (sum, p) => sum + (p.projectedMargin ?? 0),
+      0,
+    );
+    const atRiskProjectsCount = scopedProjects.filter(
+      (p) => p.healthStatus === "AT_RISK",
+    ).length;
+    const overBudgetProjectsCount = scopedProjects.filter(
+      (p) => p.budgetBaseline > 0 && p.actualCost > p.budgetBaseline,
+    ).length;
+    const totalActiveWorkers = scopedProjects.reduce(
+      (sum, p) => sum + p.activeWorkersCount,
+      0,
+    );
+    const totalLowStockItems = scopedProjects.reduce(
+      (sum, p) => sum + p.lowStockCount,
+      0,
+    );
+    const totalOverPlanMaterials = scopedProjects.reduce(
+      (sum, p) => sum + p.overPlanCount,
+      0,
     );
 
     return {
+      totalProjects,
+      activeProjects,
       averageProgress,
-      activeProjectsCount,
-      totalProjectsCount,
-      totalBudget,
-      scopedProjectsCount,
-      urgentAlertsCount: alerts.length,
-      materialAlertsCount: lowMaterials.length,
-      pendingReviewTasksCount,
-      openTasksCount,
-      completedTasksCount,
-      activePersonnelCount,
-      totalPersonnelCount,
-      attendancePct,
-      expectedProjectPersonnel,
+      totalContractValue,
+      totalBudgetBaseline,
+      totalActualCost,
+      totalCommittedCost,
+      totalProjectedMargin,
+      atRiskProjectsCount,
+      overBudgetProjectsCount,
+      totalActiveWorkers,
+      totalLowStockItems,
+      totalOverPlanMaterials,
+      pendingApprovalCount: state.portfolio.kpis.pendingApprovalCount,
     };
-  }, [
-    projectsError,
-    projectsLoading,
-    scopedProjects,
-    projectScope,
-    query,
-    projectsTotal,
-    scopedTasks,
-    employees,
-    projectOptions,
-    alerts.length,
-    lowMaterials.length,
-  ]);
+  }, [state.portfolio, projectScope, query, scopedProjects]);
 
   return {
-    projects,
+    portfolio: state.portfolio,
     scopedProjects,
-    projectsTotal,
-    projectsLoading,
-    projectsError,
-    allTasks: enrichedTasks,
-    scopedTasks,
-    alerts,
-    lowMaterials,
-    employees,
+    scopedAlerts,
     projectOptions,
     kpis,
-    lastUpdated,
+    costBySource: state.portfolio?.costBySource ?? EMPTY_COST_BY_SOURCE,
+    taskSummary: state.portfolio?.taskSummary ?? EMPTY_TASK_SUMMARY,
+    loading,
+    error: state.error,
     isRefreshing,
+    lastUpdated: state.lastUpdated,
     refresh,
-    handleTaskCreated,
-    handleUpdateTaskStatus,
   };
 }

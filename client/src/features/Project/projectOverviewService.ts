@@ -10,8 +10,10 @@ import {
   normalizeBudgetSummary,
   normalizeExpense,
   normalizeExpenseBreakdownBySource,
+  normalizeLaborOverviewSummary,
   normalizeMaterialOverviewSummary,
   normalizeMilestone,
+  normalizePnlOverviewSnapshot,
   normalizeTaskSummary,
   sortAllocations,
   sortMilestones,
@@ -168,6 +170,12 @@ export async function getProjectOverview(
   const materialSummary = normalizeMaterialOverviewSummary(
     record.materialSummary ?? record.material_summary,
   );
+  const laborSummary = normalizeLaborOverviewSummary(
+    record.laborSummary ?? record.labor_summary,
+  );
+  const pnlSnapshot = normalizePnlOverviewSnapshot(
+    record.pnlSnapshot ?? record.pnl_snapshot,
+  );
 
   return {
     project,
@@ -179,6 +187,8 @@ export async function getProjectOverview(
     ...(quotationSummary ? { quotationSummary } : {}),
     ...(expenseBreakdownBySource ? { expenseBreakdownBySource } : {}),
     ...(materialSummary ? { materialSummary } : {}),
+    ...(laborSummary ? { laborSummary } : {}),
+    ...(pnlSnapshot ? { pnlSnapshot } : {}),
   };
 }
 

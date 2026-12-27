@@ -1,6 +1,14 @@
-import { useMemo, useState } from "react";
-import { LayoutDashboard, Plus, RefreshCw, SlidersHorizontal, X } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ClipboardCheck,
+  LayoutDashboard,
+  RefreshCw,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { Link, useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,24 +19,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLanguage } from "@/features/Language/LanguageContext";
-import { CreateTaskDialog } from "@/features/Task/CreateTaskDialog";
-import { TaskStatusDialog } from "@/features/Task/TaskStatusDialog";
-import type { TaskWithProject } from "@/features/Task/detailTaskData";
 import { DashboardAlerts } from "./DashboardAlerts";
 import { DashboardKpiStrip } from "./DashboardKpiStrip";
 import { DashboardProgressChart } from "./DashboardProgressChart";
 import { DashboardProjects } from "./DashboardProjects";
-import { DashboardTasks } from "./DashboardTasks";
-import {
-  useDashboardData,
-  type DashboardTimeWindow,
-} from "./useDashboardData";
-
-const TIME_WINDOW_OPTIONS: Array<{ value: DashboardTimeWindow; labelKey: string }> = [
-  { value: "all", labelKey: "Tất cả" },
-  { value: "today", labelKey: "Hôm nay" },
-  { value: "week", labelKey: "7 ngày tới" },
-];
+import { useDashboardData } from "./useDashboardData";
 
 function formatFreshnessTime(date: Date, lang: string): string {
   return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "vi-VN", {
@@ -38,68 +33,85 @@ function formatFreshnessTime(date: Date, lang: string): string {
 }
 
 export function DashboardPage() {
-  const { t, language } = useLanguage();
+  const { language } = useLanguage();
+  const isEn = language.toLowerCase().startsWith("en");
   const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get("q") ?? "";
-
   const [projectScope, setProjectScope] = useState<string>("all");
-  const [timeWindow, setTimeWindow] = useState<DashboardTimeWindow>("all");
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [statusTargetTask, setStatusTargetTask] =
-    useState<TaskWithProject | null>(null);
 
   const {
     scopedProjects,
-    projectsTotal,
-    projectsLoading,
-    projectsError,
-    allTasks,
-    scopedTasks,
-    alerts,
+    scopedAlerts,
     projectOptions,
     kpis,
-    lastUpdated,
+    costBySource,
+    taskSummary,
+    loading,
+    error,
     isRefreshing,
+    lastUpdated,
     refresh,
-    handleTaskCreated,
-    handleUpdateTaskStatus,
   } = useDashboardData({
     projectScope,
-    timeWindow,
     searchQuery,
+    isEn,
   });
 
-  const findingSummary = useMemo(() => {
-    if (projectsLoading) {
-      return t("Đang đồng bộ tiến độ công trình, công việc và cảnh báo hiện trường...");
+  const buildFindingSummary = (): string => {
+    if (loading) {
+      return isEn
+        ? "Syncing live portfolio P&L, workforce, materials, and alerts..."
+        : "Đang đồng bộ tổng hợp tài chính, P&L, nhân công, vật tư và cảnh báo toàn danh mục...";
     }
-    if (projectsError) {
-      return t("Không thể tải API dự án — đang hiển thị công việc, vật tư và nhân sự cục bộ.");
+    if (error) {
+      return isEn
+        ? "Unable to reach portfolio summary API — click Retry to reload."
+        : "Chưa kết nối được API tổng hợp danh mục — nhấn Thử lại để tải dữ liệu thực.";
     }
     const parts: string[] = [];
-    if (kpis.urgentAlertsCount > 0) {
-      parts.push(`${kpis.urgentAlertsCount} ${t("cảnh báo cần xử lý")}`);
+    if (kpis.atRiskProjectsCount > 0) {
+      parts.push(
+        isEn
+          ? `${kpis.atRiskProjectsCount} projects at risk`
+          : `${kpis.atRiskProjectsCount} công trình nguy cơ lỗ`,
+      );
     }
-    if (kpis.pendingReviewTasksCount > 0) {
-      parts.push(`${kpis.pendingReviewTasksCount} ${t("hạng mục chờ nghiệm thu")}`);
+    if (kpis.overBudgetProjectsCount > 0) {
+      parts.push(
+        isEn
+          ? `${kpis.overBudgetProjectsCount} over budget`
+          : `${kpis.overBudgetProjectsCount} vượt dự toán`,
+      );
+    }
+    if (kpis.pendingApprovalCount > 0) {
+      parts.push(
+        isEn
+          ? `${kpis.pendingApprovalCount} pending approvals`
+          : `${kpis.pendingApprovalCount} mục chờ phê duyệt`,
+      );
     }
     if (parts.length === 0) {
-      return `${kpis.activeProjectsCount ?? 0} ${t("công trình đang thi công")} · ${kpis.openTasksCount} ${t("công việc đang mở")}`;
+      return isEn
+        ? `${kpis.activeProjects}/${kpis.totalProjects} active sites · ${kpis.totalActiveWorkers} workers · ${taskSummary.inProgress} tasks in progress`
+        : `${kpis.activeProjects}/${kpis.totalProjects} công trình đang thi công · ${kpis.totalActiveWorkers} nhân sự · ${taskSummary.inProgress} công việc đang chạy`;
     }
     return parts.join(" · ");
-  }, [projectsLoading, projectsError, kpis, t]);
+  };
+  const findingSummary = buildFindingSummary();
 
   const selectedProjectLabel =
     projectScope === "all"
-      ? t("Tất cả dự án")
-      : projectOptions.find((p) => p.code === projectScope)?.name ?? projectScope;
+      ? isEn
+        ? "All projects"
+        : "Tất cả dự án"
+      : projectOptions.find((p) => p.code === projectScope)?.name ??
+        projectScope;
 
   const hasActiveFilter =
-    projectScope !== "all" || timeWindow !== "all" || Boolean(searchQuery.trim());
+    projectScope !== "all" || Boolean(searchQuery.trim());
 
   const clearFilters = () => {
     setProjectScope("all");
-    setTimeWindow("all");
     if (searchQuery) {
       const next = new URLSearchParams(searchParams);
       next.delete("q");
@@ -109,8 +121,8 @@ export function DashboardPage() {
 
   return (
     <div className="w-full space-y-4 text-foreground">
-      {/* Operational header: framed band with brand accent + icon mark + finding + actions */}
-      <header className="flex flex-col justify-between gap-3 rounded-xl border border-border border-t-[3px] border-t-[#b88d3e] bg-[#fffefb] px-5 py-4 sm:flex-row sm:items-center dark:bg-card">
+      {/* Executive Header */}
+      <header className="flex flex-col justify-between gap-3 rounded-xl border border-border border-t-[3px] border-t-[#b88d3e] bg-card px-5 py-4 sm:flex-row sm:items-center">
         <div className="flex min-w-0 items-start gap-3">
           <span
             aria-hidden="true"
@@ -120,15 +132,20 @@ export function DashboardPage() {
           </span>
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              {t("Tổng quan công trường")}
+              {isEn
+                ? "Executive Portfolio Dashboard"
+                : "Tổng quan Danh mục Công trình"}
             </h1>
-            <p className="mt-0.5 text-xs text-muted-foreground">{findingSummary}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {findingSummary}
+            </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground tabular-nums">
-            {t("Cập nhật")} {formatFreshnessTime(lastUpdated, language)}
+            {isEn ? "Updated" : "Cập nhật"}{" "}
+            {formatFreshnessTime(lastUpdated, language)}
           </span>
           <Button
             type="button"
@@ -136,29 +153,50 @@ export function DashboardPage() {
             size="sm"
             onClick={refresh}
             disabled={isRefreshing}
-            aria-label={t("Làm mới dữ liệu")}
-            className="min-h-11 gap-1.5 border-border bg-card text-foreground hover:bg-[#faf6ec] sm:min-h-9 dark:hover:bg-muted"
+            className="h-9 gap-1.5 text-xs"
           >
             <RefreshCw
-              className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+              className={`size-3.5 ${isRefreshing || loading ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>{t("Làm mới")}</span>
+            <span>{isEn ? "Refresh" : "Làm mới"}</span>
           </Button>
-          <Button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="min-h-11 gap-1.5 bg-[var(--action)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)] focus-visible:ring-2 focus-visible:ring-[var(--action-ring)] sm:min-h-9"
+          <Link
+            to="/projects"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--action)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--action-hover)]"
           >
-            <Plus className="size-4" aria-hidden="true" />
-            <span>{t("Tạo công việc")}</span>
-          </Button>
+            <span>{isEn ? "Manage Projects" : "Quản lý dự án"}</span>
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </div>
       </header>
 
-      {/* Compact scope filters: project selector + time window segmented control */}
+      {/* Error banner with retry */}
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fecdd3] bg-[#fff1f2] p-4 text-xs text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b]/40 dark:text-[#fda4af]"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={refresh}
+            className="h-8 gap-1.5 text-xs"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <span>{isEn ? "Retry" : "Thử lại"}</span>
+          </Button>
+        </div>
+      )}
+
+      {/* Scope Filter Row */}
       <div
-        aria-label={t("Bộ lọc phạm vi")}
+        aria-label={isEn ? "Portfolio filters" : "Bộ lọc phạm vi"}
         className="flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -169,8 +207,8 @@ export function DashboardPage() {
             }}
           >
             <SelectTrigger
-              aria-label={t("Lọc theo dự án")}
-              className="min-h-11 w-full min-w-[200px] border-border bg-card text-xs text-foreground sm:min-h-9 sm:w-auto"
+              aria-label={isEn ? "Filter by project" : "Lọc theo dự án"}
+              className="h-9 min-w-[220px] border-border bg-card text-xs text-foreground sm:w-auto"
             >
               <SelectValue>
                 <span className="inline-flex items-center gap-2 truncate">
@@ -183,7 +221,9 @@ export function DashboardPage() {
               </SelectValue>
             </SelectTrigger>
             <SelectContent align="start">
-              <SelectItem value="all">{t("Tất cả dự án")}</SelectItem>
+              <SelectItem value="all">
+                {isEn ? "All projects" : "Tất cả dự án"}
+              </SelectItem>
               {projectOptions.map((project) => (
                 <SelectItem key={project.code} value={project.code}>
                   <span className="truncate">
@@ -193,31 +233,6 @@ export function DashboardPage() {
               ))}
             </SelectContent>
           </Select>
-
-          <div
-            role="group"
-            aria-label={t("Khoảng thời gian công việc")}
-            className="inline-flex items-center rounded-lg border border-border bg-muted/60 p-0.5"
-          >
-            {TIME_WINDOW_OPTIONS.map((option) => {
-              const active = timeWindow === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setTimeWindow(option.value)}
-                  className={`min-h-10 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
-                    active
-                      ? "border-[#fcd34d] bg-[#fffbeb] font-semibold text-[#92400e] dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#f3c669]"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {t(option.labelKey)}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {hasActiveFilter && (
@@ -226,74 +241,127 @@ export function DashboardPage() {
             variant="ghost"
             size="sm"
             onClick={clearFilters}
-            className="min-h-11 gap-1 text-xs text-muted-foreground hover:text-foreground sm:min-h-8"
+            className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
             <X className="size-3.5" aria-hidden="true" />
             <span>
               {searchQuery.trim()
-                ? `${t("Xóa lọc")} (“${searchQuery.trim()}”)`
-                : t("Xóa bộ lọc")}
+                ? `${isEn ? "Clear filter" : "Xóa lọc"} (“${searchQuery.trim()}”)`
+                : isEn
+                  ? "Clear filters"
+                  : "Xóa bộ lọc"}
             </span>
           </Button>
         )}
       </div>
 
-      {/* Flat hairline-divided KPI strip */}
+      {/* 6 Executive Portfolio KPIs */}
       <DashboardKpiStrip
         kpis={kpis}
-        projectsLoading={projectsLoading}
-        projectsError={projectsError}
+        taskSummary={taskSummary}
+        loading={loading}
+        error={error}
       />
 
-      {/* Balanced 2-column operational workspace (single 16px gutter, activates at lg) */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
+      {/* Main 2-column Workspace */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]">
         <div className="min-w-0 space-y-4">
-          <DashboardProgressChart
-            projects={scopedProjects}
-            loading={projectsLoading}
-            error={projectsError}
-            onRetry={refresh}
-          />
           <DashboardProjects
             projects={scopedProjects}
-            totalCount={projectsTotal}
-            loading={projectsLoading}
-            error={projectsError}
+            loading={loading}
+            error={error}
+            onRetry={refresh}
+          />
+          <DashboardProgressChart
+            projects={scopedProjects}
+            costBySource={costBySource}
+            loading={loading}
+            error={error}
             onRetry={refresh}
           />
         </div>
 
         <div className="min-w-0 space-y-4">
-          <DashboardTasks
-            tasks={scopedTasks}
-            openCount={kpis.openTasksCount}
-            reviewCount={kpis.pendingReviewTasksCount}
-            onCreateTask={() => setIsCreateOpen(true)}
-            onSelectStatusTask={setStatusTargetTask}
-          />
-          <DashboardAlerts alerts={alerts} />
+          {/* Live Task Summary Card */}
+          <section
+            aria-labelledby="dashboard-task-summary-heading"
+            className="overflow-hidden rounded-xl border border-border bg-card"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <ClipboardCheck
+                  className="size-4 text-[#0f766e] dark:text-[#5eead4]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h2
+                    id="dashboard-task-summary-heading"
+                    className="text-sm font-semibold text-foreground"
+                  >
+                    {isEn ? "Portfolio Task Execution" : "Tình hình công việc toàn hệ thống"}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    {taskSummary.done}/{taskSummary.total}{" "}
+                    {isEn ? "completed" : "đã hoàn thành"}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/tasks"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f766e] hover:underline dark:text-[#5eead4]"
+              >
+                <span>{isEn ? "Tasks" : "Công việc"}</span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 p-4 text-xs tabular-nums sm:grid-cols-5 lg:grid-cols-2 xl:grid-cols-3">
+              <div className="rounded-lg border border-border bg-muted/20 px-3 py-2">
+                <span className="block text-[11px] text-muted-foreground">
+                  {isEn ? "To do" : "Cần làm"}
+                </span>
+                <strong className="mt-0.5 block text-base font-bold text-foreground">
+                  {taskSummary.todo}
+                </strong>
+              </div>
+              <div className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff]/60 px-3 py-2 dark:border-[#1e3a5f] dark:bg-[#132036]/40">
+                <span className="block text-[11px] text-[#1d4ed8] dark:text-[#93c5fd]">
+                  {isEn ? "In Progress" : "Đang làm"}
+                </span>
+                <strong className="mt-0.5 block text-base font-bold text-[#1d4ed8] dark:text-[#93c5fd]">
+                  {taskSummary.inProgress}
+                </strong>
+              </div>
+              <div className="rounded-lg border border-[#fde68a] bg-[#fffbeb]/60 px-3 py-2 dark:border-[#784910] dark:bg-[#2c210e]/40">
+                <span className="block text-[11px] text-[#b45309] dark:text-[#fcd34d]">
+                  {isEn ? "In Review" : "Nghiệm thu"}
+                </span>
+                <strong className="mt-0.5 block text-base font-bold text-[#b45309] dark:text-[#fcd34d]">
+                  {taskSummary.inReview}
+                </strong>
+              </div>
+              <div className="rounded-lg border border-[#a7f3d0] bg-[#ecfdf5]/60 px-3 py-2 dark:border-[#14533c] dark:bg-[#11261e]/40">
+                <span className="block text-[11px] text-[#047857] dark:text-[#6ee7b7]">
+                  {isEn ? "Done" : "Hoàn thành"}
+                </span>
+                <strong className="mt-0.5 block text-base font-bold text-[#047857] dark:text-[#6ee7b7]">
+                  {taskSummary.done}
+                </strong>
+              </div>
+              <div className="rounded-lg border border-[#fecdd3] bg-[#fff1f2]/60 px-3 py-2 dark:border-[#682135] dark:bg-[#2c151b]/40">
+                <span className="block text-[11px] text-[#be123c] dark:text-[#fda4af]">
+                  {isEn ? "Overdue" : "Trễ hạn"}
+                </span>
+                <strong className="mt-0.5 block text-base font-bold text-[#be123c] dark:text-[#fda4af]">
+                  {taskSummary.overdue}
+                </strong>
+              </div>
+            </div>
+          </section>
+
+          <DashboardAlerts alerts={scopedAlerts} loading={loading} />
         </div>
       </div>
-
-      <CreateTaskDialog
-        open={isCreateOpen}
-        onOpenChange={setIsCreateOpen}
-        projectOptions={projectOptions}
-        fallbackTasks={allTasks}
-        onCreated={handleTaskCreated}
-      />
-
-      <TaskStatusDialog
-        task={statusTargetTask}
-        onOpenChange={(open) => {
-          if (!open) setStatusTargetTask(null);
-        }}
-        onConfirm={(nextStatus) => {
-          if (statusTargetTask) {
-            handleUpdateTaskStatus(statusTargetTask, nextStatus);
-          }
-        }}
-      />
     </div>
   );
 }

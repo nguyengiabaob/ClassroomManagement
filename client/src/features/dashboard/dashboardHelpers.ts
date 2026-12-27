@@ -1,0 +1,384 @@
+import type { PnlAlertSeverity, PnlHealthStatus } from "../Project/projectPnlHelpers";
+
+export interface PortfolioKpis {
+  totalProjects: number;
+  activeProjects: number;
+  averageProgress: number;
+  totalContractValue: number;
+  totalBudgetBaseline: number;
+  totalActualCost: number;
+  totalCommittedCost: number;
+  totalProjectedMargin: number;
+  atRiskProjectsCount: number;
+  overBudgetProjectsCount: number;
+  totalActiveWorkers: number;
+  totalLowStockItems: number;
+  totalOverPlanMaterials: number;
+  pendingApprovalCount: number;
+}
+
+export interface PortfolioCostBySource {
+  material: number;
+  labor: number;
+  subcontractor: number;
+  manual: number;
+}
+
+export interface PortfolioTaskSummary {
+  total: number;
+  todo: number;
+  inProgress: number;
+  inReview: number;
+  done: number;
+  overdue: number;
+}
+
+export interface PortfolioProjectRow {
+  id: number;
+  projectCode: string;
+  name: string;
+  location: string;
+  status: string;
+  progress: number;
+  contractValue: number | null;
+  budgetBaseline: number;
+  actualCost: number;
+  committedCost: number;
+  projectedMargin: number | null;
+  projectedMarginPct: number | null;
+  cpi: number | null;
+  healthStatus: PnlHealthStatus;
+  activeWorkersCount: number;
+  lowStockCount: number;
+  overPlanCount: number;
+  overdueTasksCount: number;
+}
+
+export interface PortfolioAlertItem {
+  id: string;
+  severity: PnlAlertSeverity;
+  category: string;
+  code: string;
+  projectId: number | null;
+  projectCode: string | null;
+  projectName: string | null;
+  title: string;
+  message: string;
+  targetUrl: string;
+}
+
+export interface PortfolioSummaryData {
+  kpis: PortfolioKpis;
+  costBySource: PortfolioCostBySource;
+  taskSummary: PortfolioTaskSummary;
+  projects: PortfolioProjectRow[];
+  alerts: PortfolioAlertItem[];
+}
+
+function toNum(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function toNullableNum(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function toOptStr(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function normalizeHealth(value: unknown): PnlHealthStatus {
+  switch (String(value ?? "").trim().toUpperCase()) {
+    case "HEALTHY":
+      return "HEALTHY";
+    case "WATCH":
+      return "WATCH";
+    case "AT_RISK":
+      return "AT_RISK";
+    case "NO_DATA":
+    default:
+      return "NO_DATA";
+  }
+}
+
+function normalizeSeverity(value: unknown): PnlAlertSeverity {
+  switch (String(value ?? "").trim().toUpperCase()) {
+    case "CRITICAL":
+    case "URGENT":
+    case "ERROR":
+    case "HIGH":
+      return "CRITICAL";
+    case "WARNING":
+    case "WARN":
+    case "MEDIUM":
+      return "WARNING";
+    case "INFO":
+    default:
+      return "INFO";
+  }
+}
+
+function normalizeSourceAmount(value: unknown): number {
+  if (typeof value === "number") return toNum(value, 0);
+  if (value && typeof value === "object") {
+    const r = value as Record<string, unknown>;
+    return toNum(r.paid ?? r.total ?? r.amount, 0);
+  }
+  return toNum(value, 0);
+}
+
+export function normalizePortfolioProjectRow(
+  value: unknown,
+): PortfolioProjectRow {
+  const raw =
+    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const id = Math.max(0, Math.trunc(toNum(raw.id ?? raw.projectId ?? raw.project_id, 0)));
+  const budgetBaseline = toNum(
+    raw.budgetBaseline ?? raw.budget_baseline ?? raw.budget,
+    0,
+  );
+  const actualCost = toNum(
+    raw.actualCost ?? raw.actual_cost ?? raw.disbursedTotal,
+    0,
+  );
+  const contractValue = toNullableNum(raw.contractValue ?? raw.contract_value);
+  const projectedMargin = toNullableNum(
+    raw.projectedMargin ?? raw.projected_margin,
+  );
+  const projectedMarginPct = toNullableNum(
+    raw.projectedMarginPct ?? raw.projected_margin_pct,
+  );
+
+  return {
+    id,
+    projectCode:
+      toOptStr(raw.projectCode ?? raw.project_code ?? raw.code) ??
+      `PRJ-${id || 1}`,
+    name: toOptStr(raw.name ?? raw.projectName ?? raw.project_name) ?? "Dự án",
+    location: toOptStr(raw.location) ?? "",
+    status: toOptStr(raw.status) ?? "Đang thi công",
+    progress: Math.max(0, Math.min(100, Math.round(toNum(raw.progress, 0)))),
+    contractValue,
+    budgetBaseline,
+    actualCost,
+    committedCost: toNum(raw.committedCost ?? raw.committed_cost, 0),
+    projectedMargin,
+    projectedMarginPct,
+    cpi: toNullableNum(raw.cpi),
+    healthStatus: normalizeHealth(raw.healthStatus ?? raw.health_status),
+    activeWorkersCount: Math.max(
+      0,
+      Math.trunc(
+        toNum(
+          raw.activeWorkersCount ??
+            raw.active_workers_count ??
+            raw.expectedPersonnel,
+          0,
+        ),
+      ),
+    ),
+    lowStockCount: Math.max(
+      0,
+      Math.trunc(toNum(raw.lowStockCount ?? raw.low_stock_count, 0)),
+    ),
+    overPlanCount: Math.max(
+      0,
+      Math.trunc(toNum(raw.overPlanCount ?? raw.over_plan_count, 0)),
+    ),
+    overdueTasksCount: Math.max(
+      0,
+      Math.trunc(toNum(raw.overdueTasksCount ?? raw.overdue_tasks_count, 0)),
+    ),
+  };
+}
+
+export function normalizePortfolioAlert(
+  value: unknown,
+  index: number,
+): PortfolioAlertItem {
+  const raw =
+    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const projectId = toNullableNum(raw.projectId ?? raw.project_id);
+  const code = toOptStr(raw.code) ?? "ALERT";
+  const category =
+    toOptStr(raw.category ?? raw.type)?.toLowerCase() ??
+    (code.includes("MATERIAL") || code.includes("STOCK")
+      ? "material"
+      : code.includes("TASK") || code.includes("OVERDUE")
+        ? "task"
+        : code.includes("APPROVAL")
+          ? "approval"
+          : "pnl");
+  const projectName = toOptStr(raw.projectName ?? raw.project_name);
+  const projectCode = toOptStr(raw.projectCode ?? raw.project_code);
+  const message = toOptStr(raw.message ?? raw.detail) ?? "";
+  const title =
+    toOptStr(raw.title) ??
+    (projectName
+      ? `${projectName}${projectCode ? ` (${projectCode})` : ""}`
+      : message || "Cảnh báo danh mục");
+
+  return {
+    id:
+      toOptStr(raw.id) ??
+      `${code}-${projectId ?? "global"}-${index}`,
+    severity: normalizeSeverity(raw.severity),
+    category,
+    code,
+    projectId,
+    projectCode,
+    projectName,
+    title,
+    message: message || title,
+    targetUrl:
+      toOptStr(raw.targetUrl ?? raw.target_url) ??
+      (projectId ? `/projects/${projectId}` : "/projects"),
+  };
+}
+
+export function normalizePortfolioSummary(
+  value: unknown,
+): PortfolioSummaryData {
+  const raw =
+    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const rawKpis =
+    raw.kpis && typeof raw.kpis === "object"
+      ? (raw.kpis as Record<string, unknown>)
+      : {};
+  const rawCost =
+    (raw.costBySource ?? raw.cost_by_source) &&
+    typeof (raw.costBySource ?? raw.cost_by_source) === "object"
+      ? ((raw.costBySource ?? raw.cost_by_source) as Record<string, unknown>)
+      : {};
+  const rawTasks =
+    (raw.taskSummary ?? raw.task_summary) &&
+    typeof (raw.taskSummary ?? raw.task_summary) === "object"
+      ? ((raw.taskSummary ?? raw.task_summary) as Record<string, unknown>)
+      : {};
+
+  const projects = Array.isArray(raw.projects)
+    ? raw.projects.map(normalizePortfolioProjectRow)
+    : [];
+  const alerts = Array.isArray(raw.alerts)
+    ? raw.alerts
+        .map((item, idx) => normalizePortfolioAlert(item, idx))
+        .filter((a) => Boolean(a.message || a.title))
+    : [];
+
+  return {
+    kpis: {
+      totalProjects: Math.max(
+        0,
+        Math.trunc(
+          toNum(rawKpis.totalProjects ?? rawKpis.total_projects, projects.length),
+        ),
+      ),
+      activeProjects: Math.max(
+        0,
+        Math.trunc(toNum(rawKpis.activeProjects ?? rawKpis.active_projects, 0)),
+      ),
+      averageProgress: Math.max(
+        0,
+        Math.min(
+          100,
+          Math.round(
+            toNum(rawKpis.averageProgress ?? rawKpis.average_progress, 0),
+          ),
+        ),
+      ),
+      totalContractValue: toNum(
+        rawKpis.totalContractValue ?? rawKpis.total_contract_value,
+        0,
+      ),
+      totalBudgetBaseline: toNum(
+        rawKpis.totalBudgetBaseline ?? rawKpis.total_budget_baseline,
+        0,
+      ),
+      totalActualCost: toNum(
+        rawKpis.totalActualCost ?? rawKpis.total_actual_cost,
+        0,
+      ),
+      totalCommittedCost: toNum(
+        rawKpis.totalCommittedCost ?? rawKpis.total_committed_cost,
+        0,
+      ),
+      totalProjectedMargin: toNum(
+        rawKpis.totalProjectedMargin ?? rawKpis.total_projected_margin,
+        0,
+      ),
+      atRiskProjectsCount: Math.max(
+        0,
+        Math.trunc(
+          toNum(rawKpis.atRiskProjectsCount ?? rawKpis.at_risk_projects_count, 0),
+        ),
+      ),
+      overBudgetProjectsCount: Math.max(
+        0,
+        Math.trunc(
+          toNum(
+            rawKpis.overBudgetProjectsCount ??
+              rawKpis.over_budget_projects_count,
+            0,
+          ),
+        ),
+      ),
+      totalActiveWorkers: Math.max(
+        0,
+        Math.trunc(
+          toNum(rawKpis.totalActiveWorkers ?? rawKpis.total_active_workers, 0),
+        ),
+      ),
+      totalLowStockItems: Math.max(
+        0,
+        Math.trunc(
+          toNum(rawKpis.totalLowStockItems ?? rawKpis.total_low_stock_items, 0),
+        ),
+      ),
+      totalOverPlanMaterials: Math.max(
+        0,
+        Math.trunc(
+          toNum(
+            rawKpis.totalOverPlanMaterials ?? rawKpis.total_over_plan_materials,
+            0,
+          ),
+        ),
+      ),
+      pendingApprovalCount: Math.max(
+        0,
+        Math.trunc(
+          toNum(
+            rawKpis.pendingApprovalCount ?? rawKpis.pending_approval_count,
+            0,
+          ),
+        ),
+      ),
+    },
+    costBySource: {
+      material: normalizeSourceAmount(rawCost.material),
+      labor: normalizeSourceAmount(rawCost.labor),
+      subcontractor: normalizeSourceAmount(rawCost.subcontractor),
+      manual: normalizeSourceAmount(rawCost.manual),
+    },
+    taskSummary: {
+      total: Math.max(0, Math.trunc(toNum(rawTasks.total, 0))),
+      todo: Math.max(0, Math.trunc(toNum(rawTasks.todo, 0))),
+      inProgress: Math.max(
+        0,
+        Math.trunc(toNum(rawTasks.inProgress ?? rawTasks.in_progress, 0)),
+      ),
+      inReview: Math.max(
+        0,
+        Math.trunc(toNum(rawTasks.inReview ?? rawTasks.in_review, 0)),
+      ),
+      done: Math.max(0, Math.trunc(toNum(rawTasks.done, 0))),
+      overdue: Math.max(0, Math.trunc(toNum(rawTasks.overdue, 0))),
+    },
+    projects,
+    alerts,
+  };
+}

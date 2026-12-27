@@ -1,25 +1,19 @@
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity,
-  BarChart3,
+  AlertTriangle,
   Building2,
-  FileText,
-  HardHat,
-  Hash,
   Mail,
   Pencil,
   Phone,
   Plus,
-  RotateCcw,
+  RefreshCw,
   Search,
   Trash2,
-  User,
-  UserPlus,
   Users,
-  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -29,6 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -36,991 +32,652 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { UserBadge } from "@/components/ui/user-badge";
 import {
-  DEPARTMENT_OPTIONS,
-  EMPLOYEE_STATUS_OPTIONS,
-  type EmployeeItem,
-  type EmployeeStatus,
-  fetchEmployees,
-  getInitials,
-  loadEmployeesFromStorage,
-  PROJECT_ASSIGNMENT_OPTIONS,
-  saveEmployeesToStorage,
-  suggestNextEmployeeCode,
-} from "./UserManagementService";
+  createWorker,
+  deleteWorker,
+  getLaborError,
+  getWorkers,
+  getWorkerTypeMeta,
+  updateWorker,
+  WORKER_TYPES,
+  type WorkerItem,
+  type WorkerType,
+} from "@/features/Labor/laborApiService";
+import { useLanguage } from "@/features/Language/LanguageContext";
+import { formatVnd } from "@/features/Project/projectOverviewHelpers";
+import { DEPARTMENT_OPTIONS, getInitials } from "./UserManagementService";
 import "./UserManagement.css";
 
-const DEPT_COLORS = [
-  "#b88d3e", // Ban chỉ huy — Champagne Gold
-  "#2563eb", // Kết cấu & Thi công — Blue
-  "#00766b", // Cơ điện (M&E) — Teal
-  "#d97706", // An toàn (HSE) — Amber
-  "#059669", // Hồ sơ QA/QC — Emerald
-];
-
-const DEPT_SHORT_LABELS: Record<string, string> = {
-  "Ban chỉ huy công trường": "Ban chỉ huy",
-  "Phòng Kết cấu & Thi công": "Kết cấu & Thi công",
-  "Phòng Cơ điện (M&E)": "Cơ điện (M&E)",
-  "Ban An toàn lao động (HSE)": "An toàn (HSE)",
-  "Phòng Hồ sơ QA/QC & Trắc đạc": "Hồ sơ QA/QC",
-};
-
-function formatVnd(amount: number): string {
-  return `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))} ₫`;
-}
-
-function formatMillionVnd(amount: number): string {
-  if (amount <= 0) return "0 ₫";
-  if (amount < 1_000_000) return formatVnd(amount);
-  return `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(amount / 1_000_000)} tr ₫`;
-}
-
-const SORT_LABELS: Record<"code" | "dailyRate" | "workDays", string> = {
-  code: "Sắp xếp: Mã nhân sự",
-  workDays: "Sắp xếp: Ngày công cao nhất",
-  dailyRate: "Sắp xếp: Đơn giá / ngày",
-};
-
-function getEmployeeStatusDotColor(status: EmployeeStatus): string {
-  switch (status) {
-    case "Đang làm việc":
-      return "#059669";
-    case "Đi công tác":
-      return "#0284c7";
-    case "Nghỉ phép":
-      return "#d97706";
-    default:
-      return "#e11d48";
-  }
-}
-
-function getStatusTone(status: "Tất cả" | EmployeeStatus): string {
-  switch (status) {
-    case "Đang làm việc":
-      return "active";
-    case "Đi công tác":
-      return "trip";
-    case "Nghỉ phép":
-      return "leave";
-    case "Tạm ngưng":
-      return "paused";
-    default:
-      return "all";
-  }
-}
-
-function getStatusPillClass(status: EmployeeStatus): string {
-  switch (status) {
-    case "Đang làm việc":
-      return "is-active";
-    case "Đi công tác":
-      return "is-trip";
-    case "Nghỉ phép":
-      return "is-leave";
-    default:
-      return "is-paused";
-  }
-}
-
 export default function UserManagement() {
-  const [employees, setEmployees] = useState<EmployeeItem[]>(() =>
-    loadEmployeesFromStorage(),
-  );
-  const [lastUpdated, setLastUpdated] = useState("Hôm nay, 14:25");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"Tất cả" | EmployeeStatus>(
-    "Tất cả",
-  );
-  const [departmentFilter, setDepartmentFilter] = useState<string>("Tất cả");
-  const [sortBy, setSortBy] = useState<"code" | "dailyRate" | "workDays">(
-    "code",
-  );
-  const [chartMetric, setChartMetric] = useState<"workdays" | "payroll">(
-    "workdays",
-  );
+  const { language } = useLanguage();
+  const isEn = language.toLowerCase().startsWith("en");
 
-  // Create / Edit Modal state
+  const [workers, setWorkers] = useState<WorkerItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"ALL" | WorkerType>("ALL");
+  const [activeOnly, setActiveOnly] = useState(true);
+
+  // Create / Edit modal state
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingEmployee, setEditingEmployee] = useState<EmployeeItem | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<WorkerItem | null>(null);
   const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState("");
   const [fullName, setFullName] = useState("");
+  const [workerType, setWorkerType] = useState<WorkerType>("DAILY_WORKER");
   const [role, setRole] = useState("");
   const [department, setDepartment] = useState<string>(DEPARTMENT_OPTIONS[0]);
-  const [projectAssignment, setProjectAssignment] = useState<string>(
-    PROJECT_ASSIGNMENT_OPTIONS[0],
-  );
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [dailyRate, setDailyRate] = useState("980000");
-  const [workDaysMonth, setWorkDaysMonth] = useState("24");
-  const [targetDaysMonth, setTargetDaysMonth] = useState("26");
-  const [status, setStatus] = useState<EmployeeStatus>("Đang làm việc");
-  const [joinedDate, setJoinedDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [defaultDailyRate, setDefaultDailyRate] = useState("550000");
+  const [monthlySalary, setMonthlySalary] = useState("0");
+  const [dailyAllowance, setDailyAllowance] = useState("50000");
+  const [bankAccount, setBankAccount] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [isActive, setIsActive] = useState(true);
   const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  // Delete Confirmation Modal state
-  const [deletingEmployee, setDeletingEmployee] = useState<EmployeeItem | null>(
-    null,
-  );
+  const [deleting, setDeleting] = useState<WorkerItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
-    void fetchEmployees().then((list) => {
-      setEmployees(list);
-    });
+    const controller = new AbortController();
+    let mounted = true;
+
+    const load = async () => {
+      setLoading(true);
+      try {
+        const list = await getWorkers(
+          { activeOnly: activeOnly ? true : undefined },
+          controller.signal,
+        );
+        if (mounted && !controller.signal.aborted) {
+          setWorkers(list);
+          setError("");
+        }
+      } catch (err) {
+        if (mounted && !controller.signal.aborted) {
+          setError(getLaborError(err, isEn));
+        }
+      } finally {
+        if (mounted && !controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, [activeOnly, reloadTick, isEn]);
+
+  const refresh = useCallback(() => {
+    setReloadTick((n) => n + 1);
   }, []);
 
-  const persistEmployees = (next: EmployeeItem[]) => {
-    setEmployees(next);
-    saveEmployeesToStorage(next);
-    const now = new Date();
-    setLastUpdated(
-      `Hôm nay, ${String(now.getHours()).padStart(2, "0")}:${String(
-        now.getMinutes(),
-      ).padStart(2, "0")}`,
-    );
-  };
-
-  // Reconciled metrics computed directly from rows (§2.1 Data that tells the truth)
-  const metrics = useMemo(() => {
-    const total = employees.length;
-    const active = employees.filter((e) => e.status === "Đang làm việc").length;
-    const fieldTrip = employees.filter(
-      (e) => e.status === "Đi công tác",
+  const stats = useMemo(() => {
+    const total = workers.length;
+    const internal = workers.filter(
+      (w) => w.workerType === "INTERNAL_STAFF",
     ).length;
-    const onLeave = employees.filter((e) => e.status === "Nghỉ phép").length;
-    const paused = employees.filter((e) => e.status === "Tạm ngưng").length;
+    const daily = workers.filter((w) => w.workerType === "DAILY_WORKER").length;
+    const subLead = workers.filter(
+      (w) => w.workerType === "SUBCONTRACTOR_LEAD",
+    ).length;
+    const assignedCount = workers.filter(
+      (w) => w.activeProjectsCount > 0,
+    ).length;
+    return { total, internal, daily, subLead, assignedCount };
+  }, [workers]);
 
-    console.assert(
-      active + fieldTrip + onLeave + paused === total,
-      "Employee status counts must sum to total headcount",
-    );
-
-    const totalWorkDays = employees.reduce(
-      (sum, e) => sum + e.workDaysMonth,
-      0,
-    );
-    const totalTargetDays = employees.reduce(
-      (sum, e) => sum + e.targetDaysMonth,
-      0,
-    );
-    const totalMonthlyPayroll = employees.reduce(
-      (sum, e) => sum + e.dailyRate * e.workDaysMonth,
-      0,
-    );
-    const activeProjectsCount = new Set(
-      employees
-        .filter((e) => e.status !== "Tạm ngưng")
-        .map((e) => e.projectAssignment),
-    ).size;
-
-    const deptBreakdown = DEPARTMENT_OPTIONS.map((dept, index) => {
-      const members = employees.filter((e) => e.department === dept);
-      const count = members.length;
-      const share = total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
-      const workDays = members.reduce((sum, e) => sum + e.workDaysMonth, 0);
-      const targetDays = members.reduce((sum, e) => sum + e.targetDaysMonth, 0);
-      const payroll = members.reduce(
-        (sum, e) => sum + e.dailyRate * e.workDaysMonth,
-        0,
-      );
-      const workPct =
-        targetDays > 0 ? Math.round((workDays / targetDays) * 100) : 0;
-      return {
-        department: dept,
-        shortLabel: DEPT_SHORT_LABELS[dept] ?? dept,
-        count,
-        share,
-        workDays,
-        targetDays,
-        workPct,
-        payroll,
-        color: DEPT_COLORS[index % DEPT_COLORS.length],
-      };
-    }).filter((item) => item.count > 0);
-
-    const maxDeptPayroll = Math.max(
-      1,
-      ...deptBreakdown.map((item) => item.payroll),
-    );
-
-    const circumference = 2 * Math.PI * 38;
-    const rawSegments = EMPLOYEE_STATUS_OPTIONS.map((st) => {
-      const count = employees.filter((e) => e.status === st).length;
-      const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-      return {
-        status: st,
-        count,
-        pct,
-        color: getEmployeeStatusDotColor(st),
-      };
-    });
-    const nonZeroCount = rawSegments.filter((s) => s.count > 0).length;
-    let arcOffset = 0;
-    const statusSegments = rawSegments.map((seg) => {
-      const rawLen = total > 0 ? (seg.count / total) * circumference : 0;
-      const drawLen =
-        seg.count > 0
-          ? nonZeroCount > 1
-            ? Math.max(1.5, rawLen - 2)
-            : rawLen
-          : 0;
-      const dashOffset = -arcOffset;
-      arcOffset += rawLen;
-      return {
-        ...seg,
-        dashArray: `${drawLen} ${circumference}`,
-        dashOffset,
-      };
-    });
-
-    return {
-      total,
-      active,
-      fieldTrip,
-      onLeave,
-      paused,
-      workingTotal: active + fieldTrip,
-      totalWorkDays,
-      totalTargetDays,
-      totalMonthlyPayroll,
-      activeProjectsCount,
-      deptBreakdown,
-      maxDeptPayroll,
-      statusSegments,
-    };
-  }, [employees]);
-
-  const filteredEmployees = useMemo(() => {
+  const filteredWorkers = useMemo(() => {
     const q = searchQuery.trim().toLocaleLowerCase("vi");
-    const filtered = employees.filter((emp) => {
-      const matchesStatus =
-        statusFilter === "Tất cả" || emp.status === statusFilter;
-      const matchesDept =
-        departmentFilter === "Tất cả" || emp.department === departmentFilter;
-      const matchesQuery =
-        !q ||
-        `${emp.code} ${emp.fullName} ${emp.role} ${emp.department} ${emp.projectAssignment} ${emp.phone} ${emp.email}`
-          .toLocaleLowerCase("vi")
-          .includes(q);
-      return matchesStatus && matchesDept && matchesQuery;
+    return workers.filter((w) => {
+      if (typeFilter !== "ALL" && w.workerType !== typeFilter) return false;
+      if (!q) return true;
+      return `${w.code} ${w.fullName} ${w.role} ${w.department} ${w.phone} ${w.email} ${w.activeProjectNames.join(" ")}`
+        .toLocaleLowerCase("vi")
+        .includes(q);
     });
-
-    return [...filtered].sort((a, b) => {
-      if (sortBy === "dailyRate") return b.dailyRate - a.dailyRate;
-      if (sortBy === "workDays") return b.workDaysMonth - a.workDaysMonth;
-      return a.code.localeCompare(b.code);
-    });
-  }, [employees, searchQuery, statusFilter, departmentFilter, sortBy]);
-
-  const filteredPayrollSum = useMemo(
-    () =>
-      filteredEmployees.reduce(
-        (sum, emp) => sum + emp.dailyRate * emp.workDaysMonth,
-        0,
-      ),
-    [filteredEmployees],
-  );
+  }, [workers, searchQuery, typeFilter]);
 
   const openCreateModal = () => {
-    setEditingEmployee(null);
-    setCode(suggestNextEmployeeCode(employees));
-    setCodeError("");
+    setEditing(null);
+    setCode("");
     setFullName("");
-    setRole("Kỹ sư hiện trường");
-    setDepartment(DEPARTMENT_OPTIONS[0]);
-    setProjectAssignment(PROJECT_ASSIGNMENT_OPTIONS[0]);
+    setWorkerType("DAILY_WORKER");
+    setRole("Công nhân thi công");
+    setDepartment(DEPARTMENT_OPTIONS[1]);
     setPhone("");
     setEmail("");
-    setDailyRate("980000");
-    setWorkDaysMonth("24");
-    setTargetDaysMonth("26");
-    setStatus("Đang làm việc");
-    setJoinedDate(new Date().toISOString().slice(0, 10));
+    setDefaultDailyRate("550000");
+    setMonthlySalary("0");
+    setDailyAllowance("50000");
+    setBankAccount("");
+    setBankName("");
+    setIsActive(true);
     setNote("");
     setIsFormOpen(true);
   };
 
-  const openEditModal = (emp: EmployeeItem) => {
-    setEditingEmployee(emp);
-    setCode(emp.code);
-    setCodeError("");
-    setFullName(emp.fullName);
-    setRole(emp.role);
-    setDepartment(emp.department);
-    setProjectAssignment(emp.projectAssignment);
-    setPhone(emp.phone);
-    setEmail(emp.email);
-    setDailyRate(String(emp.dailyRate));
-    setWorkDaysMonth(String(emp.workDaysMonth));
-    setTargetDaysMonth(String(emp.targetDaysMonth));
-    setStatus(emp.status);
-    setJoinedDate(emp.joinedDate);
-    setNote(emp.note ?? "");
+  const openEditModal = (worker: WorkerItem) => {
+    setEditing(worker);
+    setCode(worker.code);
+    setFullName(worker.fullName);
+    setWorkerType(worker.workerType);
+    setRole(worker.role);
+    setDepartment(worker.department || DEPARTMENT_OPTIONS[0]);
+    setPhone(worker.phone);
+    setEmail(worker.email);
+    setDefaultDailyRate(String(Math.round(worker.defaultDailyRate)));
+    setMonthlySalary(String(Math.round(worker.monthlySalary)));
+    setDailyAllowance(String(Math.round(worker.dailyAllowance)));
+    setBankAccount(worker.bankAccount ?? "");
+    setBankName(worker.bankName ?? "");
+    setIsActive(worker.isActive);
+    setNote(worker.note ?? "");
     setIsFormOpen(true);
   };
 
-  const handleSaveEmployee = (event: FormEvent<HTMLFormElement>) => {
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = fullName.trim();
-    const normalizedCode = code.trim().toUpperCase();
-
     if (!trimmedName) {
-      toast.error("Vui lòng nhập họ và tên nhân sự.");
-      return;
-    }
-
-    const isDuplicateCode = employees.some(
-      (item) =>
-        item.code.toUpperCase() === normalizedCode &&
-        item.id !== editingEmployee?.id,
-    );
-    if (isDuplicateCode) {
-      setCodeError("Mã nhân sự đã tồn tại trong sổ định biên.");
-      return;
-    }
-
-    const parsedRate = Math.max(0, Number(dailyRate) || 0);
-    const parsedTargetDays = Math.max(1, Math.min(31, Number(targetDaysMonth) || 26));
-    const parsedWorkDays =
-      status === "Tạm ngưng"
-        ? 0
-        : Math.max(0, Math.min(parsedTargetDays, Number(workDaysMonth) || 0));
-
-    const payload: Omit<EmployeeItem, "id"> = {
-      code: normalizedCode || suggestNextEmployeeCode(employees),
-      fullName: trimmedName,
-      role: role.trim() || "Kỹ sư hiện trường",
-      department,
-      projectAssignment,
-      phone: phone.trim() || "Chưa cập nhật",
-      email:
-        email.trim().toLowerCase() ||
-        `${normalizedCode.toLowerCase()}@constructfriendly.vn`,
-      dailyRate: parsedRate,
-      workDaysMonth: parsedWorkDays,
-      targetDaysMonth: parsedTargetDays,
-      status,
-      joinedDate: joinedDate || new Date().toISOString().slice(0, 10),
-      note: note.trim() || undefined,
-    };
-
-    if (editingEmployee) {
-      const next = employees.map((item) =>
-        item.id === editingEmployee.id ? { ...payload, id: item.id } : item,
+      toast.error(
+        isEn
+          ? "Please enter the worker's full name."
+          : "Vui lòng nhập họ và tên nhân sự.",
       );
-      persistEmployees(next);
-      toast.success(`Đã cập nhật hồ sơ nhân sự "${trimmedName}"`);
-    } else {
-      const nextId =
-        employees.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-      persistEmployees([{ id: nextId, ...payload }, ...employees]);
-      toast.success(`Đã thêm "${trimmedName}" vào danh sách nhân sự`);
+      return;
     }
 
-    setIsFormOpen(false);
-    setEditingEmployee(null);
+    setSaving(true);
+    try {
+      const payload = {
+        code: code.trim() || undefined,
+        fullName: trimmedName,
+        workerType,
+        role: role.trim() || "Nhân sự thi công",
+        department: department.trim() || undefined,
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
+        defaultDailyRate: Math.max(0, Number(defaultDailyRate) || 0),
+        monthlySalary:
+          workerType === "INTERNAL_STAFF"
+            ? Math.max(0, Number(monthlySalary) || 0)
+            : 0,
+        dailyAllowance: Math.max(0, Number(dailyAllowance) || 0),
+        bankAccount: bankAccount.trim() || null,
+        bankName: bankName.trim() || null,
+        isActive,
+        note: note.trim() || null,
+      };
+
+      if (editing) {
+        await updateWorker(editing.id, payload);
+        toast.success(
+          isEn
+            ? `Updated worker "${trimmedName}"`
+            : `Đã cập nhật hồ sơ nhân sự "${trimmedName}"`,
+        );
+      } else {
+        await createWorker(payload);
+        toast.success(
+          isEn
+            ? `Added "${trimmedName}" to company directory`
+            : `Đã thêm "${trimmedName}" vào danh bạ nhân sự công ty`,
+        );
+      }
+      setIsFormOpen(false);
+      refresh();
+    } catch (err) {
+      toast.error(getLaborError(err, isEn));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleConfirmDelete = () => {
-    if (!deletingEmployee) return;
-    const targetName = deletingEmployee.fullName;
-    const next = employees.filter((item) => item.id !== deletingEmployee.id);
-    persistEmployees(next);
-    setDeletingEmployee(null);
-    toast.success(`Đã xóa nhân sự "${targetName}" khỏi danh sách`);
-  };
-
-  const resetFilters = () => {
-    setSearchQuery("");
-    setStatusFilter("Tất cả");
-    setDepartmentFilter("Tất cả");
-    setSortBy("code");
+  const handleConfirmDelete = async () => {
+    if (!deleting) return;
+    setIsDeleting(true);
+    try {
+      const res = await deleteWorker(deleting.id);
+      toast.success(
+        res.deactivated
+          ? isEn
+            ? `Deactivated "${deleting.fullName}" (history preserved)`
+            : `Đã chuyển "${deleting.fullName}" sang tạm ngưng (giữ lịch sử chấm công)`
+          : isEn
+            ? `Deleted "${deleting.fullName}"`
+            : `Đã xóa nhân sự "${deleting.fullName}" khỏi danh bạ`,
+      );
+      setDeleting(null);
+      refresh();
+    } catch (err) {
+      toast.error(getLaborError(err, isEn));
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
-    <section className="um-ledger" aria-label="Quản lý danh bạ nhân sự">
-      {/* Framed Vibrant Page Header */}
-      <header className="um-header">
-        <div className="um-header-left">
-          <span className="um-header-mark" aria-hidden="true">
-            <Users size={19} />
+    <section
+      className="w-full space-y-4 text-foreground"
+      aria-label={isEn ? "Company Worker Directory" : "Danh bạ nhân sự công ty"}
+    >
+      {/* Header */}
+      <header className="flex flex-col justify-between gap-3 rounded-xl border border-border border-t-[3px] border-t-[#b88d3e] bg-card px-5 py-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl border border-[#e6ce9e] bg-[#f6ebd5] text-[#6d4d13] dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]"
+          >
+            <Users className="size-5" />
           </span>
-          <div className="um-title-group">
-            <h1>Danh bạ &amp; Định biên Nhân sự</h1>
-            <p className="um-finding">
-              <strong>
-                {metrics.workingTotal}/{metrics.total} kỹ sư &amp; đội trưởng
-              </strong>{" "}
-              đang điều phối tại {metrics.activeProjectsCount} dự án ·{" "}
-              <span
-                className={metrics.onLeave > 0 ? "font-semibold text-[#b45309]" : ""}
-              >
-                {metrics.onLeave} người nghỉ phép có đơn
-              </span>{" "}
-              và{" "}
-              <span
-                className={metrics.paused > 0 ? "font-semibold text-[#be123c]" : ""}
-              >
-                {metrics.paused} hồ sơ tạm ngưng
-              </span>
-              .
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              {isEn
+                ? "Company Worker & Crew Directory"
+                : "Danh bạ Nhân sự & Tổ đội Công ty"}
+            </h1>
+            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+              {loading
+                ? isEn
+                  ? "Syncing live worker directory..."
+                  : "Đang tải danh bạ nhân sự từ hệ thống..."
+                : isEn
+                  ? `${stats.total} workers (${stats.assignedCount} assigned to active projects) — immediately assignable inside any project.`
+                  : `${stats.total} nhân sự (${stats.assignedCount} người đang điều phối tại dự án) — sẵn sàng phân công trực tiếp vào mọi công trình.`}
             </p>
           </div>
         </div>
 
-        <div className="um-header-actions">
-          <span className="um-stamp">Cập nhật {lastUpdated}</span>
-          <button
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
             type="button"
-            className="um-btn-primary"
-            onClick={openCreateModal}
+            variant="outline"
+            size="sm"
+            onClick={refresh}
+            className="h-9 gap-1.5 text-xs"
           >
-            <Plus size={15} />
-            Thêm nhân sự
-          </button>
+            <RefreshCw
+              className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{isEn ? "Refresh" : "Làm mới"}</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={openCreateModal}
+            className="h-9 gap-1.5 bg-[var(--action)] text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>{isEn ? "Add Worker" : "Thêm nhân sự"}</span>
+          </Button>
         </div>
       </header>
 
-      {/* Visual Statistical Charts (§6: Thin Donut Ring + Ranked Horizontal Bar Chart) */}
-      <div
-        className="um-charts-grid"
-        role="region"
-        aria-label="Biểu đồ thống kê nhân sự"
-      >
-        {/* Chart 1: Attendance Status Distribution Donut Ring */}
-        <article className="um-chart-card" data-tone="status">
-          <div className="um-chart-head">
-            <div className="flex items-center gap-2.5">
-              <span className="um-chart-icon is-status" aria-hidden="true">
-                <Activity size={15} />
-              </span>
-              <div>
-                <h2 className="um-chart-title">Trạng thái hiện diện</h2>
-                <span className="um-chart-sub">
-                  <strong>
-                    {metrics.workingTotal}/{metrics.total}
-                  </strong>{" "}
-                  đang trực &amp; công tác (
-                  {metrics.total > 0
-                    ? Math.round((metrics.workingTotal / metrics.total) * 100)
-                    : 0}
-                  %)
-                </span>
-              </div>
+      {/* 4 Summary KPI Strip */}
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className="grid grid-cols-2 divide-y divide-border sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="p-4">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Total Directory" : "Tổng hồ sơ nhân sự"}
+            </span>
+            <div className="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {loading ? "—" : stats.total}
             </div>
-            {statusFilter !== "Tất cả" && (
-              <button
-                type="button"
-                className="um-chart-clear"
-                onClick={() => setStatusFilter("Tất cả")}
-              >
-                Tất cả
-              </button>
-            )}
+            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+              {stats.assignedCount}{" "}
+              {isEn ? "on active projects" : "đang tham gia dự án"}
+            </p>
           </div>
-
-          <div className="um-ring-layout">
-            <svg
-              width="92"
-              height="92"
-              viewBox="0 0 96 96"
-              className="um-ring-svg"
-              role="img"
-              aria-label={`Tổng ${metrics.total} nhân sự theo trạng thái`}
-            >
-              <circle
-                cx="48"
-                cy="48"
-                r="38"
-                fill="none"
-                stroke="#f0ebe0"
-                strokeWidth="7"
-              />
-              {metrics.statusSegments.map((seg) =>
-                seg.count > 0 ? (
-                  <circle
-                    key={seg.status}
-                    cx="48"
-                    cy="48"
-                    r="38"
-                    fill="none"
-                    stroke={seg.color}
-                    strokeWidth="7"
-                    strokeDasharray={seg.dashArray}
-                    strokeDashoffset={seg.dashOffset}
-                    transform="rotate(-90 48 48)"
-                  />
-                ) : null,
-              )}
-              <text
-                x="48"
-                y="46"
-                textAnchor="middle"
-                className="um-ring-total"
-              >
-                {metrics.total}
-              </text>
-              <text
-                x="48"
-                y="60"
-                textAnchor="middle"
-                className="um-ring-caption"
-              >
-                nhân sự
-              </text>
-            </svg>
-
-            <div className="um-ring-legend">
-              {metrics.statusSegments.map((seg) => {
-                const active = statusFilter === seg.status;
-                return (
-                  <button
-                    key={seg.status}
-                    type="button"
-                    className={`um-ring-row ${active ? "is-active" : ""}`}
-                    onClick={() =>
-                      setStatusFilter(active ? "Tất cả" : seg.status)
-                    }
-                  >
-                    <span className="um-ring-label">
-                      <span
-                        className="um-ring-dot"
-                        style={{ backgroundColor: seg.color }}
-                        aria-hidden="true"
-                      />
-                      <span>{seg.status}</span>
-                    </span>
-                    <span className="um-ring-val">
-                      <strong>{seg.count}</strong>
-                      <small>{seg.pct}%</small>
-                    </span>
-                  </button>
-                );
-              })}
+          <div className="p-4">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Internal Staff / Engineers" : "Biên chế / Kỹ sư"}
+            </span>
+            <div className="mt-1 text-2xl font-bold text-[#1d4ed8] tabular-nums dark:text-[#93c5fd]">
+              {loading ? "—" : stats.internal}
             </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {isEn ? "Monthly salary allocation" : "Lương tháng phân bổ"}
+            </p>
           </div>
-        </article>
-
-        {/* Chart 2: Ranked Department Workdays & Payroll Bars */}
-        <article className="um-chart-card" data-tone="dept">
-          <div className="um-chart-head">
-            <div className="flex items-center gap-2.5">
-              <span className="um-chart-icon is-dept" aria-hidden="true">
-                <BarChart3 size={15} />
-              </span>
-              <div>
-                <h2 className="um-chart-title">
-                  {chartMetric === "workdays"
-                    ? "Ngày công theo phòng ban"
-                    : "Quỹ lương tạm tính theo phòng ban"}
-                </h2>
-                <span className="um-chart-sub">
-                  {chartMetric === "workdays" ? (
-                    <>
-                      <strong>
-                        {metrics.totalWorkDays}/{metrics.totalTargetDays} công
-                      </strong>{" "}
-                      (
-                      {metrics.totalTargetDays > 0
-                        ? Math.round(
-                            (metrics.totalWorkDays / metrics.totalTargetDays) *
-                              100,
-                          )
-                        : 0}
-                      % kế hoạch tháng 10)
-                    </>
-                  ) : (
-                    <>
-                      Tổng quỹ lương{" "}
-                      <strong>{formatVnd(metrics.totalMonthlyPayroll)}</strong>{" "}
-                      ({metrics.totalWorkDays} công thực tế)
-                    </>
-                  )}
-                </span>
-              </div>
+          <div className="p-4">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Daily Field Workers" : "Công nhật hiện trường"}
+            </span>
+            <div className="mt-1 text-2xl font-bold text-[#047857] tabular-nums dark:text-[#6ee7b7]">
+              {loading ? "—" : stats.daily}
             </div>
-
-            <div
-              className="um-chart-toggle"
-              role="group"
-              aria-label="Chọn chỉ số biểu đồ phòng ban"
-            >
-              <button
-                type="button"
-                className={chartMetric === "workdays" ? "is-active" : ""}
-                onClick={() => setChartMetric("workdays")}
-              >
-                Ngày công
-              </button>
-              <button
-                type="button"
-                className={chartMetric === "payroll" ? "is-active" : ""}
-                onClick={() => setChartMetric("payroll")}
-              >
-                Quỹ lương
-              </button>
-            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {isEn ? "Daily wage attendance" : "Chấm công theo ngày"}
+            </p>
           </div>
+          <div className="p-4">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Subcontractor / Crew Leads" : "Tổ đội / Thầu phụ"}
+            </span>
+            <div className="mt-1 text-2xl font-bold text-[#b45309] tabular-nums dark:text-[#fcd34d]">
+              {loading ? "—" : stats.subLead}
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {isEn ? "Work package leads" : "Đầu mối giao khoán"}
+            </p>
+          </div>
+        </div>
+      </div>
 
-          <div className="um-bar-list">
-            {metrics.deptBreakdown.map((dept, deptIdx) => {
-              const active = departmentFilter === dept.department;
-              const widthPct =
-                chartMetric === "workdays"
-                  ? Math.min(100, dept.workPct)
-                  : Math.round((dept.payroll / metrics.maxDeptPayroll) * 100);
-              const barColor = DEPT_COLORS[deptIdx % DEPT_COLORS.length];
-              const payrollShare =
-                metrics.totalMonthlyPayroll > 0
-                  ? Math.round(
-                      (dept.payroll / metrics.totalMonthlyPayroll) * 100,
-                    )
-                  : 0;
+      {/* Error State */}
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fecdd3] bg-[#fff1f2] p-4 text-xs text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b]/40 dark:text-[#fda4af]"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={refresh}
+            className="h-8 gap-1.5 text-xs"
+          >
+            <RefreshCw size={12.5} aria-hidden="true" />
+            <span>{isEn ? "Retry" : "Thử lại"}</span>
+          </Button>
+        </div>
+      )}
 
+      {/* Main Directory Panel */}
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        {/* Type filter tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div
+            role="tablist"
+            aria-label={isEn ? "Filter by worker type" : "Lọc theo loại nhân sự"}
+            className="flex flex-wrap items-center gap-1"
+          >
+            {(["ALL", ...WORKER_TYPES] as const).map((tKey) => {
+              const active = typeFilter === tKey;
+              const count =
+                tKey === "ALL"
+                  ? workers.length
+                  : workers.filter((w) => w.workerType === tKey).length;
               return (
                 <button
-                  key={dept.department}
+                  key={tKey}
                   type="button"
-                  className={`um-bar-row ${active ? "is-active" : ""}`}
-                  onClick={() =>
-                    setDepartmentFilter(active ? "Tất cả" : dept.department)
-                  }
-                  title={`${dept.department}: ${dept.count} người · ${dept.workDays}/${dept.targetDays} công · ${formatVnd(dept.payroll)}`}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTypeFilter(tKey)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "border-[#e6ce9e] bg-[#faf6ec] text-[#855f1b] dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]"
+                      : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                  }`}
                 >
-                  <span className="um-bar-name">
-                    {dept.shortLabel}
-                    <small>{dept.count} ng</small>
+                  <span>
+                    {tKey === "ALL"
+                      ? isEn
+                        ? "All"
+                        : "Tất cả"
+                      : getWorkerTypeMeta(tKey, isEn).shortLabel}
                   </span>
-
-                  <span className="um-bar-track" aria-hidden="true">
-                    <span
-                      className="um-bar-fill"
-                      style={{
-                        width: `${widthPct}%`,
-                        backgroundColor: barColor,
-                      }}
-                    />
-                  </span>
-
-                  <span className="um-bar-val">
-                    {chartMetric === "workdays" ? (
-                      <>
-                        <strong>
-                          {dept.workDays}/{dept.targetDays}
-                        </strong>
-                        <small>{dept.workPct}%</small>
-                      </>
-                    ) : (
-                      <>
-                        <strong>{formatMillionVnd(dept.payroll)}</strong>
-                        <small>{payrollShare}%</small>
-                      </>
-                    )}
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10.5px] tabular-nums">
+                    {count}
                   </span>
                 </button>
               );
             })}
           </div>
-        </article>
-      </div>
 
-      {/* Main Ledger Table Panel (§7) */}
-      <div className="um-panel">
-        <div
-          className="um-status-tabs"
-          role="tablist"
-          aria-label="Lọc trạng thái nhân sự"
-        >
-          {(["Tất cả", ...EMPLOYEE_STATUS_OPTIONS] as const).map((st) => {
-            const count =
-              st === "Tất cả"
-                ? employees.length
-                : employees.filter((e) => e.status === st).length;
-            const isActive = statusFilter === st;
-            return (
-              <button
-                key={st}
-                type="button"
-                role="tab"
-                data-tone={getStatusTone(st)}
-                aria-selected={isActive}
-                className={`um-status-tab ${isActive ? "is-active" : ""}`}
-                onClick={() => setStatusFilter(st)}
-              >
-                <span className="um-status-tab-label">
-                  {st !== "Tất cả" && (
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: getEmployeeStatusDotColor(st) }}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>{st}</span>
-                </span>
-                <span className="um-tab-count um-num">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="um-toolbar">
-          <div className="um-toolbar-left">
-            <label className="um-search">
-              <Search size={14} />
-              <input
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative min-w-[220px]">
+              <Search
+                size={14}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
                 type="search"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Tìm tên, mã NV, dự án, SĐT, email..."
-                aria-label="Tìm kiếm nhân sự"
-              />
-            </label>
-
-            <Select
-              value={departmentFilter}
-              onValueChange={(value) => {
-                if (value) setDepartmentFilter(value);
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="um-select"
-                aria-label="Lọc theo phòng ban"
-              >
-                <SelectValue>
-                  {departmentFilter === "Tất cả"
-                    ? "Tất cả phòng ban"
-                    : departmentFilter}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Tất cả">
-                  <span className="size-2 shrink-0 rounded-[2px] bg-[#8c8f94]" />
-                  <span>Tất cả phòng ban</span>
-                </SelectItem>
-                {DEPARTMENT_OPTIONS.map((dept, index) => (
-                  <SelectItem key={dept} value={dept}>
-                    <span
-                      className="size-2 shrink-0 rounded-[2px]"
-                      style={{
-                        backgroundColor:
-                          DEPT_COLORS[index % DEPT_COLORS.length],
-                      }}
-                    />
-                    <span>{dept}</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={sortBy}
-              onValueChange={(value) => {
-                if (value) {
-                  setSortBy(value as "code" | "dailyRate" | "workDays");
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  isEn
+                    ? "Search code, name, phone, project..."
+                    : "Tìm mã, họ tên, chức danh, dự án, SĐT..."
                 }
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="um-select"
-                aria-label="Sắp xếp theo"
-              >
-                <SelectValue>{SORT_LABELS[sortBy]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="code">Sắp xếp: Mã nhân sự</SelectItem>
-                <SelectItem value="workDays">
-                  Sắp xếp: Ngày công cao nhất
-                </SelectItem>
-                <SelectItem value="dailyRate">
-                  Sắp xếp: Đơn giá / ngày
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+                className="h-8.5 pl-8 text-xs"
+              />
+            </div>
 
-          <span className="um-count-summary">
-            Hiển thị {filteredEmployees.length} / {employees.length} nhân sự
-          </span>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={activeOnly}
+                onChange={(e) => setActiveOnly(e.target.checked)}
+                className="rounded border-border"
+              />
+              <span>{isEn ? "Active only" : "Chỉ hiện đang hoạt động"}</span>
+            </label>
+          </div>
         </div>
 
-        {/* Honest Empty State Inside Frame (§11) */}
-        {filteredEmployees.length === 0 ? (
-          <div className="um-empty-box">
-            <span>
-              Không có nhân sự nào khớp bộ lọc hiện tại (
-              {searchQuery || departmentFilter !== "Tất cả" || statusFilter !== "Tất cả"
-                ? "đang áp dụng bộ lọc tìm kiếm"
-                : "danh sách trống"}
-              ).
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="um-btn-secondary"
-                onClick={resetFilters}
-              >
-                <RotateCcw size={13} />
-                Đặt lại bộ lọc
-              </button>
-              <button
-                type="button"
-                className="um-btn-primary"
-                onClick={openCreateModal}
-              >
-                <Plus size={14} />
-                Thêm nhân sự mới
-              </button>
-            </div>
+        {/* Table */}
+        {loading && workers.length === 0 ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">
+            {isEn ? "Loading worker directory..." : "Đang tải danh sách nhân sự..."}
+          </div>
+        ) : filteredWorkers.length === 0 ? (
+          <div className="p-10 text-center">
+            <p className="text-sm font-semibold text-foreground">
+              {isEn
+                ? "No workers found"
+                : "Chưa có hồ sơ nhân sự nào khớp bộ lọc"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {isEn
+                ? "Add engineers, daily workers, or subcontractor leads so project managers can assign them directly."
+                : "Thêm kỹ sư, công nhật hoặc tổ đội trưởng để chỉ huy trưởng có thể phân công trực tiếp vào các công trình."}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              onClick={openCreateModal}
+              className="mt-4 gap-1.5 bg-[var(--action)] text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
+            >
+              <Plus size={14} aria-hidden="true" />
+              <span>{isEn ? "Add first worker" : "Thêm nhân sự đầu tiên"}</span>
+            </Button>
           </div>
         ) : (
-          <div className="um-table-wrap">
-            <table className="um-table">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[880px] border-collapse text-left text-xs">
               <thead>
-                <tr>
-                  <th>Nhân sự & Liên hệ</th>
-                  <th>Chức vụ & Phòng ban</th>
-                  <th>Dự án điều phối</th>
-                  <th className="is-num">Ngày công tháng</th>
-                  <th className="is-num">Đơn giá / ngày</th>
-                  <th className="is-num">Lương tạm tính</th>
-                  <th>Trạng thái</th>
-                  <th className="is-num">Thao tác</th>
+                <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground">
+                  <th className="px-4 py-2.5">
+                    {isEn ? "Worker" : "Nhân sự"}
+                  </th>
+                  <th className="px-3 py-2.5">
+                    {isEn ? "Type & Dept" : "Phân loại & Bộ phận"}
+                  </th>
+                  <th className="px-3 py-2.5">
+                    {isEn ? "Active Projects" : "Dự án đang tham gia"}
+                  </th>
+                  <th className="px-3 py-2.5">
+                    {isEn ? "Contact" : "Liên hệ"}
+                  </th>
+                  <th className="px-3 py-2.5 text-right">
+                    {isEn ? "Default Rate / Salary" : "Đơn giá / Lương"}
+                  </th>
+                  <th className="px-4 py-2.5 text-right">
+                    {isEn ? "Actions" : "Thao tác"}
+                  </th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredEmployees.map((emp) => {
-                  const ratio =
-                    emp.targetDaysMonth > 0
-                      ? Math.min(
-                          100,
-                          Math.round(
-                            (emp.workDaysMonth / emp.targetDaysMonth) * 100,
-                          ),
-                        )
-                      : 0;
-                  const monthlyTotal = emp.dailyRate * emp.workDaysMonth;
-
+              <tbody className="divide-y divide-border">
+                {filteredWorkers.map((w) => {
+                  const typeMeta = getWorkerTypeMeta(w.workerType, isEn);
                   return (
-                    <tr key={emp.id} onClick={() => openEditModal(emp)}>
-                      <td>
-                        <div className="um-identity">
-                          <div className="um-identity-text">
-                            <div className="um-name-line">
-                              <UserBadge
-                                name={emp.fullName}
-                                role={emp.role}
-                                department={emp.department}
-                                size="md"
-                                nameClassName="um-name"
-                              />
-                              <span className="um-code">{emp.code}</span>
+                    <tr
+                      key={w.id}
+                      className="transition-colors hover:bg-muted/20"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <UserBadge
+                            name={w.fullName}
+                            initials={getInitials(w.fullName)}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-bold text-foreground tabular-nums">
+                                {w.code}
+                              </span>
+                              <span className="font-semibold text-foreground">
+                                {w.fullName}
+                              </span>
+                              {!w.isActive && (
+                                <span className="rounded-full border border-[#fecdd3] bg-[#fff1f2] px-1.5 py-0.5 text-[10px] font-semibold text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]">
+                                  {isEn ? "Inactive" : "Tạm ngưng"}
+                                </span>
+                              )}
                             </div>
-                            <span className="um-subline pl-[38px]">
-                              {emp.phone} · {emp.email}
-                            </span>
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                              {w.role}
+                            </div>
                           </div>
                         </div>
                       </td>
 
-                      <td>
-                        <div className="um-name">{emp.role}</div>
-                        <span className="um-subline">{emp.department}</span>
-                      </td>
-
-                      <td>
-                        <div className="um-name">{emp.projectAssignment}</div>
-                        <span className="um-subline">
-                          {emp.note ? emp.note : `Gia nhập ${emp.joinedDate}`}
+                      <td className="px-3 py-3">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                            typeMeta.tone === "blue"
+                              ? "border-[#bfdbfe] bg-[#eff6ff] text-[#1d4ed8] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
+                              : typeMeta.tone === "amber"
+                                ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]"
+                                : "border-[#a7f3d0] bg-[#ecfdf5] text-[#047857] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
+                          }`}
+                        >
+                          {typeMeta.shortLabel}
                         </span>
-                      </td>
-
-                      <td className="is-num">
-                        <div className="um-workdays-cell">
-                          <span>
-                            <strong>{emp.workDaysMonth}</strong>
-                            <span style={{ color: "var(--muted)" }}>
-                              {" "}
-                              / {emp.targetDaysMonth} công
-                            </span>
-                          </span>
-                          <div className="um-workdays-track">
-                            <div
-                              className={`um-workdays-fill ${
-                                emp.workDaysMonth === 0
-                                  ? "is-zero"
-                                  : ratio >= 85
-                                    ? "is-high"
-                                    : ratio >= 60
-                                      ? "is-mid"
-                                      : "is-low"
-                              }`}
-                              style={{ width: `${ratio}%` }}
-                            />
+                        {w.department && (
+                          <div className="mt-1 text-[11px] text-muted-foreground">
+                            {w.department}
                           </div>
-                        </div>
-                      </td>
-
-                      <td className="is-num">{formatVnd(emp.dailyRate)}</td>
-
-                      <td className="is-num">
-                        {monthlyTotal > 0 ? (
-                          <strong className="um-salary-val">
-                            {formatVnd(monthlyTotal)}
-                          </strong>
-                        ) : (
-                          <span style={{ color: "var(--muted)" }}>0 ₫</span>
                         )}
                       </td>
 
-                      <td>
-                        <span
-                          className={`um-pill ${getStatusPillClass(emp.status)}`}
-                        >
-                          <span
-                            className="size-[5px] shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: getEmployeeStatusDotColor(
-                                emp.status,
-                              ),
-                            }}
-                            aria-hidden="true"
-                          />
-                          <span>{emp.status}</span>
-                        </span>
+                      <td className="px-3 py-3">
+                        {w.activeProjectsCount === 0 ? (
+                          <span className="text-[11px] text-muted-foreground">
+                            {isEn ? "Unassigned" : "Chưa phân công"}
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {w.activeProjectNames.slice(0, 2).map((pName) => (
+                              <span
+                                key={pName}
+                                className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[11px] text-foreground"
+                              >
+                                <Building2
+                                  size={10.5}
+                                  aria-hidden="true"
+                                  className="text-[#855f1b] dark:text-[#deb975]"
+                                />
+                                <span className="max-w-[160px] truncate">
+                                  {pName}
+                                </span>
+                              </span>
+                            ))}
+                            {w.activeProjectsCount > 2 && (
+                              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground tabular-nums">
+                                +{w.activeProjectsCount - 2}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
-                      <td
-                        className="is-num"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <div className="um-row-actions">
-                          <button
+                      <td className="px-3 py-3 text-[11.5px] text-muted-foreground">
+                        {w.phone && (
+                          <div className="flex items-center gap-1 tabular-nums">
+                            <Phone size={11} aria-hidden="true" />
+                            <span>{w.phone}</span>
+                          </div>
+                        )}
+                        {w.email && (
+                          <div className="mt-0.5 flex items-center gap-1">
+                            <Mail size={11} aria-hidden="true" />
+                            <span className="max-w-[180px] truncate">
+                              {w.email}
+                            </span>
+                          </div>
+                        )}
+                        {!w.phone && !w.email && <span>—</span>}
+                      </td>
+
+                      <td className="px-3 py-3 text-right tabular-nums">
+                        {w.workerType === "INTERNAL_STAFF" &&
+                        w.monthlySalary > 0 ? (
+                          <>
+                            <div className="font-bold text-foreground">
+                              {formatVnd(w.monthlySalary)}
+                            </div>
+                            <div className="text-[10.5px] text-muted-foreground">
+                              {isEn ? "/ month" : "/ tháng"}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="font-bold text-foreground">
+                              {formatVnd(w.defaultDailyRate)}
+                            </div>
+                            <div className="text-[10.5px] text-muted-foreground">
+                              {isEn ? "/ day" : "/ công"}
+                              {w.dailyAllowance > 0
+                                ? ` (+${formatVnd(w.dailyAllowance)})`
+                                : ""}
+                            </div>
+                          </>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
                             type="button"
-                            className="um-icon-btn"
-                            onClick={() => openEditModal(emp)}
-                            aria-label={`Sửa thông tin ${emp.fullName}`}
-                            title="Sửa hồ sơ nhân sự"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openEditModal(w)}
+                            title={isEn ? "Edit worker" : "Sửa hồ sơ"}
+                            className="size-7.5 p-0 text-muted-foreground hover:text-foreground"
                           >
-                            <Pencil size={14} />
-                          </button>
-                          <button
+                            <Pencil size={13.5} aria-hidden="true" />
+                          </Button>
+                          <Button
                             type="button"
-                            className="um-icon-btn is-danger"
-                            onClick={() => setDeletingEmployee(emp)}
-                            aria-label={`Xóa ${emp.fullName}`}
-                            title="Xóa nhân sự"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setDeleting(w)}
+                            title={isEn ? "Delete worker" : "Xóa nhân sự"}
+                            className="size-7.5 p-0 text-[#be123c] hover:bg-[#fff1f2] dark:text-[#fda4af]"
                           >
-                            <Trash2 size={14} />
-                          </button>
+                            <Trash2 size={13.5} aria-hidden="true" />
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -1030,436 +687,290 @@ export default function UserManagement() {
             </table>
           </div>
         )}
-
-        <footer className="um-table-footer">
-          <span>
-            Hiển thị <strong>1–{filteredEmployees.length}</strong> trên tổng số{" "}
-            <strong>{employees.length}</strong> hồ sơ nhân sự
-          </span>
-          <span>
-            Tổng lương tạm tính theo danh sách hiển thị:{" "}
-            <strong>{formatVnd(filteredPayrollSum)}</strong>
-          </span>
-        </footer>
       </div>
 
-      {/* Create / Edit Employee Modal (§8.1) */}
-      <Dialog
-        open={isFormOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setIsFormOpen(false);
-            setEditingEmployee(null);
-            setCodeError("");
-          }
-        }}
-      >
-        <DialogContent
-          className="um-edit-modal max-w-[680px]"
-          data-mode={editingEmployee ? "edit" : "create"}
-        >
-          <DialogHeader className="um-edit-modal__header">
-            <div className="flex items-start gap-3">
-              {editingEmployee ? (
-                <span
-                  className={`um-edit-modal__avatar ${getStatusPillClass(status)}`}
-                  aria-hidden="true"
-                >
-                  {getInitials(fullName || editingEmployee.fullName)}
-                </span>
-              ) : (
-                <span className="um-edit-modal__icon-mark" aria-hidden="true">
-                  <UserPlus size={18} />
-                </span>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <DialogTitle>
-                    {editingEmployee
-                      ? "Cập nhật hồ sơ nhân sự"
-                      : "Thêm nhân sự công trường mới"}
-                  </DialogTitle>
-                  {editingEmployee && (
-                    <span className="um-edit-modal__code-badge">
-                      {editingEmployee.code}
-                    </span>
-                  )}
-                  <span
-                    className={`um-edit-modal__status-pill ${getStatusPillClass(status)}`}
-                  >
-                    <span
-                      className="size-1.5 shrink-0 rounded-full"
-                      style={{
-                        backgroundColor: getEmployeeStatusDotColor(status),
-                      }}
-                      aria-hidden="true"
-                    />
-                    {status}
-                  </span>
-                </div>
-                <DialogDescription className="mt-1">
-                  Điền thông tin định biên, dự án điều phối và đơn giá ngày công
-                  để đồng bộ trực tiếp vào bảng lương tạm tính.
-                </DialogDescription>
-              </div>
-            </div>
+      {/* Create / Edit Worker Modal */}
+      <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
+        <DialogContent className="sm:max-w-[580px]">
+          <DialogHeader>
+            <DialogTitle>
+              {editing
+                ? isEn
+                  ? `Edit Worker · ${editing.code}`
+                  : `Cập nhật hồ sơ nhân sự · ${editing.code}`
+                : isEn
+                  ? "Add Worker to Company Directory"
+                  : "Thêm nhân sự vào danh bạ công ty"}
+            </DialogTitle>
+            <DialogDescription>
+              {isEn
+                ? "Workers saved here are synced via /api/labor/workers and immediately assignable in any project."
+                : "Hồ sơ lưu tại đây được đồng bộ qua /api/labor/workers và sẵn sàng phân công ở mọi dự án."}
+            </DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={handleSaveEmployee}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <DialogBody className="um-modal-form">
-              {/* Section 1: Identity */}
-              <div className="um-modal-section" data-tone="identity">
-                <div className="um-modal-section__head">
-                  <span className="um-modal-section__icon" aria-hidden="true">
-                    <User size={14} />
-                  </span>
-                  <span>Thông tin cá nhân &amp; chức vụ</span>
+          <form onSubmit={handleSave}>
+            <DialogBody className="space-y-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">
+                    {isEn ? "Full name *" : "Họ và tên *"}
+                  </Label>
+                  <Input
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="KS. Nguyễn Văn Nam"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">
+                    {isEn ? "Worker code" : "Mã nhân sự (tự sinh nếu trống)"}
+                  </Label>
+                  <Input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="NV-001"
+                  />
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-3">
-                  <div className="um-field sm:col-span-2">
-                    <label htmlFor="um-fullname">Họ và tên nhân sự</label>
-                    <div className="um-input-wrap">
-                      <User size={14} aria-hidden="true" />
-                      <input
-                        id="um-fullname"
-                        value={fullName}
-                        onChange={(event) => setFullName(event.target.value)}
-                        placeholder="VD: KS. Nguyễn Văn Nam"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="um-field">
-                    <label htmlFor="um-code">Mã định danh</label>
-                    <div className={`um-input-wrap ${codeError ? "is-error" : ""}`}>
-                      <Hash size={14} aria-hidden="true" />
-                      <input
-                        id="um-code"
-                        className="um-num"
-                        value={code}
-                        onChange={(event) => {
-                          setCode(event.target.value.toUpperCase());
-                          setCodeError("");
-                        }}
-                        placeholder="CF-NV09"
-                        required
-                      />
-                    </div>
-                    {codeError && (
-                      <p className="um-field-error" role="alert">
-                        {codeError}
-                      </p>
-                    )}
-                  </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">
+                    {isEn ? "Worker type" : "Phân loại nhân sự"}
+                  </Label>
+                  <Select
+                    value={workerType}
+                    onValueChange={(v) => setWorkerType(v as WorkerType)}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue>
+                        {getWorkerTypeMeta(workerType, isEn).label}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {WORKER_TYPES.map((wt) => (
+                        <SelectItem key={wt} value={wt}>
+                          {getWorkerTypeMeta(wt, isEn).label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <div className="um-field">
-                    <label htmlFor="um-role">Chức vụ chuyên môn</label>
-                    <div className="um-input-wrap">
-                      <HardHat size={14} aria-hidden="true" />
-                      <input
-                        id="um-role"
-                        value={role}
-                        onChange={(event) => setRole(event.target.value)}
-                        placeholder="VD: Kỹ sư Giám sát Kết cấu"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="um-field">
-                    <label htmlFor="um-department">Phòng ban / Bộ phận</label>
-                    <Select
-                      value={department}
-                      onValueChange={(value) => {
-                        if (value) setDepartment(value);
-                      }}
-                    >
-                      <SelectTrigger id="um-department" className="w-full bg-white">
-                        <SelectValue>{department}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {DEPARTMENT_OPTIONS.map((dept, index) => (
-                          <SelectItem key={dept} value={dept}>
-                            <span
-                              className="size-2 shrink-0 rounded-[2px]"
-                              style={{
-                                backgroundColor:
-                                  DEPT_COLORS[index % DEPT_COLORS.length],
-                              }}
-                            />
-                            <span>{dept}</span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 2: Assignment & Contact */}
-              <div className="um-modal-section" data-tone="contact">
-                <div className="um-modal-section__head">
-                  <span className="um-modal-section__icon" aria-hidden="true">
-                    <Building2 size={14} />
-                  </span>
-                  <span>Điều phối dự án &amp; liên hệ</span>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">
+                    {isEn ? "Role / Trade" : "Chức danh / Tay nghề"}
+                  </Label>
+                  <Input
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                    placeholder="Thợ cốp pha / Kỹ sư hiện trường"
+                  />
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <div className="um-field">
-                    <label htmlFor="um-project">Dự án điều phối hiện tại</label>
-                    <Select
-                      value={projectAssignment}
-                      onValueChange={(value) => {
-                        if (value) setProjectAssignment(value);
-                      }}
-                    >
-                      <SelectTrigger id="um-project" className="w-full bg-white">
-                        <SelectValue>{projectAssignment}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {PROJECT_ASSIGNMENT_OPTIONS.map((proj) => (
-                          <SelectItem key={proj} value={proj}>
-                            {proj}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="um-field">
-                    <label htmlFor="um-status">Trạng thái công tác</label>
-                    <Select
-                      value={status}
-                      onValueChange={(value) => {
-                        if (value) setStatus(value as EmployeeStatus);
-                      }}
-                    >
-                      <SelectTrigger id="um-status" className="w-full bg-white">
-                        <SelectValue>
-                          <span className="flex items-center gap-2">
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: getEmployeeStatusDotColor(status),
-                              }}
-                            />
-                            <span>{status}</span>
-                          </span>
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {EMPLOYEE_STATUS_OPTIONS.map((st) => (
-                          <SelectItem key={st} value={st}>
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: getEmployeeStatusDotColor(st),
-                              }}
-                            />
-                            <span>{st}</span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">
+                    {isEn ? "Department / Crew" : "Phòng ban / Tổ đội"}
+                  </Label>
+                  <Input
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    placeholder="Phòng Kết cấu & Thi công"
+                  />
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <div className="um-field">
-                    <label htmlFor="um-phone">Số điện thoại liên hệ</label>
-                    <div className="um-input-wrap">
-                      <Phone size={14} aria-hidden="true" />
-                      <input
-                        id="um-phone"
-                        type="tel"
-                        className="um-num"
-                        value={phone}
-                        onChange={(event) => setPhone(event.target.value)}
-                        placeholder="0903 128 456"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="um-field">
-                    <label htmlFor="um-email">Email công việc</label>
-                    <div className="um-input-wrap">
-                      <Mail size={14} aria-hidden="true" />
-                      <input
-                        id="um-email"
-                        type="email"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        placeholder="ten.ho@constructfriendly.vn"
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 3: Payroll & Quota */}
-              <div className="um-modal-section" data-tone="payroll">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="um-modal-section__head">
-                    <span className="um-modal-section__icon" aria-hidden="true">
-                      <Wallet size={14} />
-                    </span>
-                    <span>Định biên công &amp; lương tạm tính</span>
-                  </div>
-                  <span className="um-payroll-preview um-num">
-                    Tạm tính:{" "}
-                    <strong>
-                      {formatVnd(
-                        Math.max(0, Number(dailyRate) || 0) *
-                          Math.max(0, Number(workDaysMonth) || 0),
-                      )}
-                    </strong>
-                  </span>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">
+                    {isEn ? "Phone" : "Số điện thoại"}
+                  </Label>
+                  <Input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="0903 128 456"
+                  />
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-3">
-                  <div className="um-field">
-                    <label htmlFor="um-rate">Đơn giá / ngày (VNĐ)</label>
-                    <input
-                      id="um-rate"
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Email</Label>
+                  <Input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nam.nguyen@company.vn"
+                  />
+                </div>
+
+                {workerType === "INTERNAL_STAFF" ? (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">
+                      {isEn
+                        ? "Monthly gross salary (VNĐ)"
+                        : "Lương tháng gộp (VNĐ)"}
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step={500000}
+                      value={monthlySalary}
+                      onChange={(e) => setMonthlySalary(e.target.value)}
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">
+                      {isEn
+                        ? "Default daily rate (VNĐ)"
+                        : "Đơn giá ngày công mặc định (VNĐ)"}
+                    </Label>
+                    <Input
                       type="number"
                       min={0}
                       step={10000}
-                      className="um-num"
-                      value={dailyRate}
-                      onChange={(event) => setDailyRate(event.target.value)}
-                      required
+                      value={defaultDailyRate}
+                      onChange={(e) => setDefaultDailyRate(e.target.value)}
                     />
                   </div>
+                )}
 
-                  <div className="um-field">
-                    <label htmlFor="um-workdays">Ngày công thực tế</label>
-                    <input
-                      id="um-workdays"
-                      type="number"
-                      min={0}
-                      max={31}
-                      className="um-num"
-                      value={workDaysMonth}
-                      onChange={(event) => setWorkDaysMonth(event.target.value)}
-                      required
+                <div className="space-y-1.5">
+                  <Label className="text-xs">
+                    {isEn ? "Default daily allowance (VNĐ)" : "Phụ cấp ngày (VNĐ)"}
+                  </Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={10000}
+                    value={dailyAllowance}
+                    onChange={(e) => setDailyAllowance(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">
+                      {isEn ? "Bank name" : "Ngân hàng"}
+                    </Label>
+                    <Input
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      placeholder="Vietcombank"
                     />
                   </div>
-
-                  <div className="um-field">
-                    <label htmlFor="um-targetdays">Định biên công / tháng</label>
-                    <input
-                      id="um-targetdays"
-                      type="number"
-                      min={1}
-                      max={31}
-                      className="um-num"
-                      value={targetDaysMonth}
-                      onChange={(event) => setTargetDaysMonth(event.target.value)}
-                      required
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">
+                      {isEn ? "Bank account" : "Số TK"}
+                    </Label>
+                    <Input
+                      value={bankAccount}
+                      onChange={(e) => setBankAccount(e.target.value)}
+                      placeholder="0123456789"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Section 4: Note */}
-              <div className="um-field">
-                <label
-                  htmlFor="um-note"
-                  className="inline-flex items-center gap-1.5"
-                >
-                  <FileText size={13} className="text-[#855f1b]" aria-hidden="true" />
-                  <span>Ghi chú chứng chỉ / Nhiệm vụ cụ thể</span>
+              {editing && (
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                    className="rounded border-border"
+                  />
+                  <span>
+                    {isEn
+                      ? "Active (available for project assignment)"
+                      : "Đang hoạt động (cho phép phân công vào dự án)"}
+                  </span>
                 </label>
-                <textarea
-                  id="um-note"
+              )}
+
+              <div className="space-y-1.5">
+                <Label className="text-xs">{isEn ? "Note" : "Ghi chú"}</Label>
+                <Textarea
+                  rows={2}
                   value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  placeholder="VD: Chứng chỉ giám sát hạng I, phụ trách nghiệm thu cốt thép Block A..."
+                  onChange={(e) => setNote(e.target.value)}
                 />
               </div>
             </DialogBody>
 
             <DialogFooter>
-              <button
+              <Button
                 type="button"
-                className="um-btn-secondary um-btn-dialog"
-                onClick={() => {
-                  setIsFormOpen(false);
-                  setEditingEmployee(null);
-                  setCodeError("");
-                }}
+                variant="outline"
+                onClick={() => setIsFormOpen(false)}
+                disabled={saving}
               >
-                Hủy bỏ
-              </button>
-              <button type="submit" className="um-btn-primary um-btn-dialog">
-                {editingEmployee ? "Lưu thay đổi" : "Thêm vào danh bạ"}
-              </button>
+                {isEn ? "Cancel" : "Hủy"}
+              </Button>
+              <Button
+                type="submit"
+                disabled={saving}
+                className="bg-[var(--action)] text-white hover:bg-[var(--action-hover)]"
+              >
+                {saving
+                  ? isEn
+                    ? "Saving..."
+                    : "Đang lưu..."
+                  : editing
+                    ? isEn
+                      ? "Save changes"
+                      : "Lưu thay đổi"
+                    : isEn
+                      ? "Add worker"
+                      : "Thêm nhân sự"}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Destructive Action Confirmation Dialog (§8.2) */}
+      {/* Delete Confirmation Modal */}
       <Dialog
-        open={Boolean(deletingEmployee)}
+        open={Boolean(deleting)}
         onOpenChange={(open) => {
-          if (!open) setDeletingEmployee(null);
+          if (!open) setDeleting(null);
         }}
       >
-        <DialogContent className="max-w-[440px]">
+        <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
-            <DialogTitle>Xác nhận xóa hồ sơ nhân sự</DialogTitle>
+            <DialogTitle>
+              {isEn ? "Remove worker?" : "Xác nhận xóa / ngừng nhân sự?"}
+            </DialogTitle>
             <DialogDescription>
-              Thao tác này sẽ xóa hồ sơ khỏi sổ định biên công trường.
+              {deleting &&
+                (isEn
+                  ? `Remove "${deleting.fullName}" (${deleting.code})? If they have project attendance history, they will be safely deactivated instead of permanently deleted.`
+                  : `Bạn có chắc muốn xóa "${deleting.fullName}" (${deleting.code})? Nếu đã có lịch sử chấm công, hệ thống sẽ chuyển sang trạng thái tạm ngưng để bảo toàn dữ liệu.`)}
             </DialogDescription>
           </DialogHeader>
-
-          <DialogBody>
-            <p className="text-[13.5px] leading-[1.5] text-[#131416]">
-              Bạn sắp xóa hồ sơ của{" "}
-              <strong className="font-semibold text-[#131416]">
-                {deletingEmployee?.fullName} ({deletingEmployee?.code})
-              </strong>
-              . Quỹ lương tạm tính (
-              <span className="um-num font-medium">
-                {formatVnd(
-                  (deletingEmployee?.dailyRate ?? 0) *
-                    (deletingEmployee?.workDaysMonth ?? 0),
-                )}
-              </span>
-              ) sẽ được khấu trừ tương ứng.
-            </p>
-          </DialogBody>
-
           <DialogFooter>
-            <button
+            <Button
               type="button"
-              className="um-btn-secondary um-btn-dialog"
-              onClick={() => setDeletingEmployee(null)}
+              variant="outline"
+              onClick={() => setDeleting(null)}
+              disabled={isDeleting}
             >
-              Giữ lại hồ sơ
-            </button>
-            <button
+              {isEn ? "Cancel" : "Hủy"}
+            </Button>
+            <Button
               type="button"
-              className="um-btn-danger um-btn-dialog"
+              variant="destructive"
               onClick={handleConfirmDelete}
+              disabled={isDeleting}
             >
-              Xóa vĩnh viễn
-            </button>
+              {isDeleting
+                ? isEn
+                  ? "Removing..."
+                  : "Đang xử lý..."
+                : isEn
+                  ? "Confirm remove"
+                  : "Xác nhận"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>
   );
 }
-

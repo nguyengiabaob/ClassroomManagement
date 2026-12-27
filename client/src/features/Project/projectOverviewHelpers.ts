@@ -3,6 +3,7 @@ import type {
   ProjectCostConfigData,
   ProjectQuotationOverviewSummary,
 } from "./projectQuotationHelpers";
+import type { PnlHealthStatus } from "./projectPnlHelpers";
 
 export type MilestoneStatus =
   | "UPCOMING"
@@ -36,6 +37,25 @@ export interface ProjectMaterialOverviewSummary {
   consumedValue: number;
   lowStockCount: number;
   overPlanCount: number;
+}
+
+export interface ProjectLaborOverviewSummary {
+  activeWorkersCount: number;
+  internalStaffCount: number;
+  dailyWorkersCount: number;
+  subcontractorCount: number;
+  settledLaborPaid: number;
+  subcontractAcceptedPaid: number;
+}
+
+export interface ProjectPnlOverviewSnapshot {
+  actualCost: number;
+  committedCost: number;
+  earnedValue: number;
+  cpi: number | null;
+  eac: number | null;
+  projectedMargin: number | null;
+  healthStatus: PnlHealthStatus;
 }
 
 export interface ProjectMilestoneItem {
@@ -135,6 +155,8 @@ export interface ProjectOverviewData {
   quotationSummary?: ProjectQuotationOverviewSummary;
   expenseBreakdownBySource?: ProjectExpenseBreakdownBySource;
   materialSummary?: ProjectMaterialOverviewSummary;
+  laborSummary?: ProjectLaborOverviewSummary;
+  pnlSnapshot?: ProjectPnlOverviewSnapshot;
 }
 
 export const MILESTONE_STATUSES: MilestoneStatus[] = [
@@ -271,6 +293,85 @@ export function normalizeMaterialOverviewSummary(
       0,
       Math.trunc(toNumber(raw.overPlanCount ?? raw.over_plan_count, 0)),
     ),
+  };
+}
+
+export function normalizeLaborOverviewSummary(
+  value: unknown,
+): ProjectLaborOverviewSummary | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  return {
+    activeWorkersCount: Math.max(
+      0,
+      Math.trunc(
+        toNumber(raw.activeWorkersCount ?? raw.active_workers_count, 0),
+      ),
+    ),
+    internalStaffCount: Math.max(
+      0,
+      Math.trunc(
+        toNumber(raw.internalStaffCount ?? raw.internal_staff_count, 0),
+      ),
+    ),
+    dailyWorkersCount: Math.max(
+      0,
+      Math.trunc(toNumber(raw.dailyWorkersCount ?? raw.daily_workers_count, 0)),
+    ),
+    subcontractorCount: Math.max(
+      0,
+      Math.trunc(
+        toNumber(raw.subcontractorCount ?? raw.subcontractor_count, 0),
+      ),
+    ),
+    settledLaborPaid: toNonNegativeNumber(
+      raw.settledLaborPaid ?? raw.settled_labor_paid,
+      0,
+    ),
+    subcontractAcceptedPaid: toNonNegativeNumber(
+      raw.subcontractAcceptedPaid ?? raw.subcontract_accepted_paid,
+      0,
+    ),
+  };
+}
+
+export function normalizePnlOverviewSnapshot(
+  value: unknown,
+): ProjectPnlOverviewSnapshot | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const rawCpi = raw.cpi;
+  const rawEac = raw.eac;
+  const rawMargin = raw.projectedMargin ?? raw.projected_margin;
+  const rawHealth = String(raw.healthStatus ?? raw.health_status ?? "")
+    .trim()
+    .toUpperCase();
+  const healthStatus: PnlHealthStatus =
+    rawHealth === "HEALTHY" ||
+    rawHealth === "WATCH" ||
+    rawHealth === "AT_RISK"
+      ? rawHealth
+      : "NO_DATA";
+
+  return {
+    actualCost: toNumber(raw.actualCost ?? raw.actual_cost, 0),
+    committedCost: toNumber(raw.committedCost ?? raw.committed_cost, 0),
+    earnedValue: toNumber(raw.earnedValue ?? raw.earned_value, 0),
+    cpi:
+      rawCpi !== null && rawCpi !== undefined && Number.isFinite(Number(rawCpi))
+        ? Number(rawCpi)
+        : null,
+    eac:
+      rawEac !== null && rawEac !== undefined && Number.isFinite(Number(rawEac))
+        ? Number(rawEac)
+        : null,
+    projectedMargin:
+      rawMargin !== null &&
+      rawMargin !== undefined &&
+      Number.isFinite(Number(rawMargin))
+        ? Number(rawMargin)
+        : null,
+    healthStatus,
   };
 }
 

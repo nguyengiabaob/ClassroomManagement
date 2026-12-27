@@ -851,7 +851,7 @@ export function getExpenseSourceMeta(
   isEn = false,
 ): {
   label: string;
-  tone: "manual" | "material" | "return" | "labor" | "subcontract";
+  tone: "manual" | "material" | "return" | "labor" | "salary" | "subcontract";
   isReturnCredit: boolean;
 } {
   const isReturnCredit = amount < 0;
@@ -871,8 +871,8 @@ export function getExpenseSourceMeta(
             ? "Auto · Material Return"
             : "Tự động · Hoàn kho"
           : isEn
-            ? "Auto · Material Purchase"
-            : "Tự động · Vật tư (Nhập mua)",
+            ? "Materials · Purchase"
+            : "Vật tư · Nhập mua",
         tone: isReturnCredit ? "return" : "material",
         isReturnCredit,
       };
@@ -883,28 +883,33 @@ export function getExpenseSourceMeta(
             ? "Auto · Material Return"
             : "Tự động · Hoàn kho"
           : isEn
-            ? "Auto · Material Issue"
-            : "Tự động · Vật tư (Xuất kho)",
+            ? "Materials · Issue/Return"
+            : "Vật tư · Xuất/Hoàn",
         tone: isReturnCredit ? "return" : "material",
         isReturnCredit,
       };
     case "LABOR_TIMESHEET":
+      return {
+        label: isEn ? "Labor · Settlement" : "Nhân công · Chốt công",
+        tone: "labor",
+        isReturnCredit,
+      };
     case "SALARY_ALLOCATION":
       return {
-        label: isEn ? "Auto · Labor" : "Tự động · Nhân công",
-        tone: "labor",
+        label: isEn ? "Salary Allocation" : "Lương phân bổ",
+        tone: "salary",
         isReturnCredit,
       };
     case "SUBCONTRACT_PAYMENT":
       return {
-        label: isEn ? "Auto · Subcontract" : "Tự động · Thầu phụ",
+        label: isEn ? "Subcontract · Acceptance" : "Thầu phụ · Giao khoán",
         tone: "subcontract",
         isReturnCredit,
       };
     default:
       return {
-        label: isEn ? "Auto · System" : "Tự động · Hệ thống",
-        tone: isReturnCredit ? "return" : "material",
+        label: isEn ? "Manual entry" : "Nhập thủ công",
+        tone: "manual",
         isReturnCredit,
       };
   }

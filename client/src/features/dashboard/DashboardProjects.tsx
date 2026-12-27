@@ -1,240 +1,220 @@
-import { useState } from "react";
-import { AlertTriangle, ArrowRight, Building2, MapPin, RefreshCw, Users } from "lucide-react";
-import { Link } from "react-router";
+import { AlertTriangle, ArrowRight, Building2, RefreshCw } from "lucide-react";
+import { Link, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/features/Language/LanguageContext";
-import type { ProjectItem } from "@/features/Project/projectService";
+import {
+  formatCpi,
+  getHealthStatusMeta,
+} from "@/features/Project/projectPnlHelpers";
+import type { PortfolioProjectRow } from "./dashboardApiService";
+import { formatCompactVnd } from "./useDashboardData";
 
 interface DashboardProjectsProps {
-  projects: ProjectItem[];
-  totalCount: number;
+  projects: PortfolioProjectRow[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
 }
 
-function getStatusPillClasses(status: string): string {
-  const lower = status.toLocaleLowerCase("vi");
-  if (lower.includes("hoàn thành")) {
-    return "border border-[#a7f3d0] bg-[#ecfdf5] text-[#047857] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]";
-  }
-  if (lower.includes("nghiệm thu")) {
-    return "border border-[#fde68a] bg-[#fffbeb] text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]";
-  }
-  if (lower.includes("đang thi công")) {
-    return "border border-[#bfdbfe] bg-[#eff6ff] text-[#1d4ed8] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]";
-  }
-  return "border border-border bg-muted text-muted-foreground";
-}
-
-function ProjectThumbnail({ project }: { project: ProjectItem }) {
-  const [failed, setFailed] = useState(false);
-  const src = project.image?.trim() || project.imageUrl?.trim();
-
-  if (!src || failed) {
-    return (
-      <div
-        aria-hidden="true"
-        className="grid size-12 shrink-0 place-items-center rounded-lg border border-[#e6ce9e] bg-[#faf6ec] text-[#855f1b] sm:h-14 sm:w-20 dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]"
-      >
-        <Building2 className="size-5" />
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={project.name}
-      onError={() => setFailed(true)}
-      className="size-12 shrink-0 rounded-lg border border-border object-cover sm:h-14 sm:w-20"
-    />
-  );
-}
-
 export function DashboardProjects({
   projects,
-  totalCount,
   loading,
   error,
   onRetry,
 }: DashboardProjectsProps) {
-  const { t } = useLanguage();
-  const visibleProjects = projects.slice(0, 4);
+  const { language } = useLanguage();
+  const isEn = language.toLowerCase().startsWith("en");
+  const navigate = useNavigate();
 
   return (
     <section
       aria-labelledby="dashboard-projects-heading"
       className="overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-[#fffefb] px-5 py-4 dark:bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <span
+          <Building2
+            className="size-4 text-[#855f1b] dark:text-[#deb975]"
             aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#e6ce9e] bg-[#f6ebd5] text-[#6d4d13] dark:border-[#6d4d13] dark:bg-[#332712] dark:text-[#deb975]"
-          >
-            <Building2 className="size-4" />
-          </span>
+          />
           <div>
             <h2
               id="dashboard-projects-heading"
               className="text-sm font-semibold text-foreground"
             >
-              {t("Công trường đang hoạt động")}
+              {isEn
+                ? "Portfolio Project P&L & Health"
+                : "Bảng theo dõi Lãi/Lỗ (P&L) & Sức khỏe Công trình"}
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
               {loading
-                ? t("Đang tải danh sách công trình...")
-                : error
-                  ? t("Dữ liệu công trình tạm thời chưa khả dụng")
-                  : `${projects.length} ${t("dự án trong phạm vi hiển thị")}`}
+                ? isEn
+                  ? "Loading live project portfolio..."
+                  : "Đang tải danh sách công trình..."
+                : `${projects.length} ${isEn ? "projects in view — click any row to inspect details" : "dự án — nhấn vào từng dòng để mở chi tiết dự án"}`}
             </p>
           </div>
         </div>
         <Link
           to="/projects"
-          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[#855f1b] hover:bg-[#faf6ec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 dark:text-[#deb975] dark:hover:bg-accent"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#855f1b] hover:underline dark:text-[#deb975]"
         >
-          <span>{t("Xem tất cả")}</span>
+          <span>{isEn ? "All projects" : "Xem tất cả"}</span>
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </Link>
       </div>
 
       {loading ? (
-        <div className="divide-y divide-border" aria-busy="true">
-          {[1, 2, 3].map((idx) => (
-            <div key={idx} className="flex items-center gap-4 px-5 py-4">
-              <div className="size-12 shrink-0 rounded-lg bg-muted sm:h-14 sm:w-20" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="h-4 w-48 rounded bg-muted" />
-                <div className="h-3.5 w-36 rounded bg-muted" />
-              </div>
-              <div className="h-5 w-12 rounded bg-muted" />
-            </div>
+        <div className="space-y-3 p-5" aria-busy="true">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-10 rounded bg-muted" />
           ))}
         </div>
       ) : error ? (
         <div role="alert" className="p-5">
-          <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-[#fecdd3] bg-[#fff1f2] p-4 sm:flex-row sm:items-center dark:border-[#682135] dark:bg-[#2c151b]/40">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle
-                className="mt-0.5 size-4 shrink-0 text-[#e11d48] dark:text-[#fda4af]"
-                aria-hidden="true"
-              />
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {t("Không thể tải danh sách dự án")}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{error}</p>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#fecdd3] bg-[#fff1f2] p-4 text-xs text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b]/40 dark:text-[#fda4af]">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
             <Button
               type="button"
-              variant="outline"
               size="sm"
+              variant="outline"
               onClick={onRetry}
-              className="min-h-11 shrink-0 gap-1.5 sm:min-h-8"
+              className="h-8 gap-1.5 text-xs"
             >
               <RefreshCw className="size-3.5" aria-hidden="true" />
-              <span>{t("Thử lại")}</span>
+              <span>{isEn ? "Retry" : "Thử lại"}</span>
             </Button>
           </div>
         </div>
-      ) : visibleProjects.length === 0 ? (
-        <div className="p-5">
-          <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center">
-            <p className="text-sm text-muted-foreground">
-              {t("Không có công trình nào khớp với bộ lọc hiện tại.")}
-            </p>
-            <Link
-              to="/projects"
-              className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[#855f1b] hover:underline sm:min-h-8 dark:text-[#deb975]"
-            >
-              <span>{t("Quản lý dự án")}</span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </div>
+      ) : projects.length === 0 ? (
+        <div className="p-8 text-center text-xs text-muted-foreground">
+          {isEn
+            ? "No projects match the current filter."
+            : "Không có công trình nào khớp bộ lọc hiện tại."}
         </div>
       ) : (
-        <>
-          <ul className="divide-y divide-border">
-            {visibleProjects.map((project) => {
-              const clamped = Math.min(100, Math.max(0, project.progress));
-              return (
-                <li key={project.id}>
-                  <Link
-                    to={`/projects/${project.id}`}
-                    state={{ project }}
-                    className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[#faf6ec]/75 hover:shadow-[inset_3px_0_0_#b88d3e] focus-visible:bg-[#faf6ec]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-muted/40"
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground">
+                <th className="px-4 py-2.5">
+                  {isEn ? "Project" : "Công trình"}
+                </th>
+                <th className="px-3 py-2.5">
+                  {isEn ? "Health" : "Sức khỏe"}
+                </th>
+                <th className="px-3 py-2.5 text-right">
+                  {isEn ? "Progress" : "Tiến độ"}
+                </th>
+                <th className="px-3 py-2.5 text-right">
+                  {isEn ? "Contract / Budget" : "HĐ / Dự toán"}
+                </th>
+                <th className="px-3 py-2.5 text-right">
+                  {isEn ? "Actual Cost" : "Thực chi"}
+                </th>
+                <th className="px-3 py-2.5 text-right">
+                  {isEn ? "Proj. Margin" : "Lãi dự kiến"}
+                </th>
+                <th className="px-3 py-2.5 text-right">CPI</th>
+                <th className="px-4 py-2.5 text-right">
+                  {isEn ? "Crew" : "Nhân sự"}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border tabular-nums">
+              {projects.map((p) => {
+                const healthMeta = getHealthStatusMeta(p.healthStatus, isEn);
+                return (
+                  <tr
+                    key={p.id}
+                    tabIndex={0}
+                    role="link"
+                    onClick={() => navigate(`/projects/${p.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        navigate(`/projects/${p.id}`);
+                      }
+                    }}
+                    className="cursor-pointer transition-colors hover:bg-muted/30 focus-visible:bg-muted/40 focus-visible:outline-none"
                   >
-                    <ProjectThumbnail project={project} />
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate text-[13px] font-semibold text-foreground">
-                          {project.name}
-                        </h3>
-                        <span
-                          className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${getStatusPillClasses(project.status)}`}
-                        >
-                          {project.status}
-                        </span>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-foreground">
+                        {p.name}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                        <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                          <MapPin className="size-3.5 shrink-0 text-[#b88d3e] dark:text-[#deb975]" aria-hidden="true" />
-                          <span className="truncate">{project.location}</span>
-                        </span>
-                        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                          <Users className="size-3.5 shrink-0 text-[#059669] dark:text-[#34d399]" aria-hidden="true" />
-                          <span>
-                            {project.expectedPersonnel} {t("người")}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span>{p.projectCode}</span>
+                        <span>·</span>
+                        <span>{p.status}</span>
+                        {p.overdueTasksCount > 0 && (
+                          <span className="font-semibold text-[#be123c] dark:text-[#fda4af]">
+                            · {p.overdueTasksCount}{" "}
+                            {isEn ? "overdue" : "trễ hạn"}
                           </span>
-                        </span>
+                        )}
                       </div>
-                    </div>
-
-                    <div className="w-16 shrink-0 text-right tabular-nums">
-                      <div className="text-xs font-bold text-foreground">
-                        {clamped}%
-                      </div>
-                      <div
-                        aria-hidden="true"
-                        className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                    </td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                          healthMeta.tone === "healthy"
+                            ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#047857] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
+                            : healthMeta.tone === "watch"
+                              ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]"
+                              : healthMeta.tone === "at_risk"
+                                ? "border-[#fecdd3] bg-[#fff1f2] text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]"
+                                : "border-border bg-muted text-muted-foreground"
+                        }`}
                       >
-                        <div
-                          className={`h-full rounded-full ${
-                            clamped >= 80
-                              ? "bg-[#059669] dark:bg-[#34d399]"
-                              : clamped >= 50
-                                ? "bg-[#2563eb] dark:bg-[#60a5fa]"
-                                : "bg-[#d97706] dark:bg-[#fbbf24]"
-                          }`}
-                          style={{ width: `${clamped}%` }}
-                        />
+                        {healthMeta.shortLabel}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-right font-semibold text-foreground">
+                      {p.progress}%
+                    </td>
+                    <td className="px-3 py-3 text-right text-muted-foreground">
+                      <div className="text-foreground">
+                        {p.contractValue !== null
+                          ? formatCompactVnd(p.contractValue, language)
+                          : "—"}
                       </div>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="flex items-center justify-between border-t border-border bg-muted/25 px-5 py-3">
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {t("Hiển thị")} {visibleProjects.length} / {totalCount || projects.length}{" "}
-              {t("dự án")}
-            </span>
-            <Link
-              to="/projects"
-              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-foreground hover:text-[#855f1b] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 dark:hover:text-[#deb975]"
-            >
-              <span>{t("Quản lý dự án")}</span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-        </>
+                      <div className="text-[10.5px]">
+                        {isEn ? "Bud:" : "ĐT:"}{" "}
+                        {formatCompactVnd(p.budgetBaseline, language)}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-right font-medium text-foreground">
+                      {formatCompactVnd(p.actualCost, language)}
+                    </td>
+                    <td
+                      className={`px-3 py-3 text-right font-semibold ${
+                        p.projectedMargin === null
+                          ? "text-muted-foreground"
+                          : p.projectedMargin < 0
+                            ? "text-[#be123c] dark:text-[#fda4af]"
+                            : "text-[#047857] dark:text-[#6ee7b7]"
+                      }`}
+                    >
+                      {p.projectedMargin !== null
+                        ? `${p.projectedMargin > 0 ? "+" : ""}${formatCompactVnd(p.projectedMargin, language)}`
+                        : "—"}
+                    </td>
+                    <td className="px-3 py-3 text-right font-semibold text-foreground">
+                      {formatCpi(p.cpi, isEn)}
+                    </td>
+                    <td className="px-4 py-3 text-right text-muted-foreground">
+                      {p.activeWorkersCount}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

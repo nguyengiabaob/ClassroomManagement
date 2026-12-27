@@ -1,230 +1,275 @@
 import {
-  ArrowRight,
+  AlertTriangle,
   CheckCircle2,
+  Coins,
+  Package,
   ShieldAlert,
+  TrendingDown,
   TrendingUp,
   Users,
   Wallet,
 } from "lucide-react";
-import { Link } from "react-router";
 
 import { useLanguage } from "@/features/Language/LanguageContext";
-import { formatCompactVnd, type DashboardKpis } from "./useDashboardData";
+import type {
+  PortfolioKpis,
+  PortfolioTaskSummary,
+} from "./dashboardApiService";
+import { formatCompactVnd } from "./useDashboardData";
 
 interface DashboardKpiStripProps {
-  kpis: DashboardKpis;
-  projectsLoading: boolean;
-  projectsError: string | null;
+  kpis: PortfolioKpis;
+  taskSummary: PortfolioTaskSummary;
+  loading: boolean;
+  error: string | null;
 }
 
 function MetricSkeleton() {
   return (
-    <div
-      className="mt-2 h-7 w-24 rounded bg-muted"
-      aria-hidden="true"
-    />
+    <div className="mt-2 h-7 w-28 rounded bg-muted" aria-hidden="true" />
   );
 }
 
 export function DashboardKpiStrip({
   kpis,
-  projectsLoading,
-  projectsError,
+  taskSummary,
+  loading,
+  error,
 }: DashboardKpiStripProps) {
-  const { t, language } = useLanguage();
-  const hasAlerts = kpis.urgentAlertsCount > 0;
-  const clampedAvgProgress =
-    kpis.averageProgress === null
-      ? 0
-      : Math.min(100, Math.max(0, kpis.averageProgress));
-  const clampedAttendance = Math.min(100, Math.max(0, kpis.attendancePct));
+  const { language } = useLanguage();
+  const isEn = language.toLowerCase().startsWith("en");
+  const unavailable = Boolean(error) && !loading;
+  const hasRisk =
+    kpis.atRiskProjectsCount > 0 || kpis.overBudgetProjectsCount > 0;
+  const materialIssues = kpis.totalLowStockItems + kpis.totalOverPlanMaterials;
 
   return (
     <section
-      aria-label={t("Chỉ số tổng quan")}
+      aria-label={isEn ? "Portfolio Financial KPIs" : "Chỉ số tài chính danh mục"}
       className="overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        {/* 1. Lead figure: Average project progress (Blue) */}
-        <div className="flex flex-col justify-between border-t-[3px] border-t-[#2563eb] p-5 transition-colors hover:bg-[#eff6ff]/50 sm:border-b sm:border-r sm:border-border sm:border-t-[#2563eb] lg:border-b-0 lg:border-r-0 dark:hover:bg-[#132036]/40">
+      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 lg:grid-cols-3 lg:divide-y-0">
+        {/* 1. Total Contract Value */}
+        <div className="flex flex-col justify-between border-b border-border p-4 sm:border-r">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#1d4ed8] dark:text-[#60a5fa]">
-              {t("Tiến độ trung bình")}
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Total Contract Value" : "Tổng giá trị hợp đồng"}
             </span>
-            <span
+            <Wallet
+              className="size-4 text-[#855f1b] dark:text-[#deb975]"
               aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#bfdbfe] bg-[#eff6ff] text-[#2563eb] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#60a5fa]"
-            >
-              <TrendingUp className="size-4" />
-            </span>
+            />
           </div>
-          {projectsLoading ? (
+          {loading ? (
             <MetricSkeleton />
-          ) : projectsError || kpis.averageProgress === null ? (
-            <div className="mt-2 text-2xl font-normal tabular-nums text-muted-foreground">
-              —
-            </div>
+          ) : unavailable ? (
+            <div className="mt-2 text-2xl text-muted-foreground">—</div>
           ) : (
-            <div className="mt-2 space-y-2">
-              <div className="text-[22px] font-bold leading-none tracking-tight tabular-nums text-[#1e3a8a] dark:text-[#93c5fd]">
-                {kpis.averageProgress}%
-              </div>
-              <div
+            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              {formatCompactVnd(kpis.totalContractValue, language)}
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+            {isEn ? "Budget baseline:" : "Dự toán gốc:"}{" "}
+            <strong className="text-foreground">
+              {unavailable
+                ? "—"
+                : formatCompactVnd(kpis.totalBudgetBaseline, language)}
+            </strong>{" "}
+            · {kpis.activeProjects}/{kpis.totalProjects}{" "}
+            {isEn ? "active" : "đang thi công"}
+          </p>
+        </div>
+
+        {/* 2. Total Actual Spend & Committed */}
+        <div className="flex flex-col justify-between border-b border-border p-4 lg:border-r">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Total Actual Cost" : "Tổng thực chi danh mục"}
+            </span>
+            <Coins
+              className="size-4 text-[#2563eb] dark:text-[#60a5fa]"
+              aria-hidden="true"
+            />
+          </div>
+          {loading ? (
+            <MetricSkeleton />
+          ) : unavailable ? (
+            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+          ) : (
+            <div className="mt-2 text-2xl font-bold tracking-tight text-[#1d4ed8] tabular-nums dark:text-[#93c5fd]">
+              {formatCompactVnd(kpis.totalActualCost, language)}
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+            {isEn ? "Committed pending:" : "Đã duyệt chờ chi:"}{" "}
+            <strong className="text-foreground">
+              {unavailable
+                ? "—"
+                : formatCompactVnd(kpis.totalCommittedCost, language)}
+            </strong>{" "}
+            · {isEn ? "Avg progress:" : "Tiến độ TB:"} {kpis.averageProgress}%
+          </p>
+        </div>
+
+        {/* 3. Total Projected Gross Margin */}
+        <div className="flex flex-col justify-between border-b border-border p-4 sm:border-r lg:border-r-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Projected Gross Margin" : "Lãi gộp dự kiến"}
+            </span>
+            {kpis.totalProjectedMargin < 0 ? (
+              <TrendingDown
+                className="size-4 text-[#e11d48] dark:text-[#fda4af]"
                 aria-hidden="true"
-                className="h-1.5 w-full overflow-hidden rounded-full bg-[#dbeafe] dark:bg-[#1e3a5f]"
-              >
-                <div
-                  className="h-full rounded-full bg-[#2563eb] transition-[width] dark:bg-[#60a5fa]"
-                  style={{ width: `${clampedAvgProgress}%` }}
-                />
-              </div>
-            </div>
-          )}
-          <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
-            {projectsLoading
-              ? t("Đang đồng bộ dữ liệu dự án...")
-              : projectsError
-                ? t("Chưa kết nối API dự án")
-                : `${kpis.activeProjectsCount ?? 0} / ${kpis.totalProjectsCount ?? 0} ${t("dự án đang thi công")}`}
-          </p>
-        </div>
-
-        {/* 2. Total budget (Emerald) */}
-        <div className="flex flex-col justify-between border-t-[3px] border-t-[#059669] p-5 transition-colors hover:bg-[#ecfdf5]/50 sm:border-b sm:border-border sm:border-t-[#059669] lg:border-b-0 dark:hover:bg-[#11261e]/40">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#047857] dark:text-[#34d399]">
-              {t("Tổng ngân sách")}
-            </span>
-            <span
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#a7f3d0] bg-[#ecfdf5] text-[#059669] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#34d399]"
-            >
-              <Wallet className="size-4" />
-            </span>
-          </div>
-          {projectsLoading ? (
-            <MetricSkeleton />
-          ) : projectsError || kpis.totalBudget === null ? (
-            <div className="mt-2 text-2xl font-normal tabular-nums text-muted-foreground">
-              —
-            </div>
-          ) : (
-            <div className="mt-2 text-xl font-bold leading-none tracking-tight tabular-nums text-[#065f46] dark:text-[#6ee7b7]">
-              {formatCompactVnd(kpis.totalBudget, language)}
-            </div>
-          )}
-          <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
-            {projectsLoading
-              ? t("Đang tính tổng ngân sách...")
-              : projectsError
-                ? t("Thử tải lại dữ liệu dự án")
-                : `${t("Phân bổ trên")} ${kpis.scopedProjectsCount ?? 0} ${t("dự án")}`}
-          </p>
-        </div>
-
-        {/* 3. Alerts & QA/QC attention (Rose when urgent, Teal when clear) */}
-        <div
-          className={`flex flex-col justify-between border-t-[3px] p-5 transition-colors sm:border-r sm:border-border lg:border-r-0 ${
-            hasAlerts
-              ? "border-t-[#e11d48] hover:bg-[#fff1f2]/60 sm:border-t-[#e11d48] dark:hover:bg-[#2c151b]/40"
-              : "border-t-[#0d9488] hover:bg-[#f0fdfa]/60 sm:border-t-[#0d9488] dark:hover:bg-[#0f2926]/40"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`text-xs font-semibold ${
-                hasAlerts
-                  ? "text-[#be123c] dark:text-[#fda4af]"
-                  : "text-[#0f766e] dark:text-[#5eead4]"
-              }`}
-            >
-              {t("Cảnh báo & QA/QC")}
-            </span>
-            <span
-              aria-hidden="true"
-              className={`grid size-8 shrink-0 place-items-center rounded-lg border ${
-                hasAlerts
-                  ? "border-[#fecdd3] bg-[#fff1f2] text-[#e11d48] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]"
-                  : "border-[#99f6e4] bg-[#f0fdfa] text-[#0d9488] dark:border-[#115e59] dark:bg-[#0f2926] dark:text-[#5eead4]"
-              }`}
-            >
-              {hasAlerts ? (
-                <ShieldAlert className="size-4" />
-              ) : (
-                <CheckCircle2 className="size-4" />
-              )}
-            </span>
-          </div>
-          <div className="mt-2 flex flex-wrap items-baseline gap-2">
-            <span
-              className={`text-xl font-bold leading-none tracking-tight tabular-nums ${
-                hasAlerts
-                  ? "text-[#be123c] dark:text-[#fda4af]"
-                  : "text-[#0f766e] dark:text-[#5eead4]"
-              }`}
-            >
-              {kpis.urgentAlertsCount}
-            </span>
-            {hasAlerts && (
-              <span className="inline-flex items-center rounded-full border border-[#fecdd3] bg-[#ffe4e6] px-2 py-0.5 text-[11px] font-semibold text-[#9f1239] dark:border-[#682135] dark:bg-[#2c1a20] dark:text-[#fda4af]">
-                {t("Cần xử lý")}
-              </span>
+              />
+            ) : (
+              <TrendingUp
+                className="size-4 text-[#059669] dark:text-[#34d399]"
+                aria-hidden="true"
+              />
             )}
           </div>
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {kpis.materialAlertsCount} {t("vật tư")} ·{" "}
-              {kpis.pendingReviewTasksCount} {t("nghiệm thu")}
-            </span>
-            <Link
-              to="/notifications"
-              className="inline-flex min-h-6 items-center gap-1 text-xs font-semibold text-[#855f1b] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-[#deb975]"
+          {loading ? (
+            <MetricSkeleton />
+          ) : unavailable ? (
+            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+          ) : (
+            <div
+              className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
+                kpis.totalProjectedMargin < 0
+                  ? "text-[#be123c] dark:text-[#fda4af]"
+                  : "text-[#047857] dark:text-[#6ee7b7]"
+              }`}
             >
-              <span>{t("Xem")}</span>
-              <ArrowRight className="size-3" aria-hidden="true" />
-            </Link>
-          </div>
+              {kpis.totalProjectedMargin > 0 ? "+" : ""}
+              {formatCompactVnd(kpis.totalProjectedMargin, language)}
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+            {kpis.totalContractValue > 0 && !unavailable
+              ? `${Math.round((kpis.totalProjectedMargin / kpis.totalContractValue) * 1000) / 10}% ${isEn ? "of total contract value" : "trên tổng giá trị hợp đồng"}`
+              : isEn
+                ? "Calculated from live EVM forecasts"
+                : "Tổng hợp từ dự báo EVM của các công trình"}
+          </p>
         </div>
 
-        {/* 4. Site personnel (Amber) */}
-        <div className="flex flex-col justify-between border-t-[3px] border-t-[#d97706] p-5 transition-colors hover:bg-[#fffbeb]/60 dark:hover:bg-[#2c210e]/40">
+        {/* 4. At-Risk & Over-Budget Projects */}
+        <div className="flex flex-col justify-between border-b border-border p-4 lg:border-b-0 lg:border-r">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#b45309] dark:text-[#fbbf24]">
-              {t("Nhân sự hiện trường")}
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "At-Risk / Over-Budget" : "Công trình nguy cơ lỗ / vượt ĐT"}
             </span>
-            <span
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#fde68a] bg-[#fffbeb] text-[#d97706] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fbbf24]"
-            >
-              <Users className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 space-y-2">
-            <div className="flex items-baseline gap-2">
-              <span className="text-xl font-bold leading-none tracking-tight tabular-nums text-[#92400e] dark:text-[#fcd34d]">
-                {kpis.activePersonnelCount}
-                <span className="text-sm font-medium text-muted-foreground">
-                  /{kpis.totalPersonnelCount}
-                </span>
-              </span>
-              <span className="rounded-full border border-[#fde68a] bg-[#fef3c7] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#92400e] dark:border-[#784910] dark:bg-[#332712] dark:text-[#fcd34d]">
-                {kpis.attendancePct}%
-              </span>
-            </div>
-            <div
-              aria-hidden="true"
-              className="h-1.5 w-full overflow-hidden rounded-full bg-[#fef3c7] dark:bg-[#3d2e14]"
-            >
-              <div
-                className="h-full rounded-full bg-[#d97706] transition-[width] dark:bg-[#fbbf24]"
-                style={{ width: `${clampedAttendance}%` }}
+            {hasRisk ? (
+              <ShieldAlert
+                className="size-4 text-[#e11d48] dark:text-[#fda4af]"
+                aria-hidden="true"
               />
-            </div>
+            ) : (
+              <CheckCircle2
+                className="size-4 text-[#059669] dark:text-[#34d399]"
+                aria-hidden="true"
+              />
+            )}
           </div>
-          <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
-            {kpis.expectedProjectPersonnel !== null
-              ? `${t("Định biên dự án")}: ${kpis.expectedProjectPersonnel} ${t("người")}`
-              : `${kpis.activePersonnelCount} ${t("nhân sự đang hoạt động")}`}
+          {loading ? (
+            <MetricSkeleton />
+          ) : unavailable ? (
+            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+          ) : (
+            <div className="mt-2 flex items-baseline gap-2 tabular-nums">
+              <span
+                className={`text-2xl font-bold tracking-tight ${
+                  hasRisk
+                    ? "text-[#be123c] dark:text-[#fda4af]"
+                    : "text-[#047857] dark:text-[#6ee7b7]"
+                }`}
+              >
+                {kpis.atRiskProjectsCount}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {isEn ? "at risk" : "nguy cơ"} · {kpis.overBudgetProjectsCount}{" "}
+                {isEn ? "over budget" : "vượt dự toán"}
+              </span>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+            {kpis.pendingApprovalCount}{" "}
+            {isEn
+              ? "items pending approval"
+              : "chứng từ / bảng công chờ duyệt"}
+          </p>
+        </div>
+
+        {/* 5. Active Workforce */}
+        <div className="flex flex-col justify-between border-b border-border p-4 sm:border-b-0 sm:border-r">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Active Site Workforce" : "Tổng nhân công hiện trường"}
+            </span>
+            <Users
+              className="size-4 text-[#d97706] dark:text-[#fbbf24]"
+              aria-hidden="true"
+            />
+          </div>
+          {loading ? (
+            <MetricSkeleton />
+          ) : unavailable ? (
+            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+          ) : (
+            <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-2xl font-bold tracking-tight text-foreground">
+                {kpis.totalActiveWorkers}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {isEn ? "assigned workers" : "nhân sự đang tham gia"}
+              </span>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">
+            {isEn
+              ? "Live assignments across active sites"
+              : "Tổng hợp từ bảng phân công nhân sự các dự án"}
+          </p>
+        </div>
+
+        {/* 6. Material & Overdue Task Alerts */}
+        <div className="flex flex-col justify-between p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {isEn ? "Materials & Schedule Alerts" : "Cảnh báo vật tư & trễ hạn"}
+            </span>
+            {materialIssues > 0 || taskSummary.overdue > 0 ? (
+              <AlertTriangle
+                className="size-4 text-[#d97706] dark:text-[#fbbf24]"
+                aria-hidden="true"
+              />
+            ) : (
+              <Package
+                className="size-4 text-[#059669] dark:text-[#34d399]"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          {loading ? (
+            <MetricSkeleton />
+          ) : unavailable ? (
+            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+          ) : (
+            <div className="mt-2 flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-bold tracking-tight text-foreground">
+                {materialIssues + taskSummary.overdue}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {isEn ? "active issues" : "cảnh báo mở"}
+              </span>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+            {kpis.totalLowStockItems} {isEn ? "low stock" : "sắp hết kho"} ·{" "}
+            {kpis.totalOverPlanMaterials} {isEn ? "over BOQ" : "vượt ĐM"} ·{" "}
+            {taskSummary.overdue} {isEn ? "overdue tasks" : "việc trễ"}
           </p>
         </div>
       </div>
