@@ -87,16 +87,11 @@ export interface UpsertWorkerData {
   code?: string;
   fullName: string;
   workerType: WorkerType;
-  role?: string;
-  department?: string;
-  phone?: string;
-  email?: string;
+  trade?: string | null;
+  department?: string | null;
+  phone?: string | null;
   defaultDailyRate?: number;
   monthlySalary?: number;
-  dailyAllowance?: number;
-  idNumber?: string | null;
-  bankAccount?: string | null;
-  bankName?: string | null;
   isActive?: boolean;
   note?: string | null;
 }
@@ -324,19 +319,15 @@ export async function updateLaborSettlementStatus(
 
 export interface UpsertSubcontractData {
   code?: string;
-  title: string;
+  scopeTitle: string;
   subcontractorName: string;
-  contactName?: string | null;
-  phone?: string | null;
   workerId?: number | null;
-  contractType: SubcontractType;
-  unit?: string;
-  contractedQty?: number;
-  unitRate?: number;
+  pricingType: SubcontractType;
+  unit?: string | null;
+  contractQty?: number | null;
+  unitPrice?: number | null;
   contractValue: number;
   retentionPct?: number;
-  startDate?: string | null;
-  endDate?: string | null;
   milestoneId?: number | null;
   allocationId?: number | null;
   status?: SubcontractStatus;
@@ -344,14 +335,11 @@ export interface UpsertSubcontractData {
 }
 
 export interface CreateSubcontractAcceptanceData {
-  acceptanceNo?: string;
   acceptanceDate: string;
-  periodLabel?: string | null;
-  completedQty?: number;
-  completionPct?: number;
-  grossAmount?: number;
+  acceptedQty?: number | null;
+  acceptedPct?: number | null;
+  grossAmount?: number | null;
   milestoneId?: number | null;
-  allocationId?: number | null;
   note?: string | null;
 }
 

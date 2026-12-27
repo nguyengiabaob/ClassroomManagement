@@ -759,7 +759,7 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[640px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground">
                   <th className="px-4 py-2.5">
@@ -769,19 +769,13 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
                     {isEn ? "Progress" : "Tiến độ"}
                   </th>
                   <th className="px-3 py-2.5 text-right">
-                    {isEn ? "Materials" : "Vật tư"}
+                    {isEn ? "Actual Paid" : "Thực chi (PAID)"}
                   </th>
                   <th className="px-3 py-2.5 text-right">
-                    {isEn ? "Labor" : "Nhân công"}
-                  </th>
-                  <th className="px-3 py-2.5 text-right">
-                    {isEn ? "Subcontract" : "Thầu phụ"}
-                  </th>
-                  <th className="px-3 py-2.5 text-right">
-                    {isEn ? "Manual" : "Khác"}
+                    {isEn ? "Approved Pending" : "Đã duyệt chờ chi"}
                   </th>
                   <th className="px-4 py-2.5 text-right">
-                    {isEn ? "Total Cost" : "Tổng chi phí"}
+                    {isEn ? "Total Exposure" : "Tổng chi phí mốc"}
                   </th>
                 </tr>
               </thead>
@@ -795,22 +789,21 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
                       <span className="mr-2 rounded border border-[#bfdbfe] bg-[#eff6ff] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1d4ed8] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]">
                         {ms.code}
                       </span>
-                      {ms.title}
+                      <span>{ms.title}</span>
+                      {ms.isOverdue && ms.derivedStatus !== "COMPLETED" && (
+                        <span className="ml-2 rounded-full bg-[#ffe4e6] px-1.5 py-0.5 text-[10px] font-semibold text-[#be123c] dark:bg-[#2c151b] dark:text-[#fda4af]">
+                          {isEn ? "Overdue" : "Quá hạn"}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-right text-muted-foreground">
                       {ms.milestoneId ? `${ms.progress}%` : "—"}
                     </td>
-                    <td className="px-3 py-3 text-right text-muted-foreground">
-                      {formatVnd(ms.materialCost)}
+                    <td className="px-3 py-3 text-right font-medium text-foreground">
+                      {formatVnd(ms.spentAmount)}
                     </td>
                     <td className="px-3 py-3 text-right text-muted-foreground">
-                      {formatVnd(ms.laborCost)}
-                    </td>
-                    <td className="px-3 py-3 text-right text-muted-foreground">
-                      {formatVnd(ms.subcontractorCost)}
-                    </td>
-                    <td className="px-3 py-3 text-right text-muted-foreground">
-                      {formatVnd(ms.manualCost)}
+                      {formatVnd(ms.approvedAmount)}
                     </td>
                     <td className="px-4 py-3 text-right font-bold text-foreground">
                       {formatVnd(ms.totalCost)}

@@ -5,7 +5,7 @@ export type WorkerType =
   | "DAILY_WORKER"
   | "SUBCONTRACTOR_LEAD";
 
-export type PayModel = "MONTHLY_SALARY" | "DAILY_WAGE" | "SUBCONTRACT";
+export type PayModel = "DAILY_WAGE" | "MONTHLY_ALLOCATED";
 
 export type AttendanceStatusCode =
   | "PRESENT"
@@ -14,7 +14,7 @@ export type AttendanceStatusCode =
   | "ABSENT"
   | "LEAVE";
 
-export type OtType = "WEEKDAY" | "WEEKEND" | "HOLIDAY";
+export type OtType = "NORMAL" | "WEEKEND" | "HOLIDAY";
 
 export type LaborSettlementType = "DAILY_WAGE" | "MONTHLY_ALLOCATED";
 
@@ -22,7 +22,7 @@ export type LaborSettlementStatus = "DRAFT" | "APPROVED" | "PAID" | "CANCELLED";
 
 export type SubcontractType = "LUMP_SUM" | "UNIT_RATE";
 
-export type SubcontractStatus = "ACTIVE" | "COMPLETED" | "CANCELLED";
+export type SubcontractStatus = "ACTIVE" | "COMPLETED" | "TERMINATED";
 
 export type SubcontractAcceptanceStatus =
   | "DRAFT"
@@ -36,11 +36,7 @@ export const WORKER_TYPES: WorkerType[] = [
   "SUBCONTRACTOR_LEAD",
 ];
 
-export const PAY_MODELS: PayModel[] = [
-  "DAILY_WAGE",
-  "MONTHLY_SALARY",
-  "SUBCONTRACT",
-];
+export const PAY_MODELS: PayModel[] = ["DAILY_WAGE", "MONTHLY_ALLOCATED"];
 
 export const ATTENDANCE_STATUS_CODES: AttendanceStatusCode[] = [
   "PRESENT",
@@ -50,7 +46,7 @@ export const ATTENDANCE_STATUS_CODES: AttendanceStatusCode[] = [
   "LEAVE",
 ];
 
-export const OT_TYPES: OtType[] = ["WEEKDAY", "WEEKEND", "HOLIDAY"];
+export const OT_TYPES: OtType[] = ["NORMAL", "WEEKEND", "HOLIDAY"];
 
 export const SUBCONTRACT_TYPES: SubcontractType[] = ["LUMP_SUM", "UNIT_RATE"];
 
@@ -296,11 +292,9 @@ export function normalizeWorkerType(value: unknown): WorkerType {
 
 export function normalizePayModel(value: unknown): PayModel {
   switch (String(value ?? "").trim().toUpperCase()) {
-    case "MONTHLY_SALARY":
     case "MONTHLY_ALLOCATED":
-      return "MONTHLY_SALARY";
-    case "SUBCONTRACT":
-      return "SUBCONTRACT";
+    case "MONTHLY_SALARY":
+      return "MONTHLY_ALLOCATED";
     case "DAILY_WAGE":
     default:
       return "DAILY_WAGE";
@@ -331,9 +325,10 @@ export function normalizeOtType(value: unknown): OtType {
       return "WEEKEND";
     case "HOLIDAY":
       return "HOLIDAY";
+    case "NORMAL":
     case "WEEKDAY":
     default:
-      return "WEEKDAY";
+      return "NORMAL";
   }
 }
 
@@ -369,8 +364,9 @@ export function normalizeSubcontractStatus(value: unknown): SubcontractStatus {
   switch (String(value ?? "").trim().toUpperCase()) {
     case "COMPLETED":
       return "COMPLETED";
+    case "TERMINATED":
     case "CANCELLED":
-      return "CANCELLED";
+      return "TERMINATED";
     case "ACTIVE":
     default:
       return "ACTIVE";
@@ -394,7 +390,9 @@ export function normalizeWorkerItem(value: unknown): WorkerItem {
     fullName:
       toOptStr(raw.fullName ?? raw.full_name ?? raw.name) ?? "Nhân sự chưa đặt tên",
     workerType: normalizeWorkerType(raw.workerType ?? raw.worker_type),
-    role: toOptStr(raw.role ?? raw.title ?? raw.position) ?? "Công nhân thi công",
+    role:
+      toOptStr(raw.trade ?? raw.role ?? raw.title ?? raw.position) ??
+      "Công nhân thi công",
     department: toOptStr(raw.department ?? raw.teamName ?? raw.team_name) ?? "",
     phone: toOptStr(raw.phone) ?? "",
     email: toOptStr(raw.email) ?? "",
@@ -453,11 +451,7 @@ export function normalizeLaborAssignment(
       workerObj?.worker_type,
   );
   const defaultPayModel: PayModel =
-    workerType === "INTERNAL_STAFF"
-      ? "MONTHLY_SALARY"
-      : workerType === "SUBCONTRACTOR_LEAD"
-        ? "SUBCONTRACT"
-        : "DAILY_WAGE";
+    workerType === "INTERNAL_STAFF" ? "MONTHLY_ALLOCATED" : "DAILY_WAGE";
 
   return {
     id,
@@ -471,7 +465,9 @@ export function normalizeLaborAssignment(
       `NV-${workerId || id}`,
     workerName:
       toOptStr(
-        raw.workerName ??
+        raw.workerFullName ??
+          raw.worker_full_name ??
+          raw.workerName ??
           raw.worker_name ??
           workerObj?.fullName ??
           workerObj?.full_name,
@@ -490,7 +486,12 @@ export function normalizeLaborAssignment(
     payModel: normalizePayModel(raw.payModel ?? raw.pay_model ?? defaultPayModel),
     roleOnProject:
       toOptStr(
-        raw.roleOnProject ?? raw.role_on_project ?? workerObj?.role,
+        raw.roleOnProject ??
+          raw.role_on_project ??
+          raw.workerTrade ??
+          raw.worker_trade ??
+          workerObj?.trade ??
+          workerObj?.role,
       ) ?? "Nhân sự thi công",
     teamName:
       toOptStr(raw.teamName ?? raw.team_name ?? workerObj?.department) ??
@@ -510,7 +511,9 @@ export function normalizeLaborAssignment(
       0,
     ),
     monthlySalary: toNonNeg(
-      raw.monthlySalary ??
+      raw.workerMonthlySalary ??
+        raw.worker_monthly_salary ??
+        raw.monthlySalary ??
         raw.monthly_salary ??
         workerObj?.monthlySalary ??
         workerObj?.monthly_salary,
@@ -577,7 +580,9 @@ export function normalizeDailyAttendance(value: unknown): DailyAttendanceItem {
       toOptStr(raw.workerCode ?? raw.worker_code ?? workerObj?.code) ?? "",
     workerName:
       toOptStr(
-        raw.workerName ??
+        raw.workerFullName ??
+          raw.worker_full_name ??
+          raw.workerName ??
           raw.worker_name ??
           workerObj?.fullName ??
           workerObj?.full_name,
@@ -688,12 +693,27 @@ export function normalizeSubcontractAcceptance(
       toIsoDate(raw.acceptanceDate ?? raw.acceptance_date) ??
       new Date().toISOString().slice(0, 10),
     periodLabel: toOptStr(raw.periodLabel ?? raw.period_label),
-    completedQty: toNonNeg(raw.completedQty ?? raw.completed_qty, 0),
-    completionPct: toNonNeg(raw.completionPct ?? raw.completion_pct, 0),
+    completedQty: toNonNeg(
+      raw.acceptedQty ??
+        raw.accepted_qty ??
+        raw.completedQty ??
+        raw.completed_qty,
+      0,
+    ),
+    completionPct: toNonNeg(
+      raw.acceptedPct ??
+        raw.accepted_pct ??
+        raw.completionPct ??
+        raw.completion_pct,
+      0,
+    ),
     grossAmount: toNonNeg(raw.grossAmount ?? raw.gross_amount, 0),
     retentionAmount: toNonNeg(raw.retentionAmount ?? raw.retention_amount, 0),
     netPayableAmount: toNonNeg(
-      raw.netPayableAmount ?? raw.net_payable_amount,
+      raw.netPayable ??
+        raw.net_payable ??
+        raw.netPayableAmount ??
+        raw.net_payable_amount,
       0,
     ),
     milestoneId: toPosInt(raw.milestoneId ?? raw.milestone_id),
@@ -770,19 +790,35 @@ export function normalizeSubcontract(value: unknown): SubcontractItem {
       Math.trunc(toNum(raw.projectId ?? raw.project_id, 0)),
     ),
     code: toOptStr(raw.code) ?? `HDK-${String(Math.max(1, id)).padStart(3, "0")}`,
-    title: toOptStr(raw.title ?? raw.name) ?? "Hợp đồng giao khoán",
+    title:
+      toOptStr(raw.scopeTitle ?? raw.scope_title ?? raw.title ?? raw.name) ??
+      "Hợp đồng giao khoán",
     subcontractorName:
       toOptStr(raw.subcontractorName ?? raw.subcontractor_name) ??
       "Tổ đội thi công",
-    contactName: toOptStr(raw.contactName ?? raw.contact_name),
+    contactName: toOptStr(
+      raw.contactName ??
+        raw.contact_name ??
+        raw.workerFullName ??
+        raw.worker_full_name,
+    ),
     phone: toOptStr(raw.phone),
     workerId: toPosInt(raw.workerId ?? raw.worker_id),
     contractType: normalizeSubcontractType(
-      raw.contractType ?? raw.contract_type,
+      raw.pricingType ?? raw.pricing_type ?? raw.contractType ?? raw.contract_type,
     ),
     unit: toOptStr(raw.unit) ?? "Gói",
-    contractedQty: toNonNeg(raw.contractedQty ?? raw.contracted_qty, 1),
-    unitRate: toNonNeg(raw.unitRate ?? raw.unit_rate, 0),
+    contractedQty: toNonNeg(
+      raw.contractQty ??
+        raw.contract_qty ??
+        raw.contractedQty ??
+        raw.contracted_qty,
+      1,
+    ),
+    unitRate: toNonNeg(
+      raw.unitPrice ?? raw.unit_price ?? raw.unitRate ?? raw.unit_rate,
+      0,
+    ),
     contractValue,
     retentionPct: Math.min(
       50,
@@ -907,7 +943,7 @@ export function normalizeProjectLaborSummary(
     subcontractTotalValue: toNonNeg(
       rawKpis.subcontractTotalValue ?? rawKpis.subcontract_total_value,
       subcontracts
-        .filter((s) => s.status !== "CANCELLED")
+        .filter((s) => s.status !== "TERMINATED")
         .reduce((sum, s) => sum + s.contractValue, 0),
     ),
     subcontractAcceptedPaid: toNonNeg(
@@ -972,7 +1008,7 @@ export function getOtMultiplier(
       return toNonNeg(rates?.otRateWeekend, 2.0) || 2.0;
     case "HOLIDAY":
       return toNonNeg(rates?.otRateHoliday, 3.0) || 3.0;
-    case "WEEKDAY":
+    case "NORMAL":
     default:
       return toNonNeg(rates?.otRateWeekday, 1.5) || 1.5;
   }
@@ -994,7 +1030,7 @@ export function computeAttendanceCostPreview(input: {
   const dailyRate = toNonNeg(input.dailyRate, 0);
   const otHours = toNonNeg(input.otHours, 0);
   const allowanceAmount = workUnits > 0 ? toNonNeg(input.allowanceAmount, 0) : 0;
-  const otMultiplier = getOtMultiplier(input.otType ?? "WEEKDAY", input.otRates);
+  const otMultiplier = getOtMultiplier(input.otType ?? "NORMAL", input.otRates);
   const hourlyRate = dailyRate / 8;
   const baseCost = Math.round(workUnits * dailyRate);
   const otCost = Math.round(otHours * hourlyRate * otMultiplier);
@@ -1121,10 +1157,8 @@ export function getPayModelMeta(
   isEn = false,
 ): { label: string } {
   switch (model) {
-    case "MONTHLY_SALARY":
+    case "MONTHLY_ALLOCATED":
       return { label: isEn ? "Monthly Salary Allocation" : "Lương tháng phân bổ" };
-    case "SUBCONTRACT":
-      return { label: isEn ? "Subcontract" : "Giao khoán" };
     case "DAILY_WAGE":
     default:
       return { label: isEn ? "Daily Wage" : "Chấm công ngày" };
@@ -1195,8 +1229,8 @@ export function getSubcontractStatusMeta(
   switch (status) {
     case "COMPLETED":
       return { label: isEn ? "Completed" : "Hoàn thành", tone: "completed" };
-    case "CANCELLED":
-      return { label: isEn ? "Cancelled" : "Đã hủy", tone: "cancelled" };
+    case "TERMINATED":
+      return { label: isEn ? "Terminated" : "Đã chấm dứt", tone: "cancelled" };
     case "ACTIVE":
     default:
       return { label: isEn ? "Active" : "Đang thực hiện", tone: "active" };

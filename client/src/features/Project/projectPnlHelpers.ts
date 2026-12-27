@@ -38,6 +38,10 @@ export interface PnlMilestoneCostItem {
   code: string;
   title: string;
   progress: number;
+  derivedStatus: string | null;
+  isOverdue: boolean;
+  spentAmount: number;
+  approvedAmount: number;
   materialCost: number;
   laborCost: number;
   subcontractorCost: number;
@@ -117,6 +121,7 @@ export function normalizePnlHealthStatus(value: unknown): PnlHealthStatus {
 export function normalizeAlertSeverity(value: unknown): PnlAlertSeverity {
   switch (String(value ?? "").trim().toUpperCase()) {
     case "CRITICAL":
+    case "DANGER":
     case "URGENT":
     case "ERROR":
     case "HIGH":
@@ -219,9 +224,15 @@ export function normalizeMilestoneCostItem(value: unknown): PnlMilestoneCostItem
     0,
   );
   const manualCost = toNum(raw.manualCost ?? raw.manual_cost ?? raw.manual, 0);
+  const sourceSum = materialCost + laborCost + subcontractorCost + manualCost;
+  const spentAmount = toNum(
+    raw.spentAmount ?? raw.spent_amount ?? raw.totalCost ?? raw.total_cost,
+    sourceSum,
+  );
+  const approvedAmount = toNum(raw.approvedAmount ?? raw.approved_amount, 0);
   const totalCost = toNum(
     raw.totalCost ?? raw.total_cost ?? raw.total,
-    materialCost + laborCost + subcontractorCost + manualCost,
+    spentAmount + approvedAmount,
   );
 
   return {
@@ -230,7 +241,22 @@ export function normalizeMilestoneCostItem(value: unknown): PnlMilestoneCostItem
     title:
       toOptStr(raw.title ?? raw.milestoneTitle ?? raw.milestone_title) ??
       "Chi phí chung dự án",
-    progress: Math.max(0, Math.min(100, Math.round(toNum(raw.progress, 0)))),
+    progress: Math.max(
+      0,
+      Math.min(
+        100,
+        Math.round(
+          toNum(
+            raw.computedProgress ?? raw.computed_progress ?? raw.progress,
+            0,
+          ),
+        ),
+      ),
+    ),
+    derivedStatus: toOptStr(raw.derivedStatus ?? raw.derived_status),
+    isOverdue: Boolean(raw.isOverdue ?? raw.is_overdue ?? false),
+    spentAmount,
+    approvedAmount,
     materialCost,
     laborCost,
     subcontractorCost,

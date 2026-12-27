@@ -165,9 +165,7 @@ export default function LaborAssignmentModal({
     setProjectDailyRate(String(Math.round(found.defaultDailyRate || 500000)));
     setDailyAllowance(String(Math.round(found.dailyAllowance || 0)));
     if (found.workerType === "INTERNAL_STAFF") {
-      setPayModel("MONTHLY_SALARY");
-    } else if (found.workerType === "SUBCONTRACTOR_LEAD") {
-      setPayModel("SUBCONTRACT");
+      setPayModel("MONTHLY_ALLOCATED");
     } else {
       setPayModel("DAILY_WAGE");
     }
@@ -218,11 +216,10 @@ export default function LaborAssignmentModal({
             code: newCode.trim() || undefined,
             fullName: trimmedName,
             workerType: newWorkerType,
-            role: roleOnProject.trim() || "Nhân sự thi công",
+            trade: roleOnProject.trim() || "Nhân sự thi công",
             department: newDepartment.trim() || teamName.trim(),
-            phone: newPhone.trim() || undefined,
+            phone: newPhone.trim() || null,
             defaultDailyRate: parsedDailyRate,
-            dailyAllowance: parsedAllowance,
             monthlySalary:
               newWorkerType === "INTERNAL_STAFF"
                 ? Math.max(0, Number(newMonthlySalary) || 0)
@@ -439,10 +436,8 @@ export default function LaborAssignmentModal({
                       setNewWorkerType(next);
                       setPayModel(
                         next === "INTERNAL_STAFF"
-                          ? "MONTHLY_SALARY"
-                          : next === "SUBCONTRACTOR_LEAD"
-                            ? "SUBCONTRACT"
-                            : "DAILY_WAGE",
+                          ? "MONTHLY_ALLOCATED"
+                          : "DAILY_WAGE",
                       );
                     }}
                   >
@@ -535,7 +530,7 @@ export default function LaborAssignmentModal({
                 />
               </div>
 
-              {payModel === "MONTHLY_SALARY" ? (
+              {payModel === "MONTHLY_ALLOCATED" ? (
                 <div className="space-y-1.5">
                   <Label className="text-xs">
                     {isEn

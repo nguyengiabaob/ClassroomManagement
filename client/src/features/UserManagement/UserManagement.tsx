@@ -92,10 +92,7 @@ export default function UserManagement() {
     const load = async () => {
       setLoading(true);
       try {
-        const list = await getWorkers(
-          { activeOnly: activeOnly ? true : undefined },
-          controller.signal,
-        );
+        const list = await getWorkers({ activeOnly }, controller.signal);
         if (mounted && !controller.signal.aborted) {
           setWorkers(list);
           setError("");
@@ -204,18 +201,14 @@ export default function UserManagement() {
         code: code.trim() || undefined,
         fullName: trimmedName,
         workerType,
-        role: role.trim() || "Nhân sự thi công",
-        department: department.trim() || undefined,
-        phone: phone.trim() || undefined,
-        email: email.trim() || undefined,
+        trade: role.trim() || "Nhân sự thi công",
+        department: department.trim() || null,
+        phone: phone.trim() || null,
         defaultDailyRate: Math.max(0, Number(defaultDailyRate) || 0),
         monthlySalary:
           workerType === "INTERNAL_STAFF"
             ? Math.max(0, Number(monthlySalary) || 0)
             : 0,
-        dailyAllowance: Math.max(0, Number(dailyAllowance) || 0),
-        bankAccount: bankAccount.trim() || null,
-        bankName: bankName.trim() || null,
         isActive,
         note: note.trim() || null,
       };

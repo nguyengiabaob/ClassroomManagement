@@ -267,8 +267,12 @@ export default function LaborSettlementsPanel({
                           {formatDateRange(item.periodStart, item.periodEnd, isEn)}
                         </strong>
                       </span>
+                      {item.workerCount > 0 && (
+                        <span>
+                          {item.workerCount} {isEn ? "workers" : "nhân sự"} ·
+                        </span>
+                      )}
                       <span>
-                        {item.workerCount} {isEn ? "workers" : "nhân sự"} ·{" "}
                         {Math.round(item.totalWorkUnits * 100) / 100}{" "}
                         {isEn ? "work units" : "công"}
                       </span>
@@ -282,19 +286,24 @@ export default function LaborSettlementsPanel({
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground tabular-nums">
-                      <span>
-                        {isEn ? "Base:" : "Công chính:"}{" "}
-                        {formatVnd(item.totalBaseCost)}
-                      </span>
-                      <span>
-                        {isEn ? "OT:" : "Tăng ca:"} {formatVnd(item.totalOtCost)}
-                      </span>
-                      <span>
-                        {isEn ? "Allowance:" : "Phụ cấp:"}{" "}
-                        {formatVnd(item.totalAllowance)}
-                      </span>
-                    </div>
+                    {(item.totalBaseCost > 0 ||
+                      item.totalOtCost > 0 ||
+                      item.totalAllowance > 0) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground tabular-nums">
+                        <span>
+                          {isEn ? "Base:" : "Công chính:"}{" "}
+                          {formatVnd(item.totalBaseCost)}
+                        </span>
+                        <span>
+                          {isEn ? "OT:" : "Tăng ca:"}{" "}
+                          {formatVnd(item.totalOtCost)}
+                        </span>
+                        <span>
+                          {isEn ? "Allowance:" : "Phụ cấp:"}{" "}
+                          {formatVnd(item.totalAllowance)}
+                        </span>
+                      </div>
+                    )}
 
                     {item.note && (
                       <p className="text-xs text-muted-foreground">{item.note}</p>

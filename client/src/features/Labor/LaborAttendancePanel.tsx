@@ -106,7 +106,7 @@ function resolveRowValues(
     status: "PRESENT",
     workUnits: 1,
     otHours: 0,
-    otType: "WEEKDAY",
+    otType: "NORMAL",
     allowanceAmount: assignment.dailyAllowance,
     milestoneId: null,
     note: "",
@@ -607,7 +607,7 @@ export default function LaborAttendancePanel({
                         </span>
                       </div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {assignment.payModel === "MONTHLY_SALARY"
+                        {assignment.payModel === "MONTHLY_ALLOCATED"
                           ? `${isEn ? "Alloc" : "Phân bổ"} ${assignment.monthlyAllocationPct}% (${formatVnd(assignment.monthlySalary)}/th)`
                           : `${formatVnd(assignment.projectDailyRate)}/${isEn ? "day" : "công"}`}
                       </div>

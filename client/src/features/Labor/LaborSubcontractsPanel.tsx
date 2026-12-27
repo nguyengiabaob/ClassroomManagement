@@ -193,26 +193,22 @@ export default function LaborSubcontractsPanel({
     try {
       const payload = {
         code: code.trim() || undefined,
-        title: title.trim(),
+        scopeTitle: title.trim(),
         subcontractorName: subcontractorName.trim(),
-        contactName: contactName.trim() || null,
-        phone: phone.trim() || null,
-        contractType,
+        pricingType: contractType,
         unit: unit.trim() || "Gói",
-        contractedQty:
+        contractQty:
           contractType === "UNIT_RATE"
             ? Math.max(0, Number(contractedQty) || 0)
-            : 1,
-        unitRate:
+            : null,
+        unitPrice:
           contractType === "UNIT_RATE"
             ? Math.max(0, Number(unitRate) || 0)
-            : finalValue,
+            : null,
         contractValue: finalValue,
         retentionPct: Math.max(0, Math.min(50, Number(retentionPct) || 0)),
         milestoneId: milestoneId === "none" ? null : Number(milestoneId),
         allocationId: allocationId === "auto" ? null : Number(allocationId),
-        startDate: startDate || null,
-        endDate: endDate || null,
         note: note.trim() || null,
       };
 
@@ -298,24 +294,34 @@ export default function LaborSubcontractsPanel({
 
     setSavingAcceptance(true);
     try {
+      const noteParts = [
+        accNo.trim() ? `[${accNo.trim()}]` : "",
+        accPeriodLabel.trim(),
+        accNote.trim(),
+      ].filter(Boolean);
       await createSubcontractAcceptance(acceptanceTarget.id, {
-        acceptanceNo: accNo.trim() || undefined,
         acceptanceDate: accDate,
-        periodLabel: accPeriodLabel.trim() || null,
-        completedQty:
-          acceptanceTarget.contractType === "UNIT_RATE"
-            ? Number(accCompletedQty) || 0
-            : undefined,
-        completionPct: acceptancePreview.effectivePct,
-        grossAmount: acceptancePreview.grossAmount,
+        acceptedQty:
+          acceptanceTarget.contractType === "UNIT_RATE" &&
+          accGrossAmount.trim() === ""
+            ? Number(accCompletedQty) || null
+            : null,
+        acceptedPct:
+          acceptanceTarget.contractType === "LUMP_SUM" &&
+          accGrossAmount.trim() === ""
+            ? Number(accCompletionPct) || null
+            : null,
+        grossAmount:
+          accGrossAmount.trim() !== ""
+            ? acceptancePreview.grossAmount
+            : null,
         milestoneId:
           accMilestoneId === "inherit"
             ? acceptanceTarget.milestoneId
             : accMilestoneId === "none"
               ? null
               : Number(accMilestoneId),
-        allocationId: acceptanceTarget.allocationId,
-        note: accNote.trim() || null,
+        note: noteParts.length > 0 ? noteParts.join(" · ") : null,
       });
       toast.success(
         isEn

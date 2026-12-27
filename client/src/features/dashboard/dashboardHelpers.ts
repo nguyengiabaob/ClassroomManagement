@@ -109,6 +109,7 @@ function normalizeHealth(value: unknown): PnlHealthStatus {
 function normalizeSeverity(value: unknown): PnlAlertSeverity {
   switch (String(value ?? "").trim().toUpperCase()) {
     case "CRITICAL":
+    case "DANGER":
     case "URGENT":
     case "ERROR":
     case "HIGH":
@@ -205,15 +206,18 @@ export function normalizePortfolioAlert(
     value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const projectId = toNullableNum(raw.projectId ?? raw.project_id);
   const code = toOptStr(raw.code) ?? "ALERT";
+  const rawCat = toOptStr(raw.category ?? raw.type)?.toUpperCase() ?? "";
   const category =
-    toOptStr(raw.category ?? raw.type)?.toLowerCase() ??
-    (code.includes("MATERIAL") || code.includes("STOCK")
+    rawCat === "MATERIAL" || code.includes("MATERIAL") || code.includes("STOCK")
       ? "material"
-      : code.includes("TASK") || code.includes("OVERDUE")
+      : rawCat === "SCHEDULE" ||
+          rawCat === "TASK" ||
+          code.includes("TASK") ||
+          code.includes("OVERDUE")
         ? "task"
-        : code.includes("APPROVAL")
+        : rawCat === "APPROVAL" || code.includes("APPROVAL")
           ? "approval"
-          : "pnl");
+          : "pnl";
   const projectName = toOptStr(raw.projectName ?? raw.project_name);
   const projectCode = toOptStr(raw.projectCode ?? raw.project_code);
   const message = toOptStr(raw.message ?? raw.detail) ?? "";

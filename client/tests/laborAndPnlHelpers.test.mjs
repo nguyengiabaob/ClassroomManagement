@@ -40,7 +40,7 @@ test("computeAttendanceCostPreview computes base, OT multipliers, allowance, and
     workUnits: 1,
     dailyRate: 800_000,
     otHours: 2,
-    otType: "WEEKDAY",
+    otType: "NORMAL",
     allowanceAmount: 50_000,
   });
   assert.equal(weekday.baseCost, 800_000);
@@ -116,49 +116,57 @@ test("labor normalizers handle camelCase and snake_case payloads and locked atte
   const worker = normalizeWorkerItem({
     id: 5,
     code: "NV-005",
-    full_name: "KS. Nguyễn Văn Nam",
-    worker_type: "INTERNAL_STAFF",
-    role: "Chỉ huy trưởng",
+    fullName: "KS. Nguyễn Văn Nam",
+    workerType: "INTERNAL_STAFF",
+    trade: "Chỉ huy trưởng",
     department: "Ban chỉ huy",
-    monthly_salary: 28_000_000,
-    default_daily_rate: 1_100_000,
-    daily_allowance: 80_000,
-    active_projects_count: 2,
-    active_project_names: ["Horizon Tower", "Green Plaza"],
+    monthlySalary: 28_000_000,
+    defaultDailyRate: 1_100_000,
+    activeProjectsCount: 2,
+    activeProjectNames: ["Horizon Tower", "Green Plaza"],
   });
   assert.equal(worker.id, 5);
   assert.equal(worker.workerType, "INTERNAL_STAFF");
+  assert.equal(worker.role, "Chỉ huy trưởng");
   assert.equal(worker.monthlySalary, 28_000_000);
   assert.equal(worker.activeProjectsCount, 2);
   assert.deepEqual(worker.activeProjectNames, ["Horizon Tower", "Green Plaza"]);
 
   const assignment = normalizeLaborAssignment({
     id: 14,
-    project_id: 7,
-    worker_id: 5,
-    worker: { code: "NV-005", full_name: "KS. Nguyễn Văn Nam", worker_type: "INTERNAL_STAFF" },
-    pay_model: "MONTHLY_SALARY",
-    project_daily_rate: 1_100_000,
-    monthly_allocation_pct: 60,
-    is_active: true,
+    projectId: 7,
+    workerId: 5,
+    workerCode: "NV-005",
+    workerFullName: "KS. Nguyễn Văn Nam",
+    workerTrade: "Chỉ huy trưởng",
+    workerType: "INTERNAL_STAFF",
+    workerMonthlySalary: 28_000_000,
+    payModel: "MONTHLY_ALLOCATED",
+    projectDailyRate: 1_100_000,
+    monthlyAllocationPct: 60,
+    isActive: true,
   });
   assert.equal(assignment.workerName, "KS. Nguyễn Văn Nam");
-  assert.equal(assignment.payModel, "MONTHLY_SALARY");
+  assert.equal(assignment.payModel, "MONTHLY_ALLOCATED");
+  assert.equal(assignment.monthlySalary, 28_000_000);
   assert.equal(assignment.monthlyAllocationPct, 60);
 
   const lockedAtt = normalizeDailyAttendance({
     id: 91,
-    project_id: 7,
-    assignment_id: 14,
-    work_date: "2026-12-20T00:00:00.000Z",
+    projectId: 7,
+    assignmentId: 14,
+    workerFullName: "KS. Nguyễn Văn Nam",
+    workDate: "2026-12-20T00:00:00.000Z",
     status: "PRESENT",
-    work_units: 1,
-    ot_hours: 2,
-    ot_type: "WEEKDAY",
-    computed_cost: 950_000,
-    settlement_id: 33,
+    workUnits: 1,
+    otHours: 2,
+    otType: "NORMAL",
+    computedCost: 950_000,
+    settlementId: 33,
   });
+  assert.equal(lockedAtt.workerName, "KS. Nguyễn Văn Nam");
   assert.equal(lockedAtt.workDate, "2026-12-20");
+  assert.equal(lockedAtt.otType, "NORMAL");
   assert.equal(lockedAtt.settlementId, 33);
   assert.equal(lockedAtt.isLocked, true);
 
@@ -180,29 +188,39 @@ test("labor normalizers handle camelCase and snake_case payloads and locked atte
 
   const subcontract = normalizeSubcontract({
     id: 8,
-    project_id: 7,
+    projectId: 7,
     code: "HDK-008",
-    title: "Khoán xây tô tầng 1-3",
-    subcontractor_name: "Tổ đội Minh Phát",
-    contract_type: "LUMP_SUM",
-    contract_value: 200_000_000,
-    retention_pct: 5,
+    scopeTitle: "Khoán xây tô tầng 1-3",
+    subcontractorName: "Tổ đội Minh Phát",
+    pricingType: "UNIT_RATE",
+    unit: "m2",
+    contractQty: 1000,
+    unitPrice: 200_000,
+    contractValue: 200_000_000,
+    retentionPct: 5,
+    status: "ACTIVE",
     acceptances: [
       {
         id: 101,
-        subcontract_id: 8,
-        project_id: 7,
-        acceptance_no: "NT-01",
-        acceptance_date: "2026-12-18",
-        gross_amount: 80_000_000,
-        retention_amount: 4_000_000,
-        net_payable_amount: 76_000_000,
+        subcontractId: 8,
+        acceptanceDate: "2026-12-18",
+        acceptedQty: 400,
+        acceptedPct: 40,
+        grossAmount: 80_000_000,
+        retentionAmount: 4_000_000,
+        netPayable: 76_000_000,
         status: "PAID",
       },
     ],
   });
+  assert.equal(subcontract.title, "Khoán xây tô tầng 1-3");
+  assert.equal(subcontract.contractType, "UNIT_RATE");
+  assert.equal(subcontract.contractedQty, 1000);
+  assert.equal(subcontract.unitRate, 200_000);
   assert.equal(subcontract.completionPct, 40);
   assert.equal(subcontract.totalNetPaid, 76_000_000);
+  assert.equal(subcontract.acceptances[0].netPayableAmount, 76_000_000);
+  assert.equal(subcontract.acceptances[0].completedQty, 400);
   assert.equal(subcontract.remainingContractValue, 120_000_000);
 
   const summary = normalizeProjectLaborSummary({
@@ -253,43 +271,47 @@ test("P&L / EVM normalizer, health/CPI helpers, overview extensions, and 6 expen
     projected_margin_pct: 13.3,
     health_status: "WATCH",
     alerts: [
-      { severity: "WARNING", code: "CPI_LOW", message: "CPI dưới 0.95" },
+      { severity: "danger", code: "CPI_LOW", message: "CPI dưới 0.90" },
     ],
-    cost_by_source: {
+    costBySource: {
       material: { paid: 2_500_000_000, approved: 150_000_000 },
       labor: { paid: 1_200_000_000, approved: 100_000_000 },
       subcontractor: { paid: 1_300_000_000, approved: 150_000_000 },
       manual: { paid: 200_000_000, approved: 0 },
     },
-    category_variance: [
+    categoryVariance: [
       {
-        allocation_id: 1,
-        category_code: "MAT",
+        allocationId: 1,
+        categoryCode: "MAT",
         name: "Vật tư xây dựng",
-        budget_amount: 2_000_000_000,
-        actual_amount: 2_500_000_000,
-        approved_amount: 150_000_000,
+        allocatedAmount: 2_000_000_000,
+        spentAmount: 2_500_000_000,
+        approvedAmount: 150_000_000,
+        variance: -500_000_000,
+        utilizationPct: 125,
+        isOverBudget: true,
       },
     ],
-    milestone_cost_breakdown: [
+    milestoneCostBreakdown: [
       {
-        milestone_id: 2,
+        milestoneId: 2,
         code: "M02",
         title: "Phần thô",
-        progress: 80,
-        material_cost: 1_800_000_000,
-        labor_cost: 900_000_000,
-        subcontractor_cost: 800_000_000,
-        manual_cost: 100_000_000,
+        computedProgress: 80,
+        derivedStatus: "IN_PROGRESS",
+        isOverdue: true,
+        spentAmount: 3_600_000_000,
+        approvedAmount: 200_000_000,
       },
     ],
-    monthly_spend_series: [
+    monthlySpendSeries: [
       {
         month: "2026-11",
         material: 1_000_000_000,
         labor: 500_000_000,
         subcontractor: 400_000_000,
         manual: 100_000_000,
+        total: 2_000_000_000,
       },
     ],
   });
@@ -297,9 +319,14 @@ test("P&L / EVM normalizer, health/CPI helpers, overview extensions, and 6 expen
   assert.equal(pnl.healthStatus, "WATCH");
   assert.equal(pnl.totalExposure, 6_200_000_000);
   assert.equal(pnl.alerts.length, 1);
+  assert.equal(pnl.alerts[0].severity, "CRITICAL");
   assert.equal(pnl.categoryVariance[0].isOverBudget, true);
   assert.equal(pnl.categoryVariance[0].variance, -500_000_000);
-  assert.equal(pnl.milestoneCostBreakdown[0].totalCost, 3_600_000_000);
+  assert.equal(pnl.milestoneCostBreakdown[0].progress, 80);
+  assert.equal(pnl.milestoneCostBreakdown[0].isOverdue, true);
+  assert.equal(pnl.milestoneCostBreakdown[0].spentAmount, 3_600_000_000);
+  assert.equal(pnl.milestoneCostBreakdown[0].approvedAmount, 200_000_000);
+  assert.equal(pnl.milestoneCostBreakdown[0].totalCost, 3_800_000_000);
   assert.equal(pnl.monthlySpendSeries[0].total, 2_000_000_000);
 
   assert.equal(getHealthStatusMeta("AT_RISK", false).tone, "at_risk");
@@ -396,11 +423,10 @@ test("normalizePortfolioSummary normalizes KPIs, costBySource, taskSummary, proj
     ],
     alerts: [
       {
-        severity: "CRITICAL",
-        code: "PROJECT_AT_RISK",
-        project_id: 7,
-        project_code: "HRZ-01",
-        project_name: "Horizon Tower",
+        severity: "danger",
+        category: "BUDGET",
+        projectId: 7,
+        projectName: "Horizon Tower",
         message: "Dự báo vượt dự toán 8%",
       },
     ],
