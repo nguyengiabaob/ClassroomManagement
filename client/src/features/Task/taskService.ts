@@ -12,6 +12,7 @@ export * from "./taskMappers";
 
 export interface GetTasksParams {
   projectId?: number;
+  milestoneId?: number;
   search?: string;
   status?: BackendTaskStatus;
   type?: BackendTaskType;
@@ -38,6 +39,7 @@ export interface CreateTaskData {
   priority?: BackendTaskPriority;
   assigneeId?: number | null;
   parentTaskId?: number | null;
+  milestoneId?: number | null;
   labels?: string[];
   dueDate?: string | null;
   storyPoints?: number | null;

@@ -27,6 +27,7 @@ export interface BackendTaskItem {
   assigneeId: number | null;
   reporterId: number | null;
   parentTaskId: number | null;
+  milestoneId: number | null;
   labels: string[];
   dueDate: string;
   storyPoints: number | null;
@@ -316,6 +317,7 @@ export function normalizeBackendTask(value: unknown): BackendTaskItem {
     parentTaskId: toNullablePositiveInt(
       raw.parentTaskId ?? raw.parentId ?? raw.parent_task_id,
     ),
+    milestoneId: toNullablePositiveInt(raw.milestoneId ?? raw.milestone_id),
     labels: toStringList(raw.labels),
     dueDate: toIsoDateOnly(raw.dueDate ?? raw.due_date),
     storyPoints,

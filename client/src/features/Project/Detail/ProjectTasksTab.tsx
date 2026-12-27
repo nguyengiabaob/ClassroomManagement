@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Flag,
   Layers,
   List,
   Pencil,
@@ -24,6 +25,7 @@ import {
   Table2,
   Trash2,
   UserCheck,
+  X,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -81,6 +83,7 @@ import {
   type ProjectItem,
   type ProjectUserOption,
 } from "../projectService";
+import type { ProjectMilestoneItem } from "../projectOverviewService";
 import {
   loadProjectTaskSettings,
   PROJECT_TASK_SETTINGS_EVENT,
@@ -119,6 +122,10 @@ export interface ProjectTask {
 
 interface ProjectTasksTabProps {
   project: ProjectItem;
+  milestones?: ProjectMilestoneItem[];
+  selectedMilestoneId?: number | null;
+  onMilestoneFilterChange?: (milestoneId: number | null) => void;
+  onTasksChanged?: () => void;
   onOpenSettings?: () => void;
 }
 
@@ -192,6 +199,10 @@ function toLegacyNavTask(
 
 export default function ProjectTasksTab({
   project,
+  milestones = [],
+  selectedMilestoneId = null,
+  onMilestoneFilterChange,
+  onTasksChanged,
   onOpenSettings,
 }: ProjectTasksTabProps) {
   const navigate = useNavigate();
@@ -236,6 +247,7 @@ export default function ProjectTasksTab({
   const [priority, setPriority] = useState<BackendTaskPriority>("MEDIUM");
   const [assigneeId, setAssigneeId] = useState<string>("unassigned");
   const [parentTaskId, setParentTaskId] = useState<string>("none");
+  const [milestoneId, setMilestoneId] = useState<string>("none");
   const [dueDate, setDueDate] = useState("");
   const [storyPoints, setStoryPoints] = useState("");
 
@@ -284,7 +296,14 @@ export default function ProjectTasksTab({
   useEffect(() => {
     const controller = new AbortController();
 
-    getTasks({ projectId: project.id, pageSize: 200 }, controller.signal)
+    getTasks(
+      {
+        projectId: project.id,
+        milestoneId: selectedMilestoneId ?? undefined,
+        pageSize: 200,
+      },
+      controller.signal,
+    )
       .then((res) => {
         if (!controller.signal.aborted) {
           setTasks(res.data);
@@ -303,7 +322,7 @@ export default function ProjectTasksTab({
       });
 
     return () => controller.abort();
-  }, [project.id, reloadTick, isEn]);
+  }, [project.id, selectedMilestoneId, reloadTick, isEn]);
 
   // Fetch assignable users from backend
   useEffect(() => {
@@ -328,6 +347,18 @@ export default function ProjectTasksTab({
     return map;
   }, [users]);
 
+  const milestoneMap = useMemo(() => {
+    const map = new Map<number, ProjectMilestoneItem>();
+    for (const m of milestones) {
+      map.set(m.id, m);
+    }
+    return map;
+  }, [milestones]);
+
+  const activeMilestone = selectedMilestoneId
+    ? milestoneMap.get(selectedMilestoneId) ?? null
+    : null;
+
   const resolveAssigneeName = useCallback(
     (task: BackendTaskItem): string => {
       if (!task.assigneeId) return isEn ? "Unassigned" : "Chưa phân công";
@@ -344,9 +375,12 @@ export default function ProjectTasksTab({
   const hiddenStatusCount =
     BACKEND_TASK_STATUSES.length - visibleStatusList.length;
 
-  // Base set of tasks respecting showSubtasks and visibleStatuses
+  // Base set of tasks respecting milestone filter, showSubtasks and visibleStatuses
   const baseTasks = useMemo(() => {
     return tasks.filter((task) => {
+      if (selectedMilestoneId && task.milestoneId !== selectedMilestoneId) {
+        return false;
+      }
       if (!settings.visibleStatuses[task.status]) return false;
       if (
         !settings.showSubtasks &&
@@ -356,7 +390,7 @@ export default function ProjectTasksTab({
       }
       return true;
     });
-  }, [tasks, settings.visibleStatuses, settings.showSubtasks]);
+  }, [tasks, selectedMilestoneId, settings.visibleStatuses, settings.showSubtasks]);
 
   const counts = useMemo(() => {
     const total = tasks.length;
@@ -492,6 +526,7 @@ export default function ProjectTasksTab({
     setPriority(settings.defaultPriority);
     setAssigneeId("unassigned");
     setParentTaskId("none");
+    setMilestoneId(selectedMilestoneId ? String(selectedMilestoneId) : "none");
     setDueDate("");
     setStoryPoints("");
     setIsFormOpen(true);
@@ -506,6 +541,7 @@ export default function ProjectTasksTab({
     setPriority(task.priority);
     setAssigneeId(task.assigneeId ? String(task.assigneeId) : "unassigned");
     setParentTaskId(task.parentTaskId ? String(task.parentTaskId) : "none");
+    setMilestoneId(task.milestoneId ? String(task.milestoneId) : "none");
     setDueDate(task.dueDate);
     setStoryPoints(
       task.storyPoints !== null && task.storyPoints !== undefined
@@ -528,12 +564,14 @@ export default function ProjectTasksTab({
         type: settings.defaultType,
         priority: settings.defaultPriority,
         status: "TODO",
+        milestoneId: selectedMilestoneId ?? undefined,
       });
       setQuickSummary("");
       toast.success(
         isEn ? `Created "${trimmed}"` : `Đã thêm công việc "${trimmed}"`,
       );
       triggerReload();
+      onTasksChanged?.();
     } catch (error) {
       toast.error(getTaskError(error, isEn));
     } finally {
@@ -559,6 +597,10 @@ export default function ProjectTasksTab({
       parentTaskId !== "none" && Number.isInteger(Number(parentTaskId))
         ? Number(parentTaskId)
         : null;
+    const parsedMilestone =
+      milestoneId !== "none" && Number.isInteger(Number(milestoneId))
+        ? Number(milestoneId)
+        : null;
     const parsedPoints =
       storyPoints.trim() === ""
         ? null
@@ -577,6 +619,7 @@ export default function ProjectTasksTab({
           priority,
           assigneeId: parsedAssignee,
           parentTaskId: parsedParent,
+          milestoneId: parsedMilestone,
           dueDate: dueDate || null,
           storyPoints: parsedPoints,
         });
@@ -595,6 +638,7 @@ export default function ProjectTasksTab({
           priority,
           assigneeId: parsedAssignee,
           parentTaskId: parsedParent,
+          milestoneId: parsedMilestone,
           dueDate: dueDate || null,
           storyPoints: parsedPoints,
         });
@@ -608,6 +652,7 @@ export default function ProjectTasksTab({
       setIsFormOpen(false);
       setEditingTask(null);
       triggerReload();
+      onTasksChanged?.();
     } catch (error) {
       toast.error(getTaskError(error, isEn));
     } finally {
@@ -633,6 +678,7 @@ export default function ProjectTasksTab({
           ? `Moved ${target.key} to "${nextUiStatus}"`
           : `Đã chuyển ${target.key} sang "${nextUiStatus}"`,
       );
+      onTasksChanged?.();
     } catch (error) {
       toast.error(getTaskError(error, isEn));
     }
@@ -653,6 +699,7 @@ export default function ProjectTasksTab({
           ? `Updated ${task.key} priority to ${backendPriorityLabel(nextPriority, true)}`
           : `Đã đổi ưu tiên ${task.key} sang ${backendPriorityLabel(nextPriority, false)}`,
       );
+      onTasksChanged?.();
     } catch (error) {
       toast.error(getTaskError(error, isEn));
     }
@@ -670,6 +717,7 @@ export default function ProjectTasksTab({
           : `Đã xóa công việc "${deletingTask.summary}"`,
       );
       setDeletingTask(null);
+      onTasksChanged?.();
     } catch (error) {
       toast.error(getTaskError(error, isEn));
     } finally {
@@ -994,13 +1042,16 @@ export default function ProjectTasksTab({
                 {isEn ? "Subtasks hidden" : "Đang ẩn việc con"}
               </button>
             )}
-            {(searchQuery.trim() !== "" || statusFilter !== "ALL") && (
+            {(searchQuery.trim() !== "" ||
+              statusFilter !== "ALL" ||
+              selectedMilestoneId !== null) && (
               <button
                 type="button"
                 className="project-tasks-clear-btn"
                 onClick={() => {
                   setSearchQuery("");
                   setStatusFilter("ALL");
+                  onMilestoneFilterChange?.(null);
                 }}
               >
                 {isEn ? "Clear filters" : "Xóa bộ lọc"}
@@ -1008,6 +1059,61 @@ export default function ProjectTasksTab({
             )}
           </div>
         </div>
+
+        {/* Milestone Filter Bar */}
+        {(milestones.length > 0 || activeMilestone) && onMilestoneFilterChange && (
+          <div className="project-tasks-milestone-bar">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#36333c]">
+                <Flag size={13} className="text-[#2563eb]" aria-hidden="true" />
+                <span>{isEn ? "Milestone:" : "Mốc thi công:"}</span>
+              </span>
+              <Select
+                value={selectedMilestoneId ? String(selectedMilestoneId) : "ALL"}
+                onValueChange={(val) => {
+                  if (!val || val === "ALL") {
+                    onMilestoneFilterChange(null);
+                  } else {
+                    onMilestoneFilterChange(Number(val));
+                  }
+                }}
+              >
+                <SelectTrigger className="h-8 w-[240px] bg-white text-xs">
+                  <SelectValue>
+                    {activeMilestone
+                      ? `${activeMilestone.code} · ${activeMilestone.title}`
+                      : isEn
+                        ? "All milestones"
+                        : "Tất cả mốc thi công"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">
+                    {isEn ? "All milestones" : "Tất cả mốc thi công"}
+                  </SelectItem>
+                  {milestones.map((m) => (
+                    <SelectItem key={m.id} value={String(m.id)}>
+                      {m.code} · {m.title} ({m.doneTasks}/{m.totalTasks})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {activeMilestone && (
+                <button
+                  type="button"
+                  onClick={() => onMilestoneFilterChange(null)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-2.5 py-1 text-[11.5px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe]"
+                >
+                  <span>
+                    {activeMilestone.code}: {activeMilestone.title}
+                  </span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Loading / Error / Empty / Data Views */}
@@ -1129,6 +1235,12 @@ export default function ProjectTasksTab({
                     {cols.storyPoints && task.storyPoints !== null && (
                       <span className="rounded-full border border-[#e6e4de] bg-[#faf8f4] px-2 py-0.5 text-[11px] font-medium text-[#5f6368] tabular-nums">
                         {task.storyPoints} pts
+                      </span>
+                    )}
+                    {task.milestoneId && milestoneMap.get(task.milestoneId) && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-2 py-0.5 text-[11px] font-semibold text-[#1d4ed8] tabular-nums">
+                        <Flag size={10.5} aria-hidden="true" />
+                        {milestoneMap.get(task.milestoneId)?.code}
                       </span>
                     )}
                   </div>
@@ -1297,6 +1409,15 @@ export default function ProjectTasksTab({
                                     </span>
                                   </>
                                 )}
+                                {task.milestoneId &&
+                                  milestoneMap.get(task.milestoneId) && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-semibold text-[#1d4ed8]">
+                                        {milestoneMap.get(task.milestoneId)?.code}
+                                      </span>
+                                    </>
+                                  )}
                               </span>
                             )}
                           </span>
@@ -1733,6 +1854,57 @@ export default function ProjectTasksTab({
                     </Select>
                   </div>
                 </div>
+
+                {/* Milestone linkage */}
+                {milestones.length > 0 && (
+                  <div className="task-modal__field">
+                    <label
+                      htmlFor="task-milestone-select"
+                      className="task-modal__label flex items-center gap-1.5"
+                    >
+                      <Flag size={13} aria-hidden="true" />
+                      <span>
+                        {isEn
+                          ? "Construction Milestone (optional)"
+                          : "Mốc thi công (tùy chọn)"}
+                      </span>
+                    </label>
+                    <Select
+                      value={milestoneId}
+                      onValueChange={(val) => val && setMilestoneId(val)}
+                    >
+                      <SelectTrigger
+                        id="task-milestone-select"
+                        className="w-full bg-white text-[13px]"
+                      >
+                        <SelectValue>
+                          {milestoneId === "none"
+                            ? isEn
+                              ? "Not linked to a milestone"
+                              : "Không gắn mốc thi công"
+                            : (() => {
+                                const m = milestoneMap.get(Number(milestoneId));
+                                return m
+                                  ? `${m.code} · ${m.title}`
+                                  : `#${milestoneId}`;
+                              })()}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">
+                          {isEn
+                            ? "Not linked to a milestone"
+                            : "Không gắn mốc thi công"}
+                        </SelectItem>
+                        {milestones.map((m) => (
+                          <SelectItem key={m.id} value={String(m.id)}>
+                            {m.code} · {m.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 {/* Due Date & Story Points */}
                 <div className="grid gap-4 sm:grid-cols-2">

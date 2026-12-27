@@ -16,6 +16,8 @@ export interface CreateProjectData {
   progress?: number;
   budget?: number;
   expectedPersonnel?: number;
+  startDate?: string | null;
+  plannedEndDate?: string | null;
   imageUrl?: string;
   managerIds?: number[];
   participantIds?: number[];
@@ -38,6 +40,8 @@ export interface ProjectItem {
   progress: number;
   budget: number;
   expectedPersonnel: number;
+  startDate?: string | null;
+  plannedEndDate?: string | null;
   image?: string;
   imageUrl?: string;
   description?: string | null;
@@ -79,6 +83,17 @@ function unwrap(value: unknown): unknown {
 function toOptionalPositiveInt(value: unknown): number | undefined {
   const num = Number(value);
   return Number.isInteger(num) && num > 0 ? num : undefined;
+}
+
+function toOptionalIsoDate(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
 }
 
 export function toProject(value: unknown): ProjectItem {
@@ -139,6 +154,10 @@ export function toProject(value: unknown): ProjectItem {
     progress,
     budget,
     expectedPersonnel,
+    startDate: toOptionalIsoDate(row.startDate ?? row.start_date),
+    plannedEndDate: toOptionalIsoDate(
+      row.plannedEndDate ?? row.planned_end_date,
+    ),
     image: rawImage,
     imageUrl: rawImage,
     description:
@@ -177,6 +196,13 @@ export function toProjectData(values: NewProjectValues): CreateProjectData {
     expectedPersonnel: values.teamSize,
     imageUrl: values.image?.trim() ?? "",
   };
+
+  if (values.startDate !== undefined) {
+    payload.startDate = values.startDate?.trim() || null;
+  }
+  if (values.plannedEndDate !== undefined) {
+    payload.plannedEndDate = values.plannedEndDate?.trim() || null;
+  }
 
   if (values.managerIds !== undefined) {
     payload.managerIds = parseMemberIds(values.managerIds);

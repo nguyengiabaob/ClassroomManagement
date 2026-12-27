@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSelector } from "react-redux";
 import { Link, useLocation, useParams } from "react-router";
 import { toast } from "sonner";
 import AddProjectModal, { type NewProjectValues } from "../AddProjectModal";
 import {
+  canManageProject,
   getProjectById,
   getProjectError,
   toProject,
@@ -11,24 +13,30 @@ import {
   type ProjectItem,
 } from "../projectService";
 import {
+  buildFallbackOverview,
+  formatDateRange,
+  formatVnd,
+  getOverviewError,
+  getProjectOverview,
+  type ProjectOverviewData,
+} from "../projectOverviewService";
+import {
+  AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
-  Banknote,
-  CheckCircle2,
+  CalendarDays,
   ChevronRight,
   Clock,
-  CloudSun,
   FileText,
   HardHat,
-  Layers,
   LayoutDashboard,
   ListChecks,
   MapPin,
   Package,
   Pencil,
+  RefreshCw,
   Settings2,
   Share2,
-  ShieldCheck,
   TrendingUp,
   UsersRound,
 } from "lucide-react";
@@ -38,10 +46,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useLanguage } from "@/features/Language/LanguageContext";
+import MaterialsPage from "@/features/Materials/MaterialsPage";
+import type { RootState } from "@/redux/store";
 import EmployeeManager from "./employeeManager";
+import ProjectBudgetSection from "./ProjectBudgetSection";
+import ProjectExpensesSheet from "./ProjectExpensesSheet";
+import ProjectMilestonesSection from "./ProjectMilestonesSection";
 import ProjectSettingsTab from "./ProjectSettingsTab";
 import ProjectTasksTab from "./ProjectTasksTab";
-import MaterialsPage from "@/features/Materials/MaterialsPage";
 import "./ProjectDetail.css";
 
 type ProjectTabId =
@@ -59,6 +71,24 @@ type StatusTone = {
   ink: string;
   track: string;
 };
+
+interface SessionUserFallback {
+  id?: number;
+  role?: string;
+}
+
+function readStoredSessionUser(): SessionUserFallback {
+  try {
+    const raw = localStorage.getItem("user_session");
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object"
+      ? (parsed as SessionUserFallback)
+      : {};
+  } catch {
+    return {};
+  }
+}
 
 function getProjectStatusTone(status: string, progress: number): StatusTone {
   const s = status.toLowerCase();
@@ -119,6 +149,33 @@ export default function ProjectDetail() {
   const { language } = useLanguage();
   const isEn = language.toLowerCase().startsWith("en");
   const [activeTab, setActiveTab] = useState<ProjectTabId>("overview");
+  const { projectId } = useParams<{ projectId: string }>();
+  const [milestoneFilterState, setMilestoneFilterState] = useState<{
+    projectId: string;
+    milestoneId: number | null;
+  }>({ projectId: projectId ?? "", milestoneId: null });
+  const selectedMilestoneId =
+    milestoneFilterState.projectId === (projectId ?? "")
+      ? milestoneFilterState.milestoneId
+      : null;
+  const setSelectedMilestoneId = useCallback(
+    (milestoneId: number | null) => {
+      setMilestoneFilterState({ projectId: projectId ?? "", milestoneId });
+    },
+    [projectId],
+  );
+  const [expensesSheetOpen, setExpensesSheetOpen] = useState(false);
+  const [expensesAllocationFilter, setExpensesAllocationFilter] =
+    useState<string>("ALL");
+
+  const reduxUser = useSelector((state: RootState) => state.users);
+  const currentUser = useMemo(() => {
+    const fallback = readStoredSessionUser();
+    return {
+      id: reduxUser.id ?? fallback.id,
+      role: reduxUser.role || fallback.role || "",
+    };
+  }, [reduxUser.id, reduxUser.role]);
 
   const projectTabs: Array<{
     id: ProjectTabId;
@@ -164,7 +221,6 @@ export default function ProjectDetail() {
     },
   ];
 
-  const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const stateProject = useMemo(() => {
     const raw = (location.state as { project?: unknown } | null)?.project;
@@ -185,31 +241,73 @@ export default function ProjectDetail() {
 
   const [result, setResult] = useState<{
     id: string;
-    project?: ProjectItem;
+    overview?: ProjectOverviewData;
     error?: string;
+    overviewWarning?: string;
   }>();
   const [reload, setReload] = useState(0);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
+  const refreshOverview = useCallback(() => {
+    setReload((value) => value + 1);
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
-    getProjectById(projectId ?? "", controller.signal)
-      .then((project) => {
+    const normalizedId = projectId ?? "";
+
+    const load = async () => {
+      try {
+        const overview = await getProjectOverview(
+          normalizedId,
+          controller.signal,
+        );
         if (!controller.signal.aborted) {
-          setResult({ id: projectId ?? "", project: project ?? stateProject });
+          setResult({ id: normalizedId, overview });
         }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          if (stateProject) {
-            setResult({ id: projectId ?? "", project: stateProject });
-          } else {
-            setResult({ id: projectId ?? "", error: getProjectError(error) });
+        return;
+      } catch (overviewError: unknown) {
+        if (controller.signal.aborted) return;
+
+        // Graceful fallback to getProjectById / location.state without faking milestones or spend
+        const warningMsg = getOverviewError(overviewError, isEn);
+        try {
+          const fallbackProject =
+            (await getProjectById(normalizedId, controller.signal)) ??
+            stateProject;
+          if (!controller.signal.aborted) {
+            if (fallbackProject) {
+              setResult({
+                id: normalizedId,
+                overview: buildFallbackOverview(fallbackProject),
+                overviewWarning: warningMsg,
+              });
+            } else {
+              setResult({ id: normalizedId });
+            }
+          }
+        } catch (projectError: unknown) {
+          if (!controller.signal.aborted) {
+            if (stateProject) {
+              setResult({
+                id: normalizedId,
+                overview: buildFallbackOverview(stateProject),
+                overviewWarning: warningMsg,
+              });
+            } else {
+              setResult({
+                id: normalizedId,
+                error: getProjectError(projectError, isEn),
+              });
+            }
           }
         }
-      });
+      }
+    };
+
+    void load();
     return () => controller.abort();
-  }, [projectId, reload, stateProject]);
+  }, [projectId, reload, stateProject, isEn]);
 
   const retry = () => {
     setResult(undefined);
@@ -217,13 +315,27 @@ export default function ProjectDetail() {
   };
 
   const isCurrentResult = result?.id === (projectId ?? "");
-  const project = (isCurrentResult ? result?.project : undefined) ?? stateProject;
+  const fallbackStateOverview = useMemo(
+    () => (stateProject ? buildFallbackOverview(stateProject) : undefined),
+    [stateProject],
+  );
+  const overview =
+    (isCurrentResult ? result?.overview : undefined) ?? fallbackStateOverview;
+  const project = overview?.project;
+  const overviewWarning = isCurrentResult ? result?.overviewWarning : undefined;
+
+  const canManage = useMemo(
+    () => canManageProject(currentUser, project),
+    [currentUser, project],
+  );
 
   if (!project && !isCurrentResult) {
     return (
       <div className="project-detail-app">
         <main className="project-detail-content">
-          <p role="status">Đang tải chi tiết dự án...</p>
+          <p role="status">
+            {isEn ? "Loading project details..." : "Đang tải chi tiết dự án..."}
+          </p>
         </main>
       </div>
     );
@@ -235,7 +347,7 @@ export default function ProjectDetail() {
         <main className="project-detail-content">
           <p role="alert">{result.error}</p>
           <div className="project-detail-state-actions">
-            <Button onClick={retry}>Thử lại</Button>
+            <Button onClick={retry}>{isEn ? "Retry" : "Thử lại"}</Button>
             <Link to="/projects" className="project-detail-back-link">
               <ArrowLeft size={15} aria-hidden="true" />
               {isEn ? "Back to Projects" : "Quay lại danh sách dự án"}
@@ -246,12 +358,16 @@ export default function ProjectDetail() {
     );
   }
 
-  if (!project) {
+  if (!project || !overview) {
     return (
       <div className="project-detail-app">
         <main className="project-detail-content">
-          <h1>Không tìm thấy dự án</h1>
-          <p role="alert">Mã dự án {projectId} không tồn tại.</p>
+          <h1>{isEn ? "Project not found" : "Không tìm thấy dự án"}</h1>
+          <p role="alert">
+            {isEn
+              ? `Project code ${projectId} does not exist.`
+              : `Mã dự án ${projectId} không tồn tại.`}
+          </p>
           <Link to="/projects" className="project-detail-back-link">
             <ArrowLeft size={15} aria-hidden="true" />
             {isEn ? "Back to Projects" : "Quay lại danh sách dự án"}
@@ -261,118 +377,76 @@ export default function ProjectDetail() {
     );
   }
 
+  const { budgetSummary, milestones, taskSummary, progressSource } = overview;
+
   const handleUpdate = async (values: NewProjectValues) => {
     try {
       await updateProject(project.id, toProjectData(values));
     } catch (error) {
-      throw new Error(getProjectError(error));
+      throw new Error(getProjectError(error, isEn));
     }
     setIsEditOpen(false);
-    toast.success("Đã cập nhật dự án");
-    retry();
+    toast.success(isEn ? "Project updated" : "Đã cập nhật dự án");
+    refreshOverview();
   };
 
   const handleExport = () => {
+    const milestoneLines =
+      milestones.length > 0
+        ? milestones.map(
+            (m) =>
+              `  - ${m.code} ${m.title} (${m.weight}%): ${m.computedProgress}% (${m.doneTasks}/${m.totalTasks} tasks)`,
+          )
+        : ["  - Chưa thiết lập mốc thi công"];
+
+    const allocationLines =
+      budgetSummary.allocations.length > 0
+        ? budgetSummary.allocations.map(
+            (a) =>
+              `  - ${a.categoryCode} ${a.name}: Phân bổ ${formatVnd(a.allocatedAmount)} | Thực chi ${formatVnd(a.spentAmount)} (${a.utilizationPct}%)`,
+          )
+        : ["  - Chưa thiết lập cơ cấu phân bổ ngân sách"];
+
     const report = [
       project.name,
       project.projectCode,
       project.location,
       project.status,
-      `Tiến độ: ${project.progress}%`,
-      `${project.leftLabel}: ${project.leftValue}`,
+      `Tiến độ: ${project.progress}% (${progressSource === "MILESTONES" ? "Tự động từ mốc thi công" : "Cập nhật thủ công"})`,
+      `Tổng ngân sách: ${formatVnd(budgetSummary.totalBudget)}`,
+      `Đã giải ngân: ${formatVnd(budgetSummary.disbursedTotal)} (${budgetSummary.disbursementPct}%)`,
+      `Hạn mức còn lại: ${formatVnd(budgetSummary.remainingBudget)}`,
       `${project.rightLabel}: ${project.rightValue}`,
+      "Mốc thi công:",
+      ...milestoneLines,
+      "Cơ cấu phân bổ ngân sách:",
+      ...allocationLines,
     ].join("\n");
     const blob = new Blob([report], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
 
     anchor.href = url;
-    anchor.download = `${project.id}-report.txt`;
+    anchor.download = `${project.projectCode || project.id}-report.txt`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
 
-  const formatVnd = (amount: number) =>
-    `${new Intl.NumberFormat("vi-VN").format(Math.max(0, Math.round(amount)))} VNĐ`;
+  const handleSelectMilestoneTasks = (milestoneId: number) => {
+    setSelectedMilestoneId(milestoneId);
+    setActiveTab("tasks");
+  };
 
-  const disbursedBudget = project.budget * (project.progress / 100);
-  const remainingBudget = Math.max(0, project.budget - disbursedBudget);
+  const handleOpenExpenses = (allocationId?: number) => {
+    setExpensesAllocationFilter(allocationId ? String(allocationId) : "ALL");
+    setExpensesSheetOpen(true);
+  };
+
   const engineersCount = Math.max(
     1,
     Math.round(project.expectedPersonnel * 0.18),
   );
   const workersCount = Math.max(0, project.expectedPersonnel - engineersCount);
-
-  const milestones = [
-    {
-      step: "01",
-      title: "Chuẩn bị mặt bằng & Pháp lý công trình",
-      detail: "Khảo sát địa chất, cấp phép xây dựng và bàn giao mốc giới",
-      threshold: 25,
-      prevThreshold: 0,
-    },
-    {
-      step: "02",
-      title: "Thi công móng & Hạng mục ngầm",
-      detail: "Ép cọc đại trà, đài móng bê tông cốt thép và hầm kỹ thuật",
-      threshold: 55,
-      prevThreshold: 25,
-    },
-    {
-      step: "03",
-      title: "Kết cấu phần thân & Hệ thống cơ điện (M&E)",
-      detail: "Đổ bê tông sàn các tầng, lắp đặt trục kỹ thuật điện - nước - PCCC",
-      threshold: 85,
-      prevThreshold: 55,
-    },
-    {
-      step: "04",
-      title: "Hoàn thiện kiến trúc & Nghiệm thu bàn giao",
-      detail: "Ốp lát, sơn hoàn thiện, chạy thử liên động và bàn giao chủ đầu tư",
-      threshold: 100,
-      prevThreshold: 85,
-    },
-  ].map((item) => {
-    const span = item.threshold - item.prevThreshold;
-    const rawPhaseProgress =
-      ((project.progress - item.prevThreshold) / span) * 100;
-    const phaseProgress = Math.max(0, Math.min(100, Math.round(rawPhaseProgress)));
-    const state: "done" | "active" | "upcoming" =
-      phaseProgress >= 100
-        ? "done"
-        : phaseProgress > 0 || (project.progress === 0 && item.step === "01")
-          ? "active"
-          : "upcoming";
-    const label =
-      state === "done"
-        ? "Hoàn thành"
-        : state === "active"
-          ? `Đang triển khai · ${phaseProgress}%`
-          : "Sắp tới";
-
-    return { ...item, phaseProgress, state, label };
-  });
-
-  const budgetAllocations = [
-    {
-      label: "Vật tư kết cấu (Bê tông & Cốt thép)",
-      share: 48,
-      amount: formatVnd(project.budget * 0.48),
-      tone: "is-gold" as const,
-    },
-    {
-      label: "Hệ thống cơ điện & PCCC (M&E)",
-      share: 27,
-      amount: formatVnd(project.budget * 0.27),
-      tone: "is-blue" as const,
-    },
-    {
-      label: "Nhân công & Vận hành hiện trường",
-      share: 25,
-      amount: formatVnd(project.budget * 0.25),
-      tone: "is-emerald" as const,
-    },
-  ];
 
   const statusTone = getProjectStatusTone(project.status, project.progress);
 
@@ -380,6 +454,25 @@ export default function ProjectDetail() {
     "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1000&q=85";
   const coverImage =
     project.image?.trim() || project.imageUrl?.trim() || defaultCover;
+
+  const progressSourceLabel =
+    progressSource === "MILESTONES" && milestones.length > 0
+      ? isEn
+        ? `Auto from ${milestones.length} milestones`
+        : `Tự động từ ${milestones.length} mốc`
+      : isEn
+        ? "Manual update"
+        : "Cập nhật thủ công";
+
+  const clampedDisbursementPct = Math.max(
+    0,
+    Math.min(100, Math.round(budgetSummary.disbursementPct)),
+  );
+  const scheduleLabel = formatDateRange(
+    project.startDate,
+    project.plannedEndDate,
+    isEn,
+  );
 
   return (
     <div
@@ -399,38 +492,87 @@ export default function ProjectDetail() {
           <div className="project-detail-top-nav">
             <Link to="/projects" className="project-detail-back-link">
               <ArrowLeft size={15} aria-hidden="true" />
-              <span>{isEn ? "Back to Projects" : "Quay lại danh sách dự án"}</span>
+              <span>
+                {isEn ? "Back to Projects" : "Quay lại danh sách dự án"}
+              </span>
             </Link>
           </div>
+
+          {overviewWarning && (
+            <div className="project-overview-warning-banner" role="alert">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={15} className="shrink-0" aria-hidden="true" />
+                <span>
+                  {isEn
+                    ? `Live milestones & budget overview unavailable (${overviewWarning}). Showing base project info without estimated figures.`
+                    : `Chưa tải được dữ liệu mốc thi công & ngân sách chi tiết (${overviewWarning}). Đang hiển thị thông tin dự án cơ bản.`}
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={refreshOverview}
+                className="h-7.5 shrink-0 gap-1.5 text-xs"
+              >
+                <RefreshCw size={12.5} aria-hidden="true" />
+                <span>{isEn ? "Retry" : "Thử lại"}</span>
+              </Button>
+            </div>
+          )}
 
           <div className="project-detail-title-row">
             <div className="project-detail-title-copy">
               <div className="project-detail-badges">
-                <Badge variant="secondary" className="project-detail-code-badge">
+                <Badge
+                  variant="secondary"
+                  className="project-detail-code-badge"
+                >
                   {project.projectCode}
                 </Badge>
-                <Badge variant="outline" className="project-detail-status-badge">
-                  <span className="project-detail-status-dot" aria-hidden="true" />
+                <Badge
+                  variant="outline"
+                  className="project-detail-status-badge"
+                >
+                  <span
+                    className="project-detail-status-dot"
+                    aria-hidden="true"
+                  />
                   {project.status}
                 </Badge>
               </div>
               <h1>{project.name}</h1>
               <div className="project-detail-meta">
                 <span>
-                  <MapPin size={15} />
+                  <MapPin size={15} aria-hidden="true" />
                   {project.location}
                 </span>
+                {(project.startDate || project.plannedEndDate) && (
+                  <span>
+                    <CalendarDays size={15} aria-hidden="true" />
+                    <span className="tabular-nums">{scheduleLabel}</span>
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="project-detail-title-actions">
-              <Button type="button" variant="outline" className="project-detail-edit-button" onClick={() => setIsEditOpen(true)}>
-                <Pencil size={15} />
-                Chỉnh sửa
+              <Button
+                type="button"
+                variant="outline"
+                className="project-detail-edit-button"
+                onClick={() => setIsEditOpen(true)}
+              >
+                <Pencil size={15} aria-hidden="true" />
+                {isEn ? "Edit" : "Chỉnh sửa"}
               </Button>
-              <Button type="button" className="project-detail-export-button" onClick={handleExport}>
-                <Share2 size={15} />
-                Xuất báo cáo
+              <Button
+                type="button"
+                className="project-detail-export-button"
+                onClick={handleExport}
+              >
+                <Share2 size={15} aria-hidden="true" />
+                {isEn ? "Export report" : "Xuất báo cáo"}
               </Button>
             </div>
           </div>
@@ -438,9 +580,20 @@ export default function ProjectDetail() {
           <div className="project-detail-summary-grid">
             <Card className="project-detail-progress-card block gap-0 py-0">
               <div className="project-detail-card-title">
-                <h2>Tiến độ tổng thể</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2>{isEn ? "Overall Progress" : "Tiến độ tổng thể"}</h2>
+                  <span
+                    className={`project-progress-source-pill ${
+                      progressSource === "MILESTONES" && milestones.length > 0
+                        ? "is-auto"
+                        : "is-manual"
+                    }`}
+                  >
+                    {progressSourceLabel}
+                  </span>
+                </div>
                 <span>
-                  <TrendingUp size={18} />
+                  <TrendingUp size={18} aria-hidden="true" />
                 </span>
               </div>
 
@@ -454,19 +607,65 @@ export default function ProjectDetail() {
                 >
                   <div>
                     <strong>{project.progress}%</strong>
-                    <span>Hoàn thành</span>
+                    <span>{isEn ? "Complete" : "Hoàn thành"}</span>
                   </div>
                 </div>
 
                 <div className="project-detail-progress-info">
                   <div>
-                    <span>Giải ngân theo tiến độ</span>
-                    <strong>{formatVnd(disbursedBudget)}</strong>
-                    <Progress value={project.progress} className="project-detail-time-track" indicatorClassName="project-detail-time-indicator" />
+                    <div className="flex items-center justify-between gap-2">
+                      <span>
+                        {isEn ? "Actual Disbursed" : "Giải ngân thực tế"}
+                      </span>
+                      {budgetSummary.hasExpenses && (
+                        <span
+                          className={`text-[11px] font-semibold tabular-nums ${
+                            budgetSummary.isOverBudget
+                              ? "text-[#be123c] dark:text-[#fda4af]"
+                              : "text-[#047857] dark:text-[#6ee7b7]"
+                          }`}
+                        >
+                          {Math.round(budgetSummary.disbursementPct * 10) / 10}%
+                        </span>
+                      )}
+                    </div>
+                    <strong
+                      className={
+                        budgetSummary.isOverBudget
+                          ? "text-[#be123c] dark:text-[#fda4af]"
+                          : undefined
+                      }
+                    >
+                      {budgetSummary.hasExpenses ? (
+                        formatVnd(budgetSummary.disbursedTotal)
+                      ) : (
+                        <>
+                          0 đ{" "}
+                          <small className="font-normal text-[#6f6c76]">
+                            (
+                            {isEn
+                              ? "No expenses recorded"
+                              : "Chưa ghi nhận chi phí"}
+                            )
+                          </small>
+                        </>
+                      )}
+                    </strong>
+                    <Progress
+                      value={
+                        budgetSummary.hasExpenses ? clampedDisbursementPct : 0
+                      }
+                      className="project-detail-time-track"
+                      indicatorClassName={
+                        budgetSummary.isOverBudget
+                          ? "bg-[#e11d48]"
+                          : "project-detail-time-indicator"
+                      }
+                    />
                   </div>
                   <div className="project-detail-budget">
                     <span>{project.leftLabel}</span>
-                    <strong>{project.leftValue}</strong>
+                    <strong>{formatVnd(budgetSummary.totalBudget)}</strong>
                   </div>
                 </div>
               </div>
@@ -476,30 +675,31 @@ export default function ProjectDetail() {
               <div className="project-detail-workforce-title">
                 <h2>
                   <span className="project-detail-workforce-icon">
-                    <UsersRound size={18} />
+                    <UsersRound size={18} aria-hidden="true" />
                   </span>
                   {project.rightLabel}
                 </h2>
-                <ChevronRight size={20} />
+                <ChevronRight size={20} aria-hidden="true" />
               </div>
 
               <div className="project-detail-workforce-stats">
                 <div className="is-blue">
-                  <span>Kỹ sư giám sát</span>
+                  <span>{isEn ? "Site Engineers" : "Kỹ sư giám sát"}</span>
                   <strong>
-                    {engineersCount} <small>người</small>
+                    {engineersCount}{" "}
+                    <small>{isEn ? "people" : "người"}</small>
                   </strong>
                 </div>
                 <div className="is-emerald">
-                  <span>Công nhân thi công</span>
+                  <span>{isEn ? "Field Workers" : "Công nhân thi công"}</span>
                   <strong>
-                    {workersCount} <small>người</small>
+                    {workersCount} <small>{isEn ? "people" : "người"}</small>
                   </strong>
                 </div>
               </div>
 
               <Button type="button" onClick={() => setActiveTab("people")}>
-                Quản lý chấm công
+                {isEn ? "Manage attendance" : "Quản lý chấm công"}
               </Button>
             </Card>
           </div>
@@ -516,7 +716,11 @@ export default function ProjectDetail() {
                   className={activeTab === tab.id ? "active" : ""}
                   onClick={() => setActiveTab(tab.id)}
                 >
-                  <TabIcon size={14} className="mr-1.5 inline-block shrink-0" aria-hidden="true" />
+                  <TabIcon
+                    size={14}
+                    className="mr-1.5 inline-block shrink-0"
+                    aria-hidden="true"
+                  />
                   {tab.label}
                 </Button>
               );
@@ -526,7 +730,8 @@ export default function ProjectDetail() {
           <section className="project-detail-tab-panel" aria-live="polite">
             <span className="sr-only">
               Đang xem mục{" "}
-              {projectTabs.find((tab) => tab.id === activeTab)?.label ?? activeTab}
+              {projectTabs.find((tab) => tab.id === activeTab)?.label ??
+                activeTab}
             </span>
 
             {activeTab === "overview" && (
@@ -549,13 +754,13 @@ export default function ProjectDetail() {
                             {project.status}
                           </span>
                           <span className="project-overview-pill">
-                            Mã: {project.projectCode}
+                            {isEn ? "Code" : "Mã"}: {project.projectCode}
                           </span>
                         </div>
                         <div className="project-overview-hero-bottom">
                           <h3>{project.name}</h3>
                           <p>
-                            <MapPin size={14} />
+                            <MapPin size={14} aria-hidden="true" />
                             {project.location}
                           </p>
                         </div>
@@ -564,160 +769,162 @@ export default function ProjectDetail() {
 
                     <div className="project-overview-dossier">
                       <p className="project-overview-description">
-                        Công trình <strong>{project.name}</strong> ({project.projectCode}) đang ở trạng thái{" "}
-                        <strong>{project.status.toLowerCase()}</strong> tại khu vực{" "}
-                        <strong>{project.location}</strong> với mức hoàn thành tổng thể{" "}
-                        <strong>{project.progress}%</strong>. Hồ sơ kỹ thuật, định mức vật tư và nhật ký an toàn được đồng bộ trực tiếp theo ca thi công.
+                        {project.description?.trim() ? (
+                          project.description
+                        ) : (
+                          <>
+                            Công trình <strong>{project.name}</strong> (
+                            {project.projectCode}) đang ở trạng thái{" "}
+                            <strong>{project.status.toLowerCase()}</strong> tại{" "}
+                            <strong>{project.location}</strong> với mức hoàn
+                            thành tổng thể{" "}
+                            <strong>{project.progress}%</strong> (
+                            {progressSourceLabel.toLowerCase()}).
+                          </>
+                        )}
                       </p>
 
                       <div className="project-overview-metrics">
                         <div className="project-overview-metric-box is-gold">
-                          <span>Tổng ngân sách dự kiến</span>
-                          <strong>{project.leftValue}</strong>
+                          <span>
+                            {isEn
+                              ? "Total Planned Budget"
+                              : "Tổng ngân sách dự kiến"}
+                          </span>
+                          <strong>{formatVnd(budgetSummary.totalBudget)}</strong>
                         </div>
-                        <div className="project-overview-metric-box is-emerald">
-                          <span>Hạn mức còn lại</span>
-                          <strong>{formatVnd(remainingBudget)}</strong>
+                        <div
+                          className={`project-overview-metric-box ${
+                            budgetSummary.isOverBudget
+                              ? "is-danger"
+                              : budgetSummary.isOverAllocated
+                                ? "is-amber"
+                                : "is-emerald"
+                          }`}
+                        >
+                          <span>
+                            {budgetSummary.isOverBudget
+                              ? isEn
+                                ? "Over Budget"
+                                : "Vượt ngân sách"
+                              : isEn
+                                ? "Remaining Budget"
+                                : "Hạn mức còn lại"}
+                          </span>
+                          <strong>
+                            {budgetSummary.isOverBudget
+                              ? formatVnd(
+                                  Math.abs(budgetSummary.remainingBudget),
+                                )
+                              : formatVnd(budgetSummary.remainingBudget)}
+                          </strong>
+                          {!budgetSummary.hasExpenses && (
+                            <small className="text-[10.5px] text-[#6f6c76]">
+                              {isEn
+                                ? "0 đ disbursed so far"
+                                : "Chưa ghi nhận chi phí"}
+                            </small>
+                          )}
                         </div>
                         <div className="project-overview-metric-box is-blue">
-                          <span>Quy mô nhân sự</span>
-                          <strong>{project.rightValue}</strong>
+                          <span>
+                            {isEn ? "Task Completion" : "Tiến độ công việc"}
+                          </span>
+                          <strong>
+                            {taskSummary.done} / {taskSummary.total}{" "}
+                            {isEn ? "done" : "hoàn thành"}
+                          </strong>
+                          {taskSummary.overdue > 0 && (
+                            <small className="text-[10.5px] font-semibold text-[#be123c] dark:text-[#fda4af]">
+                              {taskSummary.overdue}{" "}
+                              {isEn ? "overdue" : "công việc trễ hạn"}
+                            </small>
+                          )}
                         </div>
                         <div className="project-overview-metric-box is-teal">
-                          <span>Tình trạng an toàn (HSE)</span>
-                          <strong>100% đạt chuẩn</strong>
+                          <span>
+                            {isEn ? "Planned Workforce" : "Quy mô nhân sự"}
+                          </span>
+                          <strong>{project.rightValue}</strong>
                         </div>
                       </div>
                     </div>
                   </article>
 
-                  <article className="project-overview-card is-blue-accent">
-                    <div className="project-overview-section-header is-blue">
-                      <h3>
-                        <Layers size={17} />
-                        Lộ trình & Mốc thi công chính
-                      </h3>
-                      <span className="project-overview-eyebrow is-blue">
-                        {project.progress}% hoàn thành
-                      </span>
-                    </div>
-
-                    <div className="project-overview-milestones">
-                      {milestones.map((milestone) => (
-                        <div
-                          key={milestone.step}
-                          className={`project-milestone-item is-${milestone.state}`}
-                        >
-                          <div
-                            className={`project-milestone-icon is-${milestone.state}`}
-                          >
-                            {milestone.state === "done" ? (
-                              <CheckCircle2 size={18} />
-                            ) : (
-                              milestone.step
-                            )}
-                          </div>
-                          <div className="project-milestone-body">
-                            <div className="project-milestone-row">
-                              <strong>{milestone.title}</strong>
-                              <span
-                                className={`project-milestone-tag is-${milestone.state}`}
-                              >
-                                {milestone.label}
-                              </span>
-                            </div>
-                            <p>{milestone.detail}</p>
-                            <div className="project-milestone-bar">
-                              <span
-                                className={`is-${milestone.state}`}
-                                style={{ width: `${milestone.phaseProgress}%` }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </article>
+                  <ProjectMilestonesSection
+                    projectId={project.id}
+                    projectProgress={project.progress}
+                    progressSource={progressSource}
+                    milestones={milestones}
+                    canManage={canManage}
+                    isEn={isEn}
+                    onChanged={refreshOverview}
+                    onSelectMilestoneTasks={handleSelectMilestoneTasks}
+                  />
                 </div>
 
                 <div className="project-overview-stack">
-                  <article className="project-overview-card is-emerald-accent">
-                    <div className="project-overview-section-header is-emerald">
-                      <h3>
-                        <Banknote size={17} />
-                        Cơ cấu phân bổ ngân sách
-                      </h3>
-                      <span className="project-overview-eyebrow is-emerald">
-                        {project.projectCode}
-                      </span>
-                    </div>
-
-                    <div className="project-overview-Allocations">
-                      {budgetAllocations.map((item) => (
-                        <div
-                          key={item.label}
-                          className="project-allocation-row"
-                        >
-                          <div className="project-allocation-copy">
-                            <span>{item.label}</span>
-                            <strong className={item.tone}>{item.share}%</strong>
-                          </div>
-                          <div className="project-milestone-bar">
-                            <span
-                              className={item.tone}
-                              style={{ width: `${item.share}%` }}
-                            />
-                          </div>
-                          <div className="project-allocation-sub">
-                            <span>Hạn mức phân bổ</span>
-                            <span>{item.amount}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </article>
+                  <ProjectBudgetSection
+                    projectId={project.id}
+                    budgetSummary={budgetSummary}
+                    canManage={canManage}
+                    isEn={isEn}
+                    onChanged={refreshOverview}
+                    onOpenExpenses={handleOpenExpenses}
+                  />
 
                   <article className="project-overview-card is-amber-accent">
                     <div className="project-overview-section-header is-amber">
                       <h3>
-                        <HardHat size={17} />
-                        Nhịp độ công trường hôm nay
+                        <HardHat size={17} aria-hidden="true" />
+                        <span>
+                          {isEn
+                            ? "Project Operations Snapshot"
+                            : "Tình trạng vận hành dự án"}
+                        </span>
                       </h3>
                     </div>
 
                     <div className="project-site-pulse">
-                      <div className="project-pulse-item is-amber">
-                        <div className="project-pulse-icon is-amber">
-                          <CloudSun size={18} />
-                        </div>
-                        <div className="project-pulse-copy">
-                          <strong>Thời tiết thuận lợi · 29°C Nắng nhẹ</strong>
-                          <p>
-                            Độ ẩm 64% tại {project.location}, đủ điều kiện đổ bê tông và cẩu lắp tầng cao.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="project-pulse-item is-emerald">
-                        <div className="project-pulse-icon is-emerald">
-                          <ShieldCheck size={18} />
-                        </div>
-                        <div className="project-pulse-copy">
-                          <strong>Kiểm định an toàn đầu ca hoàn tất</strong>
-                          <p>
-                            {project.expectedPersonnel} nhân sự đã trang bị đầy đủ bảo hộ lao động (PPE) và thẻ ra vào.
-                          </p>
-                        </div>
-                      </div>
-
                       <div className="project-pulse-item is-blue">
                         <div className="project-pulse-icon is-blue">
-                          <Clock size={18} />
+                          <ListChecks size={18} aria-hidden="true" />
                         </div>
                         <div className="project-pulse-copy">
-                          <strong>Báo cáo nghiệm thu giai đoạn</strong>
+                          <strong>
+                            {isEn
+                              ? `${taskSummary.inProgress + taskSummary.inReview} active tasks · ${taskSummary.todo} to do`
+                              : `${taskSummary.inProgress} đang làm · ${taskSummary.inReview} chờ nghiệm thu`}
+                          </strong>
                           <p>
-                            Cập nhật hồ sơ bản vẽ hoàn công và nhật ký giám sát định kỳ tuần này.
+                            {taskSummary.total === 0
+                              ? isEn
+                                ? "No tasks created yet for this project."
+                                : "Chưa có hạng mục công việc nào được tạo trong dự án."
+                              : isEn
+                                ? `${taskSummary.done} completed out of ${taskSummary.total} total tasks (${taskSummary.overdue} overdue).`
+                                : `Đã hoàn thành ${taskSummary.done}/${taskSummary.total} công việc, còn ${taskSummary.todo} cần làm và ${taskSummary.overdue} trễ hạn.`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="project-pulse-item is-amber">
+                        <div className="project-pulse-icon is-amber">
+                          <Clock size={18} aria-hidden="true" />
+                        </div>
+                        <div className="project-pulse-copy">
+                          <strong>
+                            {isEn ? "Master schedule" : "Kế hoạch tiến độ"}:{" "}
+                            <span className="tabular-nums">{scheduleLabel}</span>
+                          </strong>
+                          <p>
+                            {milestones.length > 0
+                              ? isEn
+                                ? `${milestones.filter((m) => m.derivedStatus === "COMPLETED").length}/${milestones.length} milestones completed · ${milestones.filter((m) => m.isOverdue && m.derivedStatus !== "COMPLETED").length} overdue.`
+                                : `${milestones.filter((m) => m.derivedStatus === "COMPLETED").length}/${milestones.length} mốc đã hoàn thành · ${milestones.filter((m) => m.isOverdue && m.derivedStatus !== "COMPLETED").length} mốc quá hạn.`
+                              : isEn
+                                ? "Add milestones to automatically track phase completion."
+                                : "Thiết lập các mốc thi công để tự động tổng hợp tiến độ theo giai đoạn."}
                           </p>
                         </div>
                       </div>
@@ -728,10 +935,15 @@ export default function ProjectDetail() {
                         type="button"
                         className="project-quick-link-btn"
                         data-tone="blue"
-                        onClick={() => setActiveTab("tasks")}
+                        onClick={() => {
+                          setSelectedMilestoneId(null);
+                          setActiveTab("tasks");
+                        }}
                       >
-                        <span>Hạng mục công việc</span>
-                        <ArrowUpRight size={15} />
+                        <span>
+                          {isEn ? "Project Tasks" : "Hạng mục công việc"}
+                        </span>
+                        <ArrowUpRight size={15} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -739,24 +951,28 @@ export default function ProjectDetail() {
                         data-tone="amber"
                         onClick={() => setActiveTab("materials")}
                       >
-                        <span>Định mức vật tư</span>
-                        <ArrowUpRight size={15} />
+                        <span>{isEn ? "Materials" : "Định mức vật tư"}</span>
+                        <ArrowUpRight size={15} aria-hidden="true" />
                       </button>
                       <Link
                         to="/files"
                         className="project-quick-link-btn"
                         data-tone="teal"
                       >
-                        <span>Hồ sơ & Bản vẽ CAD</span>
-                        <ArrowUpRight size={15} />
+                        <span>
+                          {isEn ? "Docs & CAD" : "Hồ sơ & Bản vẽ CAD"}
+                        </span>
+                        <ArrowUpRight size={15} aria-hidden="true" />
                       </Link>
                       <Link
                         to="/managed-fields"
                         className="project-quick-link-btn"
                         data-tone="emerald"
                       >
-                        <span>Nhật ký hiện trường</span>
-                        <ArrowUpRight size={15} />
+                        <span>
+                          {isEn ? "Field Diary" : "Nhật ký hiện trường"}
+                        </span>
+                        <ArrowUpRight size={15} aria-hidden="true" />
                       </Link>
                     </div>
                   </article>
@@ -768,13 +984,15 @@ export default function ProjectDetail() {
               <ProjectTasksTab
                 key={project.id}
                 project={project}
+                milestones={milestones}
+                selectedMilestoneId={selectedMilestoneId}
+                onMilestoneFilterChange={setSelectedMilestoneId}
+                onTasksChanged={refreshOverview}
                 onOpenSettings={() => setActiveTab("settings")}
               />
             )}
 
-            {activeTab === "people" && (
-              <EmployeeManager project={project} />
-            )}
+            {activeTab === "people" && <EmployeeManager project={project} />}
 
             {activeTab === "materials" && (
               <MaterialsPage project={project} embedded />
@@ -786,9 +1004,16 @@ export default function ProjectDetail() {
                 project={project}
                 onProjectUpdated={(updated) => {
                   if (updated) {
-                    setResult({ id: projectId ?? "", project: updated });
+                    setResult((prev) =>
+                      prev?.overview
+                        ? {
+                            ...prev,
+                            overview: { ...prev.overview, project: updated },
+                          }
+                        : prev,
+                    );
                   }
-                  retry();
+                  refreshOverview();
                 }}
               />
             )}
@@ -797,7 +1022,7 @@ export default function ProjectDetail() {
               <article className="project-overview-card is-teal-accent">
                 <div className="project-overview-section-header is-teal">
                   <h3>
-                    <FileText size={17} />
+                    <FileText size={17} aria-hidden="true" />
                     Phân hệ Tài liệu · {project.name}
                   </h3>
                   <span className="project-overview-eyebrow is-teal">
@@ -806,10 +1031,11 @@ export default function ProjectDetail() {
                 </div>
                 <div className="project-overview-dossier">
                   <p className="project-overview-description">
-                    Dữ liệu chi tiết mục <strong>Tài liệu</strong> của công trình{" "}
-                    <strong>{project.name}</strong> đang được đồng bộ với tiến độ{" "}
-                    <strong>{project.progress}%</strong>. Bạn có thể quay lại tab{" "}
-                    <strong>Tổng quan</strong> hoặc mở trực tiếp kho tài liệu và nhật ký hiện trường.
+                    Dữ liệu chi tiết mục <strong>Tài liệu</strong> của công
+                    trình <strong>{project.name}</strong> đang được đồng bộ với
+                    tiến độ <strong>{project.progress}%</strong>. Bạn có thể
+                    quay lại tab <strong>Tổng quan</strong> hoặc mở trực tiếp
+                    kho tài liệu và nhật ký hiện trường.
                   </p>
                   <div className="flex flex-wrap gap-3">
                     <Button
@@ -819,12 +1045,9 @@ export default function ProjectDetail() {
                     >
                       Xem Tổng quan dự án
                     </Button>
-                    <Link
-                      to="/files"
-                      className="project-quick-link-btn"
-                    >
+                    <Link to="/files" className="project-quick-link-btn">
                       <span>Mở trung tâm Tài liệu & Bản vẽ</span>
-                      <ArrowUpRight size={15} />
+                      <ArrowUpRight size={15} aria-hidden="true" />
                     </Link>
                   </div>
                 </div>
@@ -833,26 +1056,45 @@ export default function ProjectDetail() {
           </section>
         </section>
       </main>
-      {isEditOpen && <AddProjectModal
-        key={project.id}
-        open
-        mode="edit"
-        existingIds={[]}
-        initialValues={{
-          id: project.projectCode,
-          name: project.name,
-          location: project.location,
-          status: project.status,
-          progress: project.progress,
-          budget: project.budget,
-          teamSize: project.expectedPersonnel,
-          image: project.image,
-          managerIds: project.managerIds,
-          participantIds: project.participantIds,
-        }}
-        onCancel={() => setIsEditOpen(false)}
-        onCreate={handleUpdate}
-      />}
+
+      <ProjectExpensesSheet
+        open={expensesSheetOpen}
+        onOpenChange={setExpensesSheetOpen}
+        projectId={project.id}
+        projectName={project.name}
+        allocations={budgetSummary.allocations}
+        milestones={milestones}
+        allocationFilter={expensesAllocationFilter}
+        onAllocationFilterChange={setExpensesAllocationFilter}
+        canManage={canManage}
+        isEn={isEn}
+        onChanged={refreshOverview}
+      />
+
+      {isEditOpen && (
+        <AddProjectModal
+          key={project.id}
+          open
+          mode="edit"
+          existingIds={[]}
+          initialValues={{
+            id: project.projectCode,
+            name: project.name,
+            location: project.location,
+            status: project.status,
+            progress: project.progress,
+            budget: project.budget,
+            teamSize: project.expectedPersonnel,
+            startDate: project.startDate ?? "",
+            plannedEndDate: project.plannedEndDate ?? "",
+            image: project.image,
+            managerIds: project.managerIds,
+            participantIds: project.participantIds,
+          }}
+          onCancel={() => setIsEditOpen(false)}
+          onCreate={handleUpdate}
+        />
+      )}
     </div>
   );
 }

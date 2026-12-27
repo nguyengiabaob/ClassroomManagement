@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote,
   Building2,
+  CalendarDays,
   Hash,
   Image,
   MapPin,
@@ -87,6 +88,8 @@ export type NewProjectValues = {
   progress: number;
   budget: number;
   teamSize: number;
+  startDate?: string;
+  plannedEndDate?: string;
   image?: string;
   managerIds?: number[];
   participantIds?: number[];
@@ -221,6 +224,8 @@ function AddProjectForm({
         progress: Number(data.get("progress")),
         budget: Number(data.get("budget")),
         teamSize: Number(data.get("teamSize")),
+        startDate: String(data.get("startDate") ?? "").trim(),
+        plannedEndDate: String(data.get("plannedEndDate") ?? "").trim(),
         image: String(data.get("image") ?? "").trim() || undefined,
         managerIds,
         participantIds,
@@ -457,6 +462,40 @@ function AddProjectForm({
                     required
                   />
                   <span>người</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="project-start-date" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Ngày khởi công <span className="font-normal text-[#64748b]">(tùy chọn)</span>
+                </Label>
+                <div className="add-project-dialog__input">
+                  <CalendarDays size={15} aria-hidden="true" />
+                  <Input
+                    id="project-start-date"
+                    name="startDate"
+                    type="date"
+                    defaultValue={initialValues?.startDate ?? ""}
+                    className="tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="project-planned-end-date" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Dự kiến bàn giao <span className="font-normal text-[#64748b]">(tùy chọn)</span>
+                </Label>
+                <div className="add-project-dialog__input">
+                  <CalendarDays size={15} aria-hidden="true" />
+                  <Input
+                    id="project-planned-end-date"
+                    name="plannedEndDate"
+                    type="date"
+                    defaultValue={initialValues?.plannedEndDate ?? ""}
+                    className="tabular-nums"
+                  />
                 </div>
               </div>
             </div>

@@ -718,6 +718,16 @@
   border-color: #b2dcd6;
   background: #e6f4f2;
 }
+.project-overview-metric-box.is-danger {
+  border-left-color: #e11d48;
+  border-color: #fecdd3;
+  background: #fff1f2;
+}
+.project-overview-metric-box.is-amber {
+  border-left-color: #d97706;
+  border-color: #fde68a;
+  background: #fffbeb;
+}
 
 .project-overview-metric-box span {
   font-size: 11px;
@@ -743,6 +753,151 @@
 }
 .project-overview-metric-box.is-teal strong {
   color: #00574f;
+}
+.project-overview-metric-box.is-danger strong {
+  color: #be123c;
+}
+.project-overview-metric-box.is-amber strong {
+  color: #b45309;
+}
+
+.project-overview-warning-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.project-progress-source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.project-progress-source-pill.is-auto {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.project-progress-source-pill.is-manual {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+}
+
+.project-overview-section-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.project-overview-section-sub {
+  font-size: 11.5px;
+  color: #64616b;
+}
+
+.project-overview-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.project-overview-empty {
+  margin: 16px 22px 22px;
+  padding: 24px 18px;
+  border-radius: 12px;
+  border: 1px dashed #d4d1d9;
+  background: #fbfbfd;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-overview-empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+
+.project-overview-empty-icon.is-blue {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.project-overview-empty-icon.is-emerald {
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.project-overview-empty h4 {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: #1e1c22;
+}
+
+.project-overview-empty p {
+  margin: 0;
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64616b;
+}
+
+.project-overview-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.project-inline-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64616b;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.project-inline-icon-btn:hover {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #1e1c22;
+}
+
+.project-inline-icon-btn.is-danger:hover {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
 }
 
 .project-overview-section-header {
@@ -831,8 +986,20 @@
   border-left-color: #2563eb;
   background: #f5f9ff;
 }
+.project-milestone-item.is-delayed {
+  border-left-color: #e11d48;
+  background: #fff5f6;
+}
+.project-milestone-item.is-clickable {
+  cursor: pointer;
+}
 .project-milestone-item:hover {
   background: #ffffff;
+  border-color: #cbd5e1;
+}
+.project-milestone-item:focus-visible {
+  outline: 2px solid var(--action-ring);
+  outline-offset: 2px;
 }
 
 .project-milestone-icon {
@@ -863,15 +1030,131 @@
   color: #64748b;
 }
 
+.project-milestone-icon.is-delayed {
+  border: 1px solid #fecdd3;
+  background: #ffe4e6;
+  color: #be123c;
+}
+
 .project-milestone-body {
   min-width: 0;
 }
 
 .project-milestone-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.project-milestone-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.project-milestone-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.project-milestone-weight {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.project-milestone-row-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.project-milestone-overdue-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #fecdd3;
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.project-milestone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 5px 0 8px;
+  font-size: 11.5px;
+  color: #64616b;
+}
+
+.project-milestone-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.project-milestone-meta > span.is-overdue {
+  color: #be123c;
+  font-weight: 600;
+}
+
+.project-milestone-mode-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #e6e3ea;
+  background: #ffffff;
+  font-size: 10.5px;
+  font-weight: 550;
+}
+
+.project-milestone-actions {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-top: 8px;
+}
+
+.project-milestone-tasks-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.project-milestone-tasks-btn:hover {
+  text-decoration: underline;
+}
+
+.project-milestone-manage-btns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .project-milestone-row strong {
@@ -905,6 +1188,12 @@
   border-color: #e2e8f0;
   background: #f1f5f9;
   color: #64748b;
+}
+
+.project-milestone-tag.is-delayed {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
 }
 
 .project-milestone-body p {
@@ -943,6 +1232,218 @@
 
 .project-milestone-bar > span.is-upcoming {
   background: #cbd5e1;
+}
+
+.project-milestone-bar > span.is-delayed,
+.project-milestone-bar > span.is-danger {
+  background: #e11d48;
+}
+
+.project-milestone-bar > span.is-teal {
+  background: #00766b;
+}
+
+.project-milestone-bar.is-thin {
+  height: 5px;
+}
+
+.project-budget-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 22px 0;
+}
+
+.project-budget-kpi {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #e6e3ea;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.project-budget-kpi.is-emerald {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+}
+
+.project-budget-kpi.is-danger {
+  border-color: #fecdd3;
+  background: #fff1f2;
+}
+
+.project-budget-kpi span {
+  font-size: 11px;
+  font-weight: 550;
+  color: #64616b;
+}
+
+.project-budget-kpi strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1e1c22;
+}
+
+.project-budget-kpi.is-emerald strong {
+  color: #047857;
+}
+
+.project-budget-kpi.is-danger strong {
+  color: #be123c;
+}
+
+.project-budget-kpi small {
+  font-size: 10.5px;
+  color: #475569;
+}
+
+.project-budget-alert {
+  margin: 12px 22px 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-allocation-row.is-over-budget {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #fecdd3;
+  background: #fff8f8;
+}
+
+.project-allocation-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.project-allocation-code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.project-allocation-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-allocation-right {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.project-allocation-copy strong.is-teal {
+  background: #e6f4f2;
+  color: #00574f;
+}
+
+.project-allocation-copy strong.is-danger {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.project-allocation-bar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.project-allocation-bar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #64616b;
+}
+
+.project-budget-dual-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: #e9ecf1;
+  overflow: hidden;
+  display: flex;
+}
+
+.project-budget-dual-spent {
+  display: block;
+  height: 100%;
+  transition: width 300ms ease;
+}
+
+.project-budget-dual-spent.is-gold {
+  background: #b88d3e;
+}
+.project-budget-dual-spent.is-blue {
+  background: #2563eb;
+}
+.project-budget-dual-spent.is-emerald {
+  background: #059669;
+}
+.project-budget-dual-spent.is-teal {
+  background: #00766b;
+}
+.project-budget-dual-spent.is-danger {
+  background: #e11d48;
+}
+
+.project-budget-dual-approved {
+  display: block;
+  height: 100%;
+  background: #93c5fd;
+  transition: width 300ms ease;
+}
+
+.project-expense-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  border: 1px solid transparent;
+}
+
+.project-expense-badge.is-paid {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.project-expense-badge.is-approved {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.project-expense-badge.is-draft {
+  border-color: #e2e8f0;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.project-tasks-milestone-bar {
+  padding-top: 10px;
+  border-top: 1px solid #eef2f4;
 }
 
 .project-overview-Allocations {
