@@ -1198,9 +1198,8 @@ const FilesPage = () => {
         })
         .filter((x): x is fileItem => x !== null);
 
-      toast.success(`Đã tải lên ${selectedFiles.length} tệp thành công`, {
-        id: toastId,
-      });
+      toast.dismiss(toastId);
+      toast.success(`Đã tải lên ${selectedFiles.length} tệp thành công`);
 
       if (searchQuery.trim()) {
         setSearchQuery("");
@@ -1211,9 +1210,8 @@ const FilesPage = () => {
     } catch (err: unknown) {
       console.error("Upload error:", err);
       const errorMessage = (err as ApiError)?.response?.data?.message;
-      toast.error(errorMessage || "Tải lên tệp thất bại. Vui lòng thử lại.", {
-        id: toastId,
-      });
+      toast.dismiss(toastId);
+      toast.error(errorMessage || "Tải lên tệp thất bại. Vui lòng thử lại.");
     } finally {
       setUploading(false);
     }
@@ -1641,12 +1639,14 @@ const FilesPage = () => {
             className="fp-btn fp-btn-action"
             onClick={openFilePicker}
           >
-            {uploading ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <UploadCloud size={16} />
-            )}
-            {uploading ? "Đang tải lên..." : "Tải tệp lên"}
+            <span className="inline-flex shrink-0" aria-hidden="true">
+              {uploading ? (
+                <Loader2 key="loading" size={16} className="animate-spin" />
+              ) : (
+                <UploadCloud key="idle" size={16} />
+              )}
+            </span>
+            <span>{uploading ? "Đang tải lên..." : "Tải tệp lên"}</span>
           </button>
         </div>
       </header>

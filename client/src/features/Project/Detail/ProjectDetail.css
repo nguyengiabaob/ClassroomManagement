@@ -20,9 +20,11 @@
   box-sizing: border-box;
 }
 
-:where(.project-detail-app) button,
-:where(.project-detail-app) input {
-  font: inherit;
+@layer base {
+  :where(.project-detail-app) button,
+  :where(.project-detail-app) input {
+    font: inherit;
+  }
 }
 
 .project-detail-main {
