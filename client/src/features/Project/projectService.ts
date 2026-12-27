@@ -5,6 +5,7 @@ import {
   parseMemberIds,
   type ProjectUserOption,
 } from "./projectPermissionsHelpers";
+import type { ProjectProfileCode } from "./projectQuotationHelpers";
 
 export * from "./projectPermissionsHelpers";
 
@@ -15,6 +16,9 @@ export interface CreateProjectData {
   status?: string;
   progress?: number;
   budget?: number;
+  contractValue?: number | null;
+  currency?: string;
+  profileCode?: ProjectProfileCode;
   expectedPersonnel?: number;
   startDate?: string | null;
   plannedEndDate?: string | null;
@@ -39,6 +43,8 @@ export interface ProjectItem {
   status: string;
   progress: number;
   budget: number;
+  contractValue?: number | null;
+  currency?: string;
   expectedPersonnel: number;
   startDate?: string | null;
   plannedEndDate?: string | null;
@@ -113,6 +119,20 @@ export function toProject(value: unknown): ProjectItem {
     return Number.isFinite(number) && number >= 0 ? number : 0;
   };
   const budget = numberValue(row.budget);
+  const rawContractValue = row.contractValue ?? row.contract_value;
+  const parsedContractValue =
+    rawContractValue === null
+      ? null
+      : rawContractValue !== undefined && rawContractValue !== ""
+        ? (() => {
+            const num = Number(rawContractValue);
+            return Number.isFinite(num) && num >= 0 ? num : null;
+          })()
+        : undefined;
+  const currency =
+    typeof row.currency === "string" && row.currency.trim()
+      ? row.currency.trim().toUpperCase()
+      : undefined;
   const expectedPersonnel = numberValue(
     row.expectedPersonnel ?? row.teamSize ?? row.personnel,
   );
@@ -153,6 +173,8 @@ export function toProject(value: unknown): ProjectItem {
         : "Lập kế hoạch",
     progress,
     budget,
+    contractValue: parsedContractValue,
+    currency,
     expectedPersonnel,
     startDate: toOptionalIsoDate(row.startDate ?? row.start_date),
     plannedEndDate: toOptionalIsoDate(
@@ -197,6 +219,15 @@ export function toProjectData(values: NewProjectValues): CreateProjectData {
     imageUrl: values.image?.trim() ?? "",
   };
 
+  if (values.contractValue !== undefined) {
+    payload.contractValue = values.contractValue;
+  }
+  if (values.currency) {
+    payload.currency = values.currency;
+  }
+  if (values.profileCode) {
+    payload.profileCode = values.profileCode;
+  }
   if (values.startDate !== undefined) {
     payload.startDate = values.startDate?.trim() || null;
   }

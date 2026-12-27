@@ -39,6 +39,8 @@ import {
   type ProjectItem,
   type ProjectUserOption,
 } from "../projectService";
+import type { ProjectCostConfigData } from "../projectQuotationHelpers";
+import ProjectCostConfigCard from "./ProjectCostConfigCard";
 import {
   loadProjectTaskSettings,
   resetToDefaults,
@@ -53,6 +55,7 @@ import {
 
 interface ProjectSettingsTabProps {
   project: ProjectItem;
+  costConfig?: ProjectCostConfigData;
   onProjectUpdated?: (updated?: ProjectItem) => void;
 }
 
@@ -161,6 +164,7 @@ function SwitchRow({
 
 export default function ProjectSettingsTab({
   project,
+  costConfig,
   onProjectUpdated,
 }: ProjectSettingsTabProps) {
   const { language } = useLanguage();
@@ -808,7 +812,18 @@ export default function ProjectSettingsTab({
         </div>
       </section>
 
-      {/* Card 2: Project Task Display Settings */}
+      {/* Card 2: Estimation & Project Cost Configuration */}
+      <ProjectCostConfigCard
+        key={`cost-cfg-${project.id}`}
+        projectId={project.id}
+        projectCode={project.projectCode}
+        canManage={canManage}
+        isEn={isEn}
+        initialCostConfig={costConfig}
+        onConfigUpdated={() => onProjectUpdated?.()}
+      />
+
+      {/* Card 3: Project Task Display Settings */}
       <section
         aria-labelledby="project-task-settings-heading"
         className="rounded-xl border border-[#e6e4de] bg-white"

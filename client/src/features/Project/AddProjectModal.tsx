@@ -3,13 +3,18 @@ import {
   Banknote,
   Building2,
   CalendarDays,
+  Factory,
   Hash,
+  Home,
   Image,
   MapPin,
+  Receipt,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   TrendingUp,
   Users,
+  Wrench,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +40,11 @@ import {
   fetchProjectUsers,
   type ProjectUserOption,
 } from "./projectService";
+import {
+  computeTargetMargin,
+  PROJECT_PROFILE_PRESETS,
+  type ProjectProfileCode,
+} from "./projectQuotationHelpers";
 
 export type ProjectStatus = "Đang thi công" | "Lập kế hoạch" | "Hoàn thành";
 
@@ -87,12 +97,22 @@ export type NewProjectValues = {
   status: string;
   progress: number;
   budget: number;
+  contractValue?: number | null;
+  currency?: string;
+  profileCode?: ProjectProfileCode;
   teamSize: number;
   startDate?: string;
   plannedEndDate?: string;
   image?: string;
   managerIds?: number[];
   participantIds?: number[];
+};
+
+const PROFILE_ICONS: Record<ProjectProfileCode, typeof Home> = {
+  TOWNHOUSE_TURNKEY: Home,
+  CIVIL_INDUSTRIAL: Factory,
+  ME_INTERIOR: Wrench,
+  CUSTOM: SlidersHorizontal,
 };
 
 type AddProjectModalProps = {
@@ -127,9 +147,27 @@ function AddProjectForm({
   const [budgetValue, setBudgetValue] = useState<number>(
     initialValues?.budget ?? 0,
   );
+  const [contractValueInput, setContractValueInput] = useState<string>(
+    initialValues?.contractValue != null ? String(initialValues.contractValue) : "",
+  );
+  const [profileCode, setProfileCode] = useState<ProjectProfileCode>(
+    initialValues?.profileCode ?? "TOWNHOUSE_TURNKEY",
+  );
   const [idError, setIdError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+
+  const parsedContractValue = useMemo(() => {
+    const trimmed = contractValueInput.trim();
+    if (!trimmed) return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  }, [contractValueInput]);
+
+  const marginPreview = useMemo(
+    () => computeTargetMargin(parsedContractValue, budgetValue),
+    [parsedContractValue, budgetValue],
+  );
 
   const statusTone = getModalStatusTone(status);
   const clampedProgress = Math.max(0, Math.min(100, Number(progressValue) || 0));
@@ -223,6 +261,9 @@ function AddProjectForm({
         status,
         progress: Number(data.get("progress")),
         budget: Number(data.get("budget")),
+        contractValue: parsedContractValue,
+        currency: initialValues?.currency ?? "VND",
+        ...(mode === "create" ? { profileCode } : {}),
         teamSize: Number(data.get("teamSize")),
         startDate: String(data.get("startDate") ?? "").trim(),
         plannedEndDate: String(data.get("plannedEndDate") ?? "").trim(),
@@ -332,6 +373,60 @@ function AddProjectForm({
             </div>
           </div>
 
+          {/* Section 1.5: Preset Cost Profile (create mode) */}
+          {mode === "create" && (
+            <div className="add-project-dialog__section is-gold">
+              <div className="add-project-dialog__section-head">
+                <SlidersHorizontal size={15} aria-hidden="true" />
+                <span>Hồ sơ dự án &amp; chi phí (Preset Profile)</span>
+              </div>
+
+              <div
+                className="grid gap-2.5 sm:grid-cols-2"
+                role="radiogroup"
+                aria-label="Hồ sơ dự án và chi phí"
+              >
+                {PROJECT_PROFILE_PRESETS.map((preset) => {
+                  const Icon = PROFILE_ICONS[preset.code];
+                  const selected = profileCode === preset.code;
+                  return (
+                    <button
+                      key={preset.code}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setProfileCode(preset.code)}
+                      className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                        selected
+                          ? "border-[#b88d3e] bg-[#fdf8ec] text-[#1e1c22]"
+                          : "border-[#e6e3ea] bg-white text-[#36333c] hover:border-[#d4d1c9] hover:bg-[#faf8f4]"
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-md border ${
+                          selected
+                            ? "border-[#ead4a8] bg-[#f6ebd5] text-[#855f1b]"
+                            : "border-[#e6e3ea] bg-[#f8fafc] text-[#64748b]"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <Icon size={14} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[12.5px] font-semibold leading-snug text-[#1e1c22]">
+                          {preset.labelVi}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[#64748b]">
+                          {preset.summaryVi}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Section 2: Progress & Budget (Blue) */}
           <div className="add-project-dialog__section is-blue">
             <div className="add-project-dialog__section-head">
@@ -424,10 +519,31 @@ function AddProjectForm({
               </div>
             </div>
 
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="grid gap-3.5 sm:grid-cols-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="project-contract-value" className="text-[12.5px] font-semibold text-[#1e1c22]">
+                  Giá trị hợp đồng / Giá bán{" "}
+                  <span className="font-normal text-[#64748b]">(tùy chọn)</span>
+                </Label>
+                <div className="add-project-dialog__input add-project-dialog__number">
+                  <Receipt size={15} aria-hidden="true" />
+                  <Input
+                    id="project-contract-value"
+                    name="contractValue"
+                    value={contractValueInput}
+                    onChange={(event) => setContractValueInput(event.target.value)}
+                    type="number"
+                    min={0}
+                    placeholder="Chưa nhập"
+                    className="tabular-nums"
+                  />
+                  <span>VNĐ</span>
+                </div>
+              </div>
+
               <div className="grid gap-1.5">
                 <Label htmlFor="project-budget" className="text-[12.5px] font-semibold text-[#1e1c22]">
-                  Ngân sách dự kiến
+                  Ngân sách dự toán nội bộ
                 </Label>
                 <div className="add-project-dialog__input add-project-dialog__number">
                   <Banknote size={15} aria-hidden="true" />
@@ -465,6 +581,25 @@ function AddProjectForm({
                 </div>
               </div>
             </div>
+
+            {marginPreview.targetMargin !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d8e6df] bg-[#eef7f2] px-3 py-2 text-[12px]">
+                <span className="font-medium text-[#1f6a45]">
+                  Lãi gộp mục tiêu dự kiến (Giá bán − Ngân sách nội bộ)
+                </span>
+                <span
+                  className={`font-semibold tabular-nums ${
+                    marginPreview.targetMargin < 0
+                      ? "text-[#be123c]"
+                      : "text-[#047857]"
+                  }`}
+                >
+                  {marginPreview.targetMargin >= 0 ? "+" : ""}
+                  {new Intl.NumberFormat("vi-VN").format(marginPreview.targetMargin)}{" "}
+                  VNĐ ({marginPreview.targetMarginPct}%)
+                </span>
+              </div>
+            )}
 
             <div className="grid gap-3.5 sm:grid-cols-2">
               <div className="grid gap-1.5">

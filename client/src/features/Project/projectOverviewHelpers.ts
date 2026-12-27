@@ -1,4 +1,8 @@
 import type { ProjectItem } from "./projectService";
+import type {
+  ProjectCostConfigData,
+  ProjectQuotationOverviewSummary,
+} from "./projectQuotationHelpers";
 
 export type MilestoneStatus =
   | "UPCOMING"
@@ -100,6 +104,8 @@ export interface ProjectOverviewData {
   milestones: ProjectMilestoneItem[];
   budgetSummary: ProjectBudgetSummary;
   taskSummary: ProjectTaskSummary;
+  costConfig?: ProjectCostConfigData;
+  quotationSummary?: ProjectQuotationOverviewSummary;
 }
 
 export const MILESTONE_STATUSES: MilestoneStatus[] = [

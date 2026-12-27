@@ -2,6 +2,10 @@ import { isAxiosError } from "axios";
 import { AxiosClient } from "@/shared/axios.client";
 import { toProject } from "./projectService";
 import {
+  normalizeProjectCostConfig,
+  normalizeQuotationOverviewSummary,
+} from "./projectQuotationHelpers";
+import {
   normalizeBudgetAllocation,
   normalizeBudgetSummary,
   normalizeExpense,
@@ -148,6 +152,14 @@ export async function getProjectOverview(
   const taskSummary = normalizeTaskSummary(
     record.taskSummary ?? record.task_summary,
   );
+  const rawCostConfig = record.costConfig ?? record.cost_config;
+  const costConfig =
+    rawCostConfig && typeof rawCostConfig === "object"
+      ? normalizeProjectCostConfig(rawCostConfig, project.id)
+      : undefined;
+  const quotationSummary = normalizeQuotationOverviewSummary(
+    record.quotationSummary ?? record.quotation_summary,
+  );
 
   return {
     project,
@@ -155,6 +167,8 @@ export async function getProjectOverview(
     milestones,
     budgetSummary,
     taskSummary,
+    ...(costConfig ? { costConfig } : {}),
+    ...(quotationSummary ? { quotationSummary } : {}),
   };
 }
 

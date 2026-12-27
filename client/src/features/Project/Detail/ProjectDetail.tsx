@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
+  Calculator,
   CalendarDays,
   ChevronRight,
   Clock,
@@ -48,16 +49,19 @@ import { Progress } from "@/components/ui/progress";
 import { useLanguage } from "@/features/Language/LanguageContext";
 import MaterialsPage from "@/features/Materials/MaterialsPage";
 import type { RootState } from "@/redux/store";
+import { computeTargetMargin } from "../projectQuotationHelpers";
 import EmployeeManager from "./employeeManager";
 import ProjectBudgetSection from "./ProjectBudgetSection";
 import ProjectExpensesSheet from "./ProjectExpensesSheet";
 import ProjectMilestonesSection from "./ProjectMilestonesSection";
+import ProjectQuotationTab from "./ProjectQuotationTab";
 import ProjectSettingsTab from "./ProjectSettingsTab";
 import ProjectTasksTab from "./ProjectTasksTab";
 import "./ProjectDetail.css";
 
 type ProjectTabId =
   | "overview"
+  | "quotations"
   | "tasks"
   | "materials"
   | "people"
@@ -188,6 +192,12 @@ export default function ProjectDetail() {
       label: isEn ? "Overview" : "Tổng quan",
       tone: "gold",
       icon: LayoutDashboard,
+    },
+    {
+      id: "quotations",
+      label: isEn ? "Quotations & BOQ" : "Báo giá & Dự toán",
+      tone: "emerald",
+      icon: Calculator,
     },
     {
       id: "tasks",
@@ -377,7 +387,27 @@ export default function ProjectDetail() {
     );
   }
 
-  const { budgetSummary, milestones, taskSummary, progressSource } = overview;
+  const {
+    budgetSummary,
+    milestones,
+    taskSummary,
+    progressSource,
+    costConfig,
+    quotationSummary,
+  } = overview;
+
+  const contractValue =
+    project.contractValue != null && project.contractValue > 0
+      ? project.contractValue
+      : null;
+  const computedMargin = computeTargetMargin(
+    contractValue,
+    budgetSummary.totalBudget,
+  );
+  const targetMargin =
+    quotationSummary?.targetMargin ?? computedMargin.targetMargin;
+  const targetMarginPct =
+    quotationSummary?.targetMarginPct ?? computedMargin.targetMarginPct;
 
   const handleUpdate = async (values: NewProjectValues) => {
     try {
@@ -785,6 +815,48 @@ export default function ProjectDetail() {
                       </p>
 
                       <div className="project-overview-metrics">
+                        {contractValue !== null && (
+                          <>
+                            <div className="project-overview-metric-box is-gold">
+                              <span>
+                                {isEn
+                                  ? "Contract Value (Sales)"
+                                  : "Giá trị hợp đồng (Giá bán)"}
+                              </span>
+                              <strong>{formatVnd(contractValue)}</strong>
+                              {quotationSummary?.latestApprovedCode && (
+                                <small className="text-[10.5px] text-[#855f1b]">
+                                  {isEn ? "From approved" : "Theo báo giá"}{" "}
+                                  {quotationSummary.latestApprovedCode}
+                                </small>
+                              )}
+                            </div>
+                            <div
+                              className={`project-overview-metric-box ${
+                                targetMargin !== null && targetMargin < 0
+                                  ? "is-danger"
+                                  : "is-emerald"
+                              }`}
+                            >
+                              <span>
+                                {isEn
+                                  ? "Target Margin"
+                                  : "Lãi gộp mục tiêu (Target Margin)"}
+                              </span>
+                              <strong>
+                                {targetMargin !== null
+                                  ? `${targetMargin >= 0 ? "+" : ""}${formatVnd(targetMargin)}`
+                                  : "—"}
+                              </strong>
+                              {targetMarginPct !== null && (
+                                <small className="text-[10.5px] font-semibold text-[#047857]">
+                                  {targetMarginPct}%{" "}
+                                  {isEn ? "of contract value" : "giá trị hợp đồng"}
+                                </small>
+                              )}
+                            </div>
+                          </>
+                        )}
                         <div className="project-overview-metric-box is-gold">
                           <span>
                             {isEn
@@ -980,6 +1052,19 @@ export default function ProjectDetail() {
               </div>
             )}
 
+            {activeTab === "quotations" && (
+              <ProjectQuotationTab
+                key={project.id}
+                project={project}
+                costConfig={costConfig}
+                milestones={milestones}
+                allocations={budgetSummary.allocations}
+                canManage={canManage}
+                isEn={isEn}
+                onOverviewChanged={refreshOverview}
+              />
+            )}
+
             {activeTab === "tasks" && (
               <ProjectTasksTab
                 key={project.id}
@@ -1002,6 +1087,7 @@ export default function ProjectDetail() {
               <ProjectSettingsTab
                 key={project.id}
                 project={project}
+                costConfig={costConfig}
                 onProjectUpdated={(updated) => {
                   if (updated) {
                     setResult((prev) =>
@@ -1084,6 +1170,8 @@ export default function ProjectDetail() {
             status: project.status,
             progress: project.progress,
             budget: project.budget,
+            contractValue: project.contractValue ?? null,
+            currency: project.currency,
             teamSize: project.expectedPersonnel,
             startDate: project.startDate ?? "",
             plannedEndDate: project.plannedEndDate ?? "",
