@@ -9,6 +9,8 @@ import {
   normalizeBudgetAllocation,
   normalizeBudgetSummary,
   normalizeExpense,
+  normalizeExpenseBreakdownBySource,
+  normalizeMaterialOverviewSummary,
   normalizeMilestone,
   normalizeTaskSummary,
   sortAllocations,
@@ -160,6 +162,12 @@ export async function getProjectOverview(
   const quotationSummary = normalizeQuotationOverviewSummary(
     record.quotationSummary ?? record.quotation_summary,
   );
+  const expenseBreakdownBySource = normalizeExpenseBreakdownBySource(
+    record.expenseBreakdownBySource ?? record.expense_breakdown_by_source,
+  );
+  const materialSummary = normalizeMaterialOverviewSummary(
+    record.materialSummary ?? record.material_summary,
+  );
 
   return {
     project,
@@ -169,6 +177,8 @@ export async function getProjectOverview(
     taskSummary,
     ...(costConfig ? { costConfig } : {}),
     ...(quotationSummary ? { quotationSummary } : {}),
+    ...(expenseBreakdownBySource ? { expenseBreakdownBySource } : {}),
+    ...(materialSummary ? { materialSummary } : {}),
   };
 }
 

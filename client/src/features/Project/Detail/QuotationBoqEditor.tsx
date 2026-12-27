@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { MaterialCatalogItem } from "@/features/Materials/materialsHelpers";
 import {
   formatVnd,
   type ProjectBudgetAllocationItem,
@@ -45,6 +46,7 @@ interface QuotationBoqEditorProps {
   onChange: (next: ProjectQuotationDetail) => void;
   milestones: ProjectMilestoneItem[];
   allocations: ProjectBudgetAllocationItem[];
+  materialCatalog?: MaterialCatalogItem[];
   canEdit: boolean;
   readOnlyReason?: string;
   isDirty: boolean;
@@ -59,6 +61,7 @@ export default function QuotationBoqEditor({
   onChange,
   milestones,
   allocations,
+  materialCatalog = [],
   canEdit,
   readOnlyReason,
   isDirty,
@@ -775,6 +778,67 @@ export default function QuotationBoqEditor({
                                   }
                                   className="h-8 border-transparent bg-transparent px-2 text-[12.5px] hover:border-[#e2e8f0] focus:border-[#b88d3e] focus:bg-white"
                                 />
+                                {materialCatalog.length > 0 &&
+                                  effectiveMode !== "AREA_PACKAGE" && (
+                                    <div className="mt-1 px-2">
+                                      <Select
+                                        value={
+                                          item.materialCatalogId
+                                            ? String(item.materialCatalogId)
+                                            : "NONE"
+                                        }
+                                        disabled={!canEdit}
+                                        onValueChange={(val) => {
+                                          if (!val) return;
+                                          updateItem(sectionIdx, itemIdx, {
+                                            materialCatalogId:
+                                              val === "NONE" ? null : Number(val),
+                                          });
+                                        }}
+                                      >
+                                        <SelectTrigger
+                                          aria-label={
+                                            isEn
+                                              ? "Link catalog material"
+                                              : "Gắn vật tư chuẩn BOQ"
+                                          }
+                                          className="h-6.5 w-full max-w-[210px] border-dashed border-[#e2dfd7] bg-[#fcfbf8] px-2 text-[10.5px] text-[#5f6368]"
+                                        >
+                                          <SelectValue>
+                                            {item.materialCatalogId
+                                              ? (() => {
+                                                  const m = materialCatalog.find(
+                                                    (c) =>
+                                                      c.id ===
+                                                      item.materialCatalogId,
+                                                  );
+                                                  return m
+                                                    ? `VT: ${m.code} · ${m.name}`
+                                                    : `VT #${item.materialCatalogId}`;
+                                                })()
+                                              : isEn
+                                                ? "Link material catalog (optional)"
+                                                : "Gắn vật tư chuẩn (tùy chọn)"}
+                                          </SelectValue>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="NONE">
+                                            {isEn
+                                              ? "Not linked"
+                                              : "Không liên kết vật tư"}
+                                          </SelectItem>
+                                          {materialCatalog.map((m) => (
+                                            <SelectItem
+                                              key={m.id}
+                                              value={String(m.id)}
+                                            >
+                                              {m.code} · {m.name} ({m.unit})
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  )}
                               </td>
 
                               <td className="px-1.5 py-1.5">

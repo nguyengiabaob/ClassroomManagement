@@ -103,6 +103,7 @@ export interface ProjectQuotationItemData {
   unitPrice: number;
   amount: number;
   budgetCategoryCode?: string | null;
+  materialCatalogId?: number | null;
   note?: string | null;
 }
 
@@ -175,6 +176,7 @@ export interface QuotationTemplateItemData {
   equipmentUnitPrice: number;
   unitPrice: number;
   budgetCategoryCode?: string | null;
+  materialCatalogId?: number | null;
   note?: string | null;
 }
 
@@ -1055,6 +1057,9 @@ export function normalizeQuotationItem(
     budgetCategoryCode: toOptionalString(
       raw.budgetCategoryCode ?? raw.budget_category_code,
     ),
+    materialCatalogId: toNullablePositiveInt(
+      raw.materialCatalogId ?? raw.material_catalog_id,
+    ),
     note: toOptionalString(raw.note),
   };
 
@@ -1324,6 +1329,9 @@ export function normalizeQuotationTemplate(
             budgetCategoryCode: toOptionalString(
               item.budgetCategoryCode ?? item.budget_category_code,
             ),
+            materialCatalogId: toNullablePositiveInt(
+              item.materialCatalogId ?? item.material_catalog_id,
+            ),
             note: toOptionalString(item.note),
           })),
       };
@@ -1478,6 +1486,7 @@ export function createEmptyQuotationItem(
     unitPrice: 0,
     amount: 0,
     budgetCategoryCode: budgetCategoryCode ?? null,
+    materialCatalogId: null,
     note: null,
   };
 }
@@ -1537,6 +1546,7 @@ export interface UpdateQuotationPayload {
       equipmentUnitPrice: number;
       unitPrice: number;
       budgetCategoryCode?: string | null;
+      materialCatalogId?: number | null;
       note?: string | null;
     }>;
   }>;
@@ -1582,6 +1592,7 @@ export function buildQuotationUpdatePayload(
         equipmentUnitPrice: item.equipmentUnitPrice,
         unitPrice: item.unitPrice,
         budgetCategoryCode: item.budgetCategoryCode?.trim() || null,
+        materialCatalogId: item.materialCatalogId ?? null,
         note: item.note?.trim() || null,
       })),
     })),

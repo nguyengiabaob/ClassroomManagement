@@ -24,6 +24,10 @@ import { Button } from "@/components/ui/button";
 import { downloadFileAuthenticated } from "@/features/FilesPage/fileService";
 import { OnlyOfficeEditorModal } from "@/features/FilesPage/OnlyOfficeEditorModal";
 import {
+  getMaterialCatalog,
+  type MaterialCatalogItem,
+} from "@/features/Materials/materialsApiService";
+import {
   formatVnd,
   type ProjectBudgetAllocationItem,
   type ProjectMilestoneItem,
@@ -137,6 +141,7 @@ export default function ProjectQuotationTab({
 }: ProjectQuotationTabProps) {
   const [quotations, setQuotations] = useState<ProjectQuotationSummary[]>([]);
   const [templates, setTemplates] = useState<QuotationTemplateData[]>([]);
+  const [materialCatalog, setMaterialCatalog] = useState<MaterialCatalogItem[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
@@ -168,11 +173,13 @@ export default function ProjectQuotationTab({
     Promise.all([
       getProjectQuotations(project.id, controller.signal),
       getQuotationTemplates(controller.signal).catch(() => []),
+      getMaterialCatalog({ activeOnly: true }, controller.signal).catch(() => []),
     ])
-      .then(([list, tpls]) => {
+      .then(([list, tpls, catalogItems]) => {
         if (controller.signal.aborted) return;
         setQuotations(list);
         setTemplates(tpls);
+        setMaterialCatalog(catalogItems);
         setListError("");
         setSelectedId((prev) => {
           if (prev && list.some((q) => q.id === prev)) return prev;
@@ -943,6 +950,7 @@ export default function ProjectQuotationTab({
             }}
             milestones={milestones}
             allocations={allocations}
+            materialCatalog={materialCatalog}
             canEdit={canEditDraft}
             readOnlyReason={readOnlyReason}
             isDirty={isDirty}

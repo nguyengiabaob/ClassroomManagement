@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import AddProjectModal, { type NewProjectValues } from "../AddProjectModal";
 import {
   canManageProject,
+  canWriteProjectTasks,
   getProjectById,
   getProjectError,
   toProject,
@@ -338,6 +339,10 @@ export default function ProjectDetail() {
     () => canManageProject(currentUser, project),
     [currentUser, project],
   );
+  const canWrite = useMemo(
+    () => canWriteProjectTasks(currentUser, project),
+    [currentUser, project],
+  );
 
   if (!project && !isCurrentResult) {
     return (
@@ -394,7 +399,16 @@ export default function ProjectDetail() {
     progressSource,
     costConfig,
     quotationSummary,
+    expenseBreakdownBySource,
   } = overview;
+
+  const hasSourceBreakdown = Boolean(
+    expenseBreakdownBySource &&
+      (expenseBreakdownBySource.material !== 0 ||
+        expenseBreakdownBySource.manual !== 0 ||
+        expenseBreakdownBySource.labor !== 0 ||
+        expenseBreakdownBySource.subcontractor !== 0),
+  );
 
   const contractValue =
     project.contractValue != null && project.contractValue > 0
@@ -945,6 +959,55 @@ export default function ProjectDetail() {
                     onOpenExpenses={handleOpenExpenses}
                   />
 
+                  {hasSourceBreakdown && expenseBreakdownBySource && (
+                    <article className="project-overview-card is-emerald-accent">
+                      <div className="project-overview-section-header is-emerald">
+                        <h3>
+                          <Package size={16} aria-hidden="true" />
+                          <span>
+                            {isEn
+                              ? "Actual Spend Breakdown by Source"
+                              : "Cơ cấu thực chi theo nguồn phát sinh"}
+                          </span>
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5 p-4 sm:grid-cols-4">
+                        <div className="rounded-lg border border-[#a7f3d0] bg-[#ecfdf5] px-3 py-2">
+                          <span className="block text-[11px] font-medium text-[#047857]">
+                            {isEn ? "Materials" : "Vật tư"}
+                          </span>
+                          <strong className="mt-0.5 block text-[13.5px] font-bold text-[#111111] tabular-nums">
+                            {formatVnd(expenseBreakdownBySource.material)}
+                          </strong>
+                        </div>
+                        <div className="rounded-lg border border-[#e6e4de] bg-[#fcfbf8] px-3 py-2">
+                          <span className="block text-[11px] font-medium text-[#5f6368]">
+                            {isEn ? "Manual" : "Nhập thủ công"}
+                          </span>
+                          <strong className="mt-0.5 block text-[13.5px] font-bold text-[#111111] tabular-nums">
+                            {formatVnd(expenseBreakdownBySource.manual)}
+                          </strong>
+                        </div>
+                        <div className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff] px-3 py-2">
+                          <span className="block text-[11px] font-medium text-[#1d4ed8]">
+                            {isEn ? "Labor" : "Nhân công"}
+                          </span>
+                          <strong className="mt-0.5 block text-[13.5px] font-bold text-[#111111] tabular-nums">
+                            {formatVnd(expenseBreakdownBySource.labor)}
+                          </strong>
+                        </div>
+                        <div className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2">
+                          <span className="block text-[11px] font-medium text-[#b45309]">
+                            {isEn ? "Subcontractors" : "Thầu phụ"}
+                          </span>
+                          <strong className="mt-0.5 block text-[13.5px] font-bold text-[#111111] tabular-nums">
+                            {formatVnd(expenseBreakdownBySource.subcontractor)}
+                          </strong>
+                        </div>
+                      </div>
+                    </article>
+                  )}
+
                   <article className="project-overview-card is-amber-accent">
                     <div className="project-overview-section-header is-amber">
                       <h3>
@@ -1080,7 +1143,16 @@ export default function ProjectDetail() {
             {activeTab === "people" && <EmployeeManager project={project} />}
 
             {activeTab === "materials" && (
-              <MaterialsPage project={project} embedded />
+              <MaterialsPage
+                project={project}
+                embedded
+                milestones={milestones}
+                allocations={budgetSummary.allocations}
+                canManage={canManage}
+                canWrite={canWrite}
+                onMaterialsChanged={refreshOverview}
+                onOpenSettings={() => setActiveTab("settings")}
+              />
             )}
 
             {activeTab === "settings" && (
