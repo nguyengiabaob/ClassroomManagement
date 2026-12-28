@@ -33,9 +33,15 @@ import {
   canManageProject,
   fetchProjectUsers,
   getEffectiveProjectRole,
+  getFunctionalRoleLabel,
   getProjectError,
+  PROJECT_FUNCTIONAL_ROLES,
+  resolveProjectFinancialPermissions,
+  updateProjectMemberRoles,
   updateProjectPermissions,
   type ProjectEffectiveRole,
+  type ProjectFinancialPermissions,
+  type ProjectFunctionalRole,
   type ProjectItem,
   type ProjectUserOption,
 } from "../projectService";
@@ -56,6 +62,7 @@ import {
 interface ProjectSettingsTabProps {
   project: ProjectItem;
   costConfig?: ProjectCostConfigData;
+  financialPermissions?: ProjectFinancialPermissions;
   onProjectUpdated?: (updated?: ProjectItem) => void;
 }
 
@@ -165,6 +172,7 @@ function SwitchRow({
 export default function ProjectSettingsTab({
   project,
   costConfig,
+  financialPermissions,
   onProjectUpdated,
 }: ProjectSettingsTabProps) {
   const { language } = useLanguage();
@@ -187,6 +195,12 @@ export default function ProjectSettingsTab({
     () => canManageProject(currentUser, project),
     [currentUser, project],
   );
+  const finPerms = useMemo(
+    () =>
+      financialPermissions ??
+      resolveProjectFinancialPermissions(currentUser, project),
+    [financialPermissions, currentUser, project],
+  );
 
   // Permissions state
   const [users, setUsers] = useState<ProjectUserOption[]>([]);
@@ -204,6 +218,12 @@ export default function ProjectSettingsTab({
     ),
   );
   const [savingPermissions, setSavingPermissions] = useState(false);
+
+  // Member Functional Roles state (PM | QS | ACCOUNTANT | SITE_ENGINEER)
+  const [memberRolesDraft, setMemberRolesDraft] = useState<
+    Record<string, ProjectFunctionalRole>
+  >(() => ({ ...(project.memberRoles ?? {}) }));
+  const [savingMemberRoles, setSavingMemberRoles] = useState(false);
 
   // Task display settings state
   const [taskSettings, setTaskSettings] = useState<ProjectTaskDisplaySettings>(
@@ -273,6 +293,51 @@ export default function ProjectSettingsTab({
   const permissionsDirty =
     !sameIdList(managerIds, initialManagerIds) ||
     !sameIdList(participantIds, initialParticipantIds);
+
+  const memberIdsForFunctionalRoles = useMemo(() => {
+    const set = new Set<number>();
+    if (project.createdBy) set.add(project.createdBy);
+    for (const id of project.managerIds ?? []) set.add(id);
+    for (const id of project.participantIds ?? []) set.add(id);
+    for (const key of Object.keys(project.memberRoles ?? {})) {
+      const n = Number(key);
+      if (Number.isInteger(n) && n > 0) set.add(n);
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }, [project.createdBy, project.managerIds, project.participantIds, project.memberRoles]);
+
+  const memberRolesDirty = useMemo(() => {
+    const base = project.memberRoles ?? {};
+    const keys = new Set([
+      ...Object.keys(base),
+      ...Object.keys(memberRolesDraft),
+    ]);
+    for (const k of keys) {
+      if (base[k] !== memberRolesDraft[k]) return true;
+    }
+    return false;
+  }, [project.memberRoles, memberRolesDraft]);
+
+  const handleSaveMemberRoles = async () => {
+    if (!finPerms.canManageMemberRoles || savingMemberRoles) return;
+    setSavingMemberRoles(true);
+    try {
+      const updated = await updateProjectMemberRoles(project.id, memberRolesDraft);
+      if (updated.memberRoles) {
+        setMemberRolesDraft({ ...updated.memberRoles });
+      }
+      toast.success(
+        isEn
+          ? "Updated member functional roles"
+          : "Đã lưu vai trò chức năng thành viên",
+      );
+      onProjectUpdated?.(updated);
+    } catch (error) {
+      toast.error(getProjectError(error, isEn));
+    } finally {
+      setSavingMemberRoles(false);
+    }
+  };
 
   const taskSettingsDirty =
     JSON.stringify(taskSettings) !== JSON.stringify(savedTaskSettings);
@@ -812,12 +877,168 @@ export default function ProjectSettingsTab({
         </div>
       </section>
 
+      {/* Card 1B: Member Functional Roles (P0.4 Financial RBAC) */}
+      <section
+        aria-labelledby="project-member-roles-heading"
+        className="rounded-xl border border-[#e6e4de] bg-white"
+      >
+        <div className="flex flex-col justify-between gap-3 border-b border-[#f0efeb] px-5 py-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <span
+              className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#dce4f3] bg-[#eff4fb] text-[#1d4c85]"
+              aria-hidden="true"
+            >
+              <UserCog size={18} />
+            </span>
+            <div>
+              <h2
+                id="project-member-roles-heading"
+                className="text-[14.5px] font-semibold text-[#111111]"
+              >
+                {isEn
+                  ? "Financial Functional Roles (PM / QS / Accountant / Site Engineer)"
+                  : "Vai trò chức năng tài chính (PM / QS / Kế toán / Kỹ sư hiện trường)"}
+              </h2>
+              <p className="mt-0.5 text-[12px] text-[#5f6368]">
+                {isEn
+                  ? "Control granular access to contract value, P&L, BOQ quotations, expenses, and material postings per project member."
+                  : "Phân tách quyền xem giá hợp đồng, P&L, chỉnh sửa BOQ, ghi nhận chi phí và ghi sổ vật tư theo đúng vị trí nghiệp vụ."}
+              </p>
+            </div>
+          </div>
+
+          <span className="shrink-0 rounded-full border border-[#e6ce9e] bg-[#fcf9f2] px-2.5 py-0.5 text-[11.5px] font-medium text-[#855f1b]">
+            {isEn ? "Your functional role: " : "Vai trò của bạn: "}
+            {finPerms.projectRole}
+          </span>
+        </div>
+
+        <div className="space-y-4 p-5">
+          {memberIdsForFunctionalRoles.length === 0 ? (
+            <p className="text-[12.5px] text-[#6b6b6b]">
+              {isEn
+                ? "Assign project managers or participants above before configuring functional roles."
+                : "Hãy gán Quản lý hoặc Thành viên tham gia ở mục trên trước khi thiết lập vai trò chức năng."}
+            </p>
+          ) : (
+            <div className="divide-y divide-[#f0efeb] rounded-lg border border-[#e6e4de]">
+              {memberIdsForFunctionalRoles.map((uid) => {
+                const user = userMap.get(uid);
+                const isMgrOrCreator =
+                  project.createdBy === uid ||
+                  (project.managerIds ?? []).includes(uid);
+                const defaultRole: ProjectFunctionalRole = isMgrOrCreator
+                  ? "PM"
+                  : "SITE_ENGINEER";
+                const assignedRole =
+                  memberRolesDraft[String(uid)] ?? defaultRole;
+                return (
+                  <div
+                    key={uid}
+                    className="flex flex-col justify-between gap-2.5 px-3.5 py-2.5 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[#eff4fb] text-[11px] font-semibold text-[#1d4c85]">
+                        {getInitials(user?.name || `U${uid}`)}
+                      </span>
+                      <div className="min-w-0">
+                        <span className="block truncate text-[13px] font-medium text-[#111111]">
+                          {user?.name || `User #${uid}`}
+                        </span>
+                        <span className="block truncate text-[11.5px] text-[#6b6b6b]">
+                          {user?.email || `ID #${uid}`} ·{" "}
+                          {isMgrOrCreator
+                            ? isEn
+                              ? "Manager"
+                              : "Quản lý"
+                            : isEn
+                              ? "Member"
+                              : "Thành viên"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {finPerms.canManageMemberRoles ? (
+                      <div className="w-full sm:w-[220px]">
+                        <Select
+                          value={assignedRole}
+                          onValueChange={(val) => {
+                            if (!val) return;
+                            setMemberRolesDraft((prev) => ({
+                              ...prev,
+                              [String(uid)]: val as ProjectFunctionalRole,
+                            }));
+                          }}
+                        >
+                          <SelectTrigger
+                            aria-label={`${isEn ? "Functional role for" : "Vai trò chức năng của"} ${user?.name || `#${uid}`}`}
+                            className="h-8.5 w-full bg-white text-[12px]"
+                          >
+                            <SelectValue>
+                              {getFunctionalRoleLabel(assignedRole, isEn)}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PROJECT_FUNCTIONAL_ROLES.map((r) => (
+                              <SelectItem key={r} value={r}>
+                                {getFunctionalRoleLabel(r, isEn)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : (
+                      <span className="inline-flex shrink-0 rounded-full border border-[#e6e4de] bg-[#f8f7f4] px-2.5 py-0.5 text-[11.5px] font-medium text-[#36333c]">
+                        {getFunctionalRoleLabel(assignedRole, isEn)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {finPerms.canManageMemberRoles &&
+            memberIdsForFunctionalRoles.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f0efeb] pt-4">
+                <span className="text-[12px] text-[#6b6b6b]">
+                  {memberRolesDirty
+                    ? isEn
+                      ? "You have unsaved functional role changes."
+                      : "Bạn có thay đổi vai trò chức năng chưa lưu."
+                    : isEn
+                      ? "Functional roles are synced."
+                      : "Vai trò chức năng đã được đồng bộ."}
+                </span>
+                <Button
+                  type="button"
+                  disabled={!memberRolesDirty || savingMemberRoles}
+                  onClick={() => void handleSaveMemberRoles()}
+                  className="h-9 gap-1.5 bg-[var(--action)] px-4 text-xs font-semibold text-white hover:bg-[var(--action-hover)] disabled:opacity-50"
+                >
+                  <Save size={14} aria-hidden="true" />
+                  <span>
+                    {savingMemberRoles
+                      ? isEn
+                        ? "Saving..."
+                        : "Đang lưu..."
+                      : isEn
+                        ? "Save Functional Roles"
+                        : "Lưu vai trò chức năng"}
+                  </span>
+                </Button>
+              </div>
+            )}
+        </div>
+      </section>
+
       {/* Card 2: Estimation & Project Cost Configuration */}
       <ProjectCostConfigCard
         key={`cost-cfg-${project.id}`}
         projectId={project.id}
         projectCode={project.projectCode}
         canManage={canManage}
+        canEditCostConfig={finPerms.canEditCostConfig}
         isEn={isEn}
         initialCostConfig={costConfig}
         onConfigUpdated={() => onProjectUpdated?.()}

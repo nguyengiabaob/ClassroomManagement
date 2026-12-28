@@ -8,6 +8,7 @@ import {
   canWriteProjectTasks,
   getProjectById,
   getProjectError,
+  resolveProjectFinancialPermissions,
   toProject,
   toProjectData,
   updateProject,
@@ -58,6 +59,7 @@ import {
   getHealthStatusMeta,
 } from "../projectPnlHelpers";
 import EmployeeManager from "./employeeManager";
+import PendingApprovalsPanel from "./PendingApprovalsPanel";
 import ProjectBudgetSection from "./ProjectBudgetSection";
 import ProjectExpensesSheet from "./ProjectExpensesSheet";
 import ProjectMilestonesSection from "./ProjectMilestonesSection";
@@ -190,61 +192,66 @@ export default function ProjectDetail() {
     };
   }, [reduxUser.id, reduxUser.role]);
 
-  const projectTabs: Array<{
-    id: ProjectTabId;
-    label: string;
-    tone: "gold" | "blue" | "amber" | "emerald" | "teal" | "slate";
-    icon: typeof LayoutDashboard;
-  }> = [
-    {
-      id: "overview",
-      label: isEn ? "Overview" : "Tổng quan",
-      tone: "gold",
-      icon: LayoutDashboard,
-    },
-    {
-      id: "quotations",
-      label: isEn ? "Quotations & BOQ" : "Báo giá & Dự toán",
-      tone: "emerald",
-      icon: Calculator,
-    },
-    {
-      id: "pnl",
-      label: isEn ? "P&L / EVM" : "Lãi / Lỗ (P&L)",
-      tone: "gold",
-      icon: BarChart3,
-    },
-    {
-      id: "tasks",
-      label: isEn ? "Tasks" : "Công việc",
-      tone: "blue",
-      icon: ListChecks,
-    },
-    {
-      id: "materials",
-      label: isEn ? "Materials" : "Vật tư",
-      tone: "amber",
-      icon: Package,
-    },
-    {
-      id: "people",
-      label: isEn ? "Workforce" : "Nhân sự",
-      tone: "emerald",
-      icon: UsersRound,
-    },
-    {
-      id: "files",
-      label: isEn ? "Documents" : "Tài liệu",
-      tone: "teal",
-      icon: FileText,
-    },
-    {
-      id: "settings",
-      label: isEn ? "Permissions & Settings" : "Phân quyền & Cài đặt",
-      tone: "slate",
-      icon: Settings2,
-    },
-  ];
+  const projectTabs = useMemo<
+    Array<{
+      id: ProjectTabId;
+      label: string;
+      tone: "gold" | "blue" | "amber" | "emerald" | "teal" | "slate";
+      icon: typeof LayoutDashboard;
+    }>
+  >(
+    () => [
+      {
+        id: "overview",
+        label: isEn ? "Overview" : "Tổng quan",
+        tone: "gold",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "quotations",
+        label: isEn ? "Quotations & BOQ" : "Báo giá & Dự toán",
+        tone: "emerald",
+        icon: Calculator,
+      },
+      {
+        id: "pnl",
+        label: isEn ? "P&L / EVM" : "Lãi / Lỗ (P&L)",
+        tone: "gold",
+        icon: BarChart3,
+      },
+      {
+        id: "tasks",
+        label: isEn ? "Tasks" : "Công việc",
+        tone: "blue",
+        icon: ListChecks,
+      },
+      {
+        id: "materials",
+        label: isEn ? "Materials" : "Vật tư",
+        tone: "amber",
+        icon: Package,
+      },
+      {
+        id: "people",
+        label: isEn ? "Workforce" : "Nhân sự",
+        tone: "emerald",
+        icon: UsersRound,
+      },
+      {
+        id: "files",
+        label: isEn ? "Documents" : "Tài liệu",
+        tone: "teal",
+        icon: FileText,
+      },
+      {
+        id: "settings",
+        label: isEn ? "Permissions & Settings" : "Phân quyền & Cài đặt",
+        tone: "slate",
+        icon: Settings2,
+      },
+    ],
+    [isEn],
+  );
 
   const location = useLocation();
   const stateProject = useMemo(() => {
@@ -357,6 +364,28 @@ export default function ProjectDetail() {
     () => canWriteProjectTasks(currentUser, project),
     [currentUser, project],
   );
+  const finPerms = useMemo(
+    () => resolveProjectFinancialPermissions(currentUser, project),
+    [currentUser, project],
+  );
+  const visibleProjectTabs = useMemo(
+    () =>
+      projectTabs.filter((tab) => {
+        if (tab.id === "quotations" && !finPerms.canViewQuotations) {
+          return false;
+        }
+        if (tab.id === "pnl" && !finPerms.canViewPnl) {
+          return false;
+        }
+        return true;
+      }),
+    [projectTabs, finPerms.canViewQuotations, finPerms.canViewPnl],
+  );
+  const effectiveActiveTab: ProjectTabId =
+    (activeTab === "quotations" && !finPerms.canViewQuotations) ||
+    (activeTab === "pnl" && !finPerms.canViewPnl)
+      ? "overview"
+      : activeTab;
 
   if (!project && !isCurrentResult) {
     return (
@@ -427,17 +456,21 @@ export default function ProjectDetail() {
   );
 
   const contractValue =
-    project.contractValue != null && project.contractValue > 0
+    finPerms.canViewContractValue &&
+    project.contractValue != null &&
+    project.contractValue > 0
       ? project.contractValue
       : null;
   const computedMargin = computeTargetMargin(
     contractValue,
     budgetSummary.totalBudget,
   );
-  const targetMargin =
-    quotationSummary?.targetMargin ?? computedMargin.targetMargin;
-  const targetMarginPct =
-    quotationSummary?.targetMarginPct ?? computedMargin.targetMarginPct;
+  const targetMargin = finPerms.canViewContractValue
+    ? (quotationSummary?.targetMargin ?? computedMargin.targetMargin)
+    : null;
+  const targetMarginPct = finPerms.canViewContractValue
+    ? (quotationSummary?.targetMarginPct ?? computedMargin.targetMarginPct)
+    : null;
 
   const handleUpdate = async (values: NewProjectValues) => {
     try {
@@ -792,7 +825,7 @@ export default function ProjectDetail() {
           </div>
 
           <nav className="project-detail-tabs" aria-label="Nội dung dự án">
-            {projectTabs.map((tab) => {
+            {visibleProjectTabs.map((tab) => {
               const TabIcon = tab.icon;
               return (
                 <Button
@@ -800,7 +833,7 @@ export default function ProjectDetail() {
                   type="button"
                   variant="ghost"
                   data-tone={tab.tone}
-                  className={activeTab === tab.id ? "active" : ""}
+                  className={effectiveActiveTab === tab.id ? "active" : ""}
                   onClick={() => setActiveTab(tab.id)}
                 >
                   <TabIcon
@@ -817,11 +850,11 @@ export default function ProjectDetail() {
           <section className="project-detail-tab-panel" aria-live="polite">
             <span className="sr-only">
               Đang xem mục{" "}
-              {projectTabs.find((tab) => tab.id === activeTab)?.label ??
-                activeTab}
+              {visibleProjectTabs.find((tab) => tab.id === effectiveActiveTab)
+                ?.label ?? effectiveActiveTab}
             </span>
 
-            {activeTab === "overview" && (
+            {effectiveActiveTab === "overview" && (
               <div className="project-overview-grid">
                 <div className="project-overview-stack">
                   <article className="project-overview-card is-status-accent">
@@ -872,48 +905,66 @@ export default function ProjectDetail() {
                       </p>
 
                       <div className="project-overview-metrics">
-                        {contractValue !== null && (
-                          <>
-                            <div className="project-overview-metric-box is-gold">
-                              <span>
-                                {isEn
-                                  ? "Contract Value (Sales)"
-                                  : "Giá trị hợp đồng (Giá bán)"}
-                              </span>
-                              <strong>{formatVnd(contractValue)}</strong>
-                              {quotationSummary?.latestApprovedCode && (
-                                <small className="text-[10.5px] text-[#855f1b]">
-                                  {isEn ? "From approved" : "Theo báo giá"}{" "}
-                                  {quotationSummary.latestApprovedCode}
-                                </small>
-                              )}
-                            </div>
-                            <div
-                              className={`project-overview-metric-box ${
-                                targetMargin !== null && targetMargin < 0
-                                  ? "is-danger"
-                                  : "is-emerald"
-                              }`}
-                            >
-                              <span>
-                                {isEn
-                                  ? "Target Margin"
-                                  : "Lãi gộp mục tiêu (Target Margin)"}
-                              </span>
-                              <strong>
-                                {targetMargin !== null
-                                  ? `${targetMargin >= 0 ? "+" : ""}${formatVnd(targetMargin)}`
-                                  : "—"}
-                              </strong>
-                              {targetMarginPct !== null && (
-                                <small className="text-[10.5px] font-semibold text-[#047857]">
-                                  {targetMarginPct}%{" "}
-                                  {isEn ? "of contract value" : "giá trị hợp đồng"}
-                                </small>
-                              )}
-                            </div>
-                          </>
-                        )}
+                        {finPerms.canViewContractValue &&
+                          contractValue !== null && (
+                            <>
+                              <div className="project-overview-metric-box is-gold">
+                                <span>
+                                  {isEn
+                                    ? "Contract Value (Net Pre-VAT)"
+                                    : "Giá trị hợp đồng (Trước VAT / Net)"}
+                                </span>
+                                <strong>{formatVnd(contractValue)}</strong>
+                                {(project.contractValueVat != null ||
+                                  project.contractValueGross != null) && (
+                                  <small className="text-[10.5px] text-[#855f1b] tabular-nums">
+                                    {project.contractValueVat != null
+                                      ? `VAT: ${formatVnd(project.contractValueVat)}`
+                                      : ""}
+                                    {project.contractValueVat != null &&
+                                    project.contractValueGross != null
+                                      ? " · "
+                                      : ""}
+                                    {project.contractValueGross != null
+                                      ? `${isEn ? "Gross:" : "Gồm VAT:"} ${formatVnd(project.contractValueGross)}`
+                                      : ""}
+                                  </small>
+                                )}
+                                {quotationSummary?.latestApprovedCode && (
+                                  <small className="text-[10.5px] text-[#855f1b]">
+                                    {isEn ? "From approved" : "Theo báo giá"}{" "}
+                                    {quotationSummary.latestApprovedCode}
+                                  </small>
+                                )}
+                              </div>
+                              <div
+                                className={`project-overview-metric-box ${
+                                  targetMargin !== null && targetMargin < 0
+                                    ? "is-danger"
+                                    : "is-emerald"
+                                }`}
+                              >
+                                <span>
+                                  {isEn
+                                    ? "Target Margin (Net)"
+                                    : "Lãi gộp mục tiêu (Trước VAT)"}
+                                </span>
+                                <strong>
+                                  {targetMargin !== null
+                                    ? `${targetMargin >= 0 ? "+" : ""}${formatVnd(targetMargin)}`
+                                    : "—"}
+                                </strong>
+                                {targetMarginPct !== null && (
+                                  <small className="text-[10.5px] font-semibold text-[#047857]">
+                                    {targetMarginPct}%{" "}
+                                    {isEn
+                                      ? "of contract value"
+                                      : "giá trị hợp đồng"}
+                                  </small>
+                                )}
+                              </div>
+                            </>
+                          )}
                         <div className="project-overview-metric-box is-gold">
                           <span>
                             {isEn
@@ -993,6 +1044,13 @@ export default function ProjectDetail() {
                 </div>
 
                 <div className="project-overview-stack">
+                  <PendingApprovalsPanel
+                    projectId={project.id}
+                    financialPermissions={finPerms}
+                    isEn={isEn}
+                    onDecisionCompleted={refreshOverview}
+                  />
+
                   <ProjectBudgetSection
                     projectId={project.id}
                     budgetSummary={budgetSummary}
@@ -1002,15 +1060,15 @@ export default function ProjectDetail() {
                     onOpenExpenses={handleOpenExpenses}
                   />
 
-                  {pnlSnapshot && pnlHealthMeta && (
+                  {finPerms.canViewPnl && pnlSnapshot && pnlHealthMeta && (
                     <article className="project-overview-card is-status-accent">
                       <div className="project-overview-section-header">
                         <h3>
                           <BarChart3 size={16} aria-hidden="true" />
                           <span>
                             {isEn
-                              ? "P&L & Cost Efficiency (EVM)"
-                              : "Hiệu quả tài chính & Lãi/Lỗ (P&L)"}
+                              ? "P&L & Cost Efficiency (EVM · Net)"
+                              : "Hiệu quả tài chính & Lãi/Lỗ (P&L · Net)"}
                           </span>
                         </h3>
                         <button
@@ -1047,7 +1105,9 @@ export default function ProjectDetail() {
                               {isEn ? "Earned Value" : "Giá trị EV"}
                             </span>
                             <strong className="mt-0.5 block font-bold text-foreground">
-                              {formatVnd(pnlSnapshot.earnedValue)}
+                              {pnlSnapshot.earnedValue !== null
+                                ? formatVnd(pnlSnapshot.earnedValue)
+                                : "—"}
                             </strong>
                           </div>
                           <div className="rounded-lg border border-border bg-muted/20 px-2.5 py-2">
@@ -1236,24 +1296,26 @@ export default function ProjectDetail() {
               </div>
             )}
 
-            {activeTab === "quotations" && (
-              <ProjectQuotationTab
-                key={project.id}
-                project={project}
-                costConfig={costConfig}
-                milestones={milestones}
-                allocations={budgetSummary.allocations}
-                canManage={canManage}
-                isEn={isEn}
-                onOverviewChanged={refreshOverview}
-              />
-            )}
+            {effectiveActiveTab === "quotations" &&
+              finPerms.canViewQuotations && (
+                <ProjectQuotationTab
+                  key={project.id}
+                  project={project}
+                  costConfig={costConfig}
+                  milestones={milestones}
+                  allocations={budgetSummary.allocations}
+                  canManage={canManage}
+                  financialPermissions={finPerms}
+                  isEn={isEn}
+                  onOverviewChanged={refreshOverview}
+                />
+              )}
 
-            {activeTab === "pnl" && (
+            {effectiveActiveTab === "pnl" && finPerms.canViewPnl && (
               <ProjectPnlTab key={project.id} project={project} isEn={isEn} />
             )}
 
-            {activeTab === "tasks" && (
+            {effectiveActiveTab === "tasks" && (
               <ProjectTasksTab
                 key={project.id}
                 project={project}
@@ -1265,7 +1327,7 @@ export default function ProjectDetail() {
               />
             )}
 
-            {activeTab === "people" && (
+            {effectiveActiveTab === "people" && (
               <EmployeeManager
                 key={project.id}
                 project={project}
@@ -1274,13 +1336,14 @@ export default function ProjectDetail() {
                 allocations={budgetSummary.allocations}
                 canManage={canManage}
                 canWrite={canWrite}
+                financialPermissions={finPerms}
                 isEn={isEn}
                 onLaborChanged={refreshOverview}
                 onOpenSettings={() => setActiveTab("settings")}
               />
             )}
 
-            {activeTab === "materials" && (
+            {effectiveActiveTab === "materials" && (
               <MaterialsPage
                 project={project}
                 embedded
@@ -1288,16 +1351,19 @@ export default function ProjectDetail() {
                 allocations={budgetSummary.allocations}
                 canManage={canManage}
                 canWrite={canWrite}
+                financialPermissions={finPerms}
+                approvalRequiredAbove={costConfig?.approvalRequiredAbove ?? null}
                 onMaterialsChanged={refreshOverview}
                 onOpenSettings={() => setActiveTab("settings")}
               />
             )}
 
-            {activeTab === "settings" && (
+            {effectiveActiveTab === "settings" && (
               <ProjectSettingsTab
                 key={project.id}
                 project={project}
                 costConfig={costConfig}
+                financialPermissions={finPerms}
                 onProjectUpdated={(updated) => {
                   if (updated) {
                     setResult((prev) =>
@@ -1314,7 +1380,7 @@ export default function ProjectDetail() {
               />
             )}
 
-            {activeTab === "files" && (
+            {effectiveActiveTab === "files" && (
               <article className="project-overview-card is-teal-accent">
                 <div className="project-overview-section-header is-teal">
                   <h3>
@@ -1363,6 +1429,7 @@ export default function ProjectDetail() {
         allocationFilter={expensesAllocationFilter}
         onAllocationFilterChange={setExpensesAllocationFilter}
         canManage={canManage}
+        financialPermissions={finPerms}
         isEn={isEn}
         onChanged={refreshOverview}
       />

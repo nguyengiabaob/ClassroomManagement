@@ -57,6 +57,7 @@ interface LaborSettlementsPanelProps {
   enableSalaryAllocation: boolean;
   approvalRequiredAbove?: number | null;
   canManage: boolean;
+  canApproveAboveThreshold?: boolean;
   isEn: boolean;
   onChanged: () => void;
 }
@@ -70,6 +71,7 @@ export default function LaborSettlementsPanel({
   enableSalaryAllocation,
   approvalRequiredAbove = null,
   canManage,
+  canApproveAboveThreshold = false,
   isEn,
   onChanged,
 }: LaborSettlementsPanelProps) {
@@ -234,11 +236,14 @@ export default function LaborSettlementsPanel({
               item.status,
             );
             const needsDirectorApproval =
+              Boolean(item.needsDirectorApproval) ||
               item.requiresDirectorApproval ||
               requiresDirectorApprovalForAmount({
                 grossAmount: item.totalAmount,
                 approvalRequiredAbove,
               });
+            const approveBlockedByDirector =
+              needsDirectorApproval && !canApproveAboveThreshold;
             return (
               <article
                 key={item.id}
@@ -279,8 +284,8 @@ export default function LaborSettlementsPanel({
                             <AlertTriangle size={11} aria-hidden="true" />
                             <span>
                               {isEn
-                                ? "Admin Approval Required"
-                                : "Cần ADMIN duyệt"}
+                                ? "Director (ADMIN) Approval"
+                                : "Cần Giám đốc (ADMIN) duyệt"}
                             </span>
                           </span>
                         )}
@@ -353,16 +358,16 @@ export default function LaborSettlementsPanel({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={isBusy}
+                            disabled={isBusy || approveBlockedByDirector}
                             onClick={() => handleStatusChange(item, "APPROVED")}
                             title={
-                              needsDirectorApproval
+                              approveBlockedByDirector
                                 ? isEn
-                                  ? "Requires ADMIN approval"
-                                  : "Cần ADMIN duyệt"
+                                  ? "Director (ADMIN) approval required"
+                                  : "Cần Giám đốc (ADMIN) duyệt"
                                 : undefined
                             }
-                            className="h-7.5 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2.5 text-[11.5px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
+                            className="h-7.5 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2.5 text-[11.5px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] disabled:opacity-45 dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
                           >
                             <Check size={12.5} aria-hidden="true" />
                             <span>{isEn ? "Approve" : "Duyệt"}</span>
@@ -373,9 +378,16 @@ export default function LaborSettlementsPanel({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={isBusy}
+                            disabled={isBusy || approveBlockedByDirector}
+                            title={
+                              approveBlockedByDirector
+                                ? isEn
+                                  ? "Director (ADMIN) approval required"
+                                  : "Cần Giám đốc (ADMIN) duyệt"
+                                : undefined
+                            }
                             onClick={() => handleStatusChange(item, "PAID")}
-                            className="h-7.5 gap-1 border-[#a7f3d0] bg-[#ecfdf5] px-2.5 text-[11.5px] font-semibold text-[#047857] hover:bg-[#d1fae5] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
+                            className="h-7.5 gap-1 border-[#a7f3d0] bg-[#ecfdf5] px-2.5 text-[11.5px] font-semibold text-[#047857] hover:bg-[#d1fae5] disabled:opacity-45 dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
                           >
                             <CheckCircle2 size={12.5} aria-hidden="true" />
                             <span>{isEn ? "Mark Paid" : "Thanh toán"}</span>

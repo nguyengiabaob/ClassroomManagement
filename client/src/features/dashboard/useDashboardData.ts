@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  getGlobalPendingApprovals,
+  type PendingApprovalItem,
+} from "@/features/Project/financialApprovalsService";
+import {
   filterPortfolioAlerts,
   getDashboardError,
   getPortfolioSummary,
@@ -21,6 +25,8 @@ export interface DashboardDataResult {
   portfolio: PortfolioSummaryData | null;
   scopedProjects: PortfolioProjectRow[];
   scopedAlerts: PortfolioAlertItem[];
+  pendingApprovals: PendingApprovalItem[];
+  pendingApprovalsTotal: number;
   projectOptions: DashboardProjectOption[];
   kpis: PortfolioKpis;
   costBySource: PortfolioCostBySource;
@@ -38,11 +44,15 @@ const EMPTY_KPIS: PortfolioKpis = {
   totalProjects: 0,
   activeProjects: 0,
   averageProgress: 0,
-  totalContractValue: 0,
+  totalContractValue: null,
+  totalContractValueVat: null,
+  totalContractValueGross: null,
   totalBudgetBaseline: 0,
   totalActualCost: 0,
+  totalActualVat: null,
   totalCommittedCost: 0,
-  totalProjectedMargin: 0,
+  totalCommittedVat: null,
+  totalProjectedMargin: null,
   atRiskProjectsCount: 0,
   overBudgetProjectsCount: 0,
   totalActiveWorkers: 0,
@@ -107,11 +117,15 @@ export function useDashboardData({
   const [state, setState] = useState<{
     tick: number;
     portfolio: PortfolioSummaryData | null;
+    pendingApprovals: PendingApprovalItem[];
+    pendingApprovalsTotal: number;
     error: string | null;
     lastUpdated: Date;
   }>({
     tick: -1,
     portfolio: null,
+    pendingApprovals: [],
+    pendingApprovalsTotal: 0,
     error: null,
     lastUpdated: new Date(),
   });
@@ -122,11 +136,19 @@ export function useDashboardData({
 
     const load = async () => {
       try {
-        const data = await getPortfolioSummary(controller.signal);
+        const [data, pendingRes] = await Promise.all([
+          getPortfolioSummary(controller.signal),
+          getGlobalPendingApprovals(controller.signal).catch(() => ({
+            items: [] as PendingApprovalItem[],
+            total: 0,
+          })),
+        ]);
         if (active && !controller.signal.aborted) {
           setState({
             tick: reloadTick,
             portfolio: data,
+            pendingApprovals: pendingRes.items,
+            pendingApprovalsTotal: pendingRes.total,
             error: null,
             lastUpdated: new Date(),
           });
@@ -136,6 +158,8 @@ export function useDashboardData({
           setState((prev) => ({
             tick: reloadTick,
             portfolio: prev.portfolio,
+            pendingApprovals: prev.pendingApprovals,
+            pendingApprovalsTotal: prev.pendingApprovalsTotal,
             error: getDashboardError(err, isEn),
             lastUpdated: new Date(),
           }));
@@ -225,10 +249,24 @@ export function useDashboardData({
               totalProjects,
           )
         : 0;
-    const totalContractValue = scopedProjects.reduce(
-      (sum, p) => sum + (p.contractValue ?? 0),
-      0,
+    const hasContractVal =
+      state.portfolio.kpis.totalContractValue !== null ||
+      scopedProjects.some((p) => p.contractValue !== null);
+    const totalContractValue = hasContractVal
+      ? scopedProjects.reduce((sum, p) => sum + (p.contractValue ?? 0), 0)
+      : null;
+    const hasContractVat = scopedProjects.some(
+      (p) => p.contractValueVat != null,
     );
+    const totalContractValueVat = hasContractVat
+      ? scopedProjects.reduce((sum, p) => sum + (p.contractValueVat ?? 0), 0)
+      : null;
+    const hasContractGross = scopedProjects.some(
+      (p) => p.contractValueGross != null,
+    );
+    const totalContractValueGross = hasContractGross
+      ? scopedProjects.reduce((sum, p) => sum + (p.contractValueGross ?? 0), 0)
+      : null;
     const totalBudgetBaseline = scopedProjects.reduce(
       (sum, p) => sum + p.budgetBaseline,
       0,
@@ -237,14 +275,20 @@ export function useDashboardData({
       (sum, p) => sum + p.actualCost,
       0,
     );
+    const hasActualVat = scopedProjects.some((p) => p.actualVatTotal != null);
+    const totalActualVat = hasActualVat
+      ? scopedProjects.reduce((sum, p) => sum + (p.actualVatTotal ?? 0), 0)
+      : null;
     const totalCommittedCost = scopedProjects.reduce(
       (sum, p) => sum + p.committedCost,
       0,
     );
-    const totalProjectedMargin = scopedProjects.reduce(
-      (sum, p) => sum + (p.projectedMargin ?? 0),
-      0,
-    );
+    const hasMargin =
+      state.portfolio.kpis.totalProjectedMargin !== null ||
+      scopedProjects.some((p) => p.projectedMargin !== null);
+    const totalProjectedMargin = hasMargin
+      ? scopedProjects.reduce((sum, p) => sum + (p.projectedMargin ?? 0), 0)
+      : null;
     const atRiskProjectsCount = scopedProjects.filter(
       (p) => p.healthStatus === "AT_RISK",
     ).length;
@@ -269,9 +313,13 @@ export function useDashboardData({
       activeProjects,
       averageProgress,
       totalContractValue,
+      totalContractValueVat,
+      totalContractValueGross,
       totalBudgetBaseline,
       totalActualCost,
+      totalActualVat,
       totalCommittedCost,
+      totalCommittedVat: null,
       totalProjectedMargin,
       atRiskProjectsCount,
       overBudgetProjectsCount,
@@ -286,6 +334,8 @@ export function useDashboardData({
     portfolio: state.portfolio,
     scopedProjects,
     scopedAlerts,
+    pendingApprovals: state.pendingApprovals,
+    pendingApprovalsTotal: state.pendingApprovalsTotal,
     projectOptions,
     kpis,
     costBySource: state.portfolio?.costBySource ?? EMPTY_COST_BY_SOURCE,

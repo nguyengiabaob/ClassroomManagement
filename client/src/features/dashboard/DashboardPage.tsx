@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   LayoutDashboard,
   RefreshCw,
+  ShieldCheck,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -19,6 +20,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLanguage } from "@/features/Language/LanguageContext";
+import { getApprovalEntityMeta } from "@/features/Project/financialApprovalsService";
+import { formatVnd } from "@/features/Project/projectOverviewHelpers";
 import { DashboardAlerts } from "./DashboardAlerts";
 import { DashboardKpiStrip } from "./DashboardKpiStrip";
 import { DashboardProgressChart } from "./DashboardProgressChart";
@@ -42,6 +45,8 @@ export function DashboardPage() {
   const {
     scopedProjects,
     scopedAlerts,
+    pendingApprovals,
+    pendingApprovalsTotal,
     projectOptions,
     kpis,
     costBySource,
@@ -58,6 +63,21 @@ export function DashboardPage() {
     searchQuery,
     isEn,
   });
+
+  const scopedPendingApprovals =
+    projectScope === "all"
+      ? pendingApprovals
+      : pendingApprovals.filter(
+          (item) =>
+            item.projectCode === projectScope ||
+            scopedProjects.some((p) => p.id === item.projectId),
+        );
+  const effectivePendingTotal =
+    projectScope === "all"
+      ? pendingApprovalsTotal
+      : scopedPendingApprovals.length;
+  const showFinancialColumns =
+    kpis.totalContractValue !== null || kpis.totalProjectedMargin !== null;
 
   const buildFindingSummary = (): string => {
     if (loading) {
@@ -271,6 +291,7 @@ export function DashboardPage() {
         <div className="min-w-0 space-y-4">
           <DashboardProjects
             projects={scopedProjects}
+            showFinancialColumns={showFinancialColumns}
             loading={loading}
             error={error}
             onRetry={refresh}
@@ -371,6 +392,84 @@ export function DashboardPage() {
               </div>
             </div>
           </section>
+
+          {effectivePendingTotal > 0 && (
+            <section
+              aria-labelledby="dashboard-pending-approvals-heading"
+              className="overflow-hidden rounded-xl border border-border bg-card"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck
+                    className="size-4 text-[#b45309] dark:text-[#fcd34d]"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2
+                        id="dashboard-pending-approvals-heading"
+                        className="text-sm font-semibold text-foreground"
+                      >
+                        {isEn ? "Pending Approvals" : "Chứng từ chờ phê duyệt"}
+                      </h2>
+                      <span className="rounded-full border border-[#fde68a] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]">
+                        {effectivePendingTotal}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {isEn
+                        ? "Open a project to approve or reject pending items"
+                        : "Mở công trình để phê duyệt hoặc từ chối chứng từ"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <ul className="divide-y divide-border">
+                {scopedPendingApprovals.slice(0, 5).map((item) => {
+                  const meta = getApprovalEntityMeta(item.entityType, isEn);
+                  return (
+                    <li
+                      key={`${item.entityType}-${item.entityId}`}
+                    >
+                      <Link
+                        to={`/projects/${item.projectId}`}
+                        className="flex items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/30"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
+                              {meta.label}
+                            </span>
+                            {item.needsDirectorApproval && (
+                              <span className="rounded-full border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-[10px] font-semibold text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]">
+                                {isEn ? "ADMIN" : "Cần ADMIN"}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 truncate text-xs font-semibold text-foreground">
+                            {item.title}
+                          </p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {item.projectCode ? `${item.projectCode} · ` : ""}
+                            {item.projectName}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          <strong className="block text-xs font-bold text-foreground">
+                            {formatVnd(item.amountNet)}
+                          </strong>
+                          <span className="text-[10.5px] text-muted-foreground">
+                            {isEn ? "Net" : "Trước VAT"}
+                          </span>
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <DashboardAlerts
             alerts={scopedAlerts}

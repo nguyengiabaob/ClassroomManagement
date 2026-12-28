@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   BookmarkPlus,
   Calculator,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
   Send,
   SlidersHorizontal,
   Trash2,
+  Upload,
   Wrench,
   XCircle,
 } from "lucide-react";
@@ -32,6 +34,7 @@ import {
   type ProjectBudgetAllocationItem,
   type ProjectMilestoneItem,
 } from "../projectOverviewHelpers";
+import type { ProjectFinancialPermissions } from "../projectPermissionsHelpers";
 import type { ProjectItem } from "../projectService";
 import {
   buildQuotationUpdatePayload,
@@ -56,6 +59,7 @@ import {
   type QuotationTemplateData,
 } from "../projectQuotationService";
 import QuotationBoqEditor from "./QuotationBoqEditor";
+import QuotationImportModal from "./QuotationImportModal";
 import {
   ApplyBaselineModal,
   CreateQuotationModal,
@@ -68,6 +72,7 @@ interface ProjectQuotationTabProps {
   milestones: ProjectMilestoneItem[];
   allocations: ProjectBudgetAllocationItem[];
   canManage: boolean;
+  financialPermissions?: ProjectFinancialPermissions;
   isEn: boolean;
   onOverviewChanged: () => void;
 }
@@ -136,9 +141,18 @@ export default function ProjectQuotationTab({
   milestones,
   allocations,
   canManage,
+  financialPermissions,
   isEn,
   onOverviewChanged,
 }: ProjectQuotationTabProps) {
+  const canEditQuotations =
+    financialPermissions?.canEditQuotations ?? canManage;
+  const canApproveAbove =
+    financialPermissions?.canApproveAboveThreshold ?? false;
+  const canApproveBelow =
+    financialPermissions?.canApproveBelowThreshold ?? canManage;
+  const canApproveAny = canApproveAbove || canApproveBelow;
+
   const [quotations, setQuotations] = useState<ProjectQuotationSummary[]>([]);
   const [templates, setTemplates] = useState<QuotationTemplateData[]>([]);
   const [materialCatalog, setMaterialCatalog] = useState<MaterialCatalogItem[]>([]);
@@ -161,6 +175,7 @@ export default function ProjectQuotationTab({
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const [officeTarget, setOfficeTarget] = useState<{
     fileId: number;
@@ -269,7 +284,7 @@ export default function ProjectQuotationTab({
     profileCode: ProjectProfileCode,
     templateCode: "SYS_TOWNHOUSE" | "SYS_CIVIL" | "SYS_ME_INTERIOR" | "SYS_BLANK",
   ) => {
-    if (!canManage || actionBusy) return;
+    if (!canEditQuotations || actionBusy) return;
     setActionBusy(`quick-${profileCode}`);
     try {
       const serverMatch = templates.find(
@@ -308,7 +323,7 @@ export default function ProjectQuotationTab({
   };
 
   const handleSaveBoq = async () => {
-    if (!activeDraft || !canManage || saving) return;
+    if (!activeDraft || !canEditQuotations || saving) return;
     setSaving(true);
     try {
       const payload = buildQuotationUpdatePayload(activeDraft);
@@ -326,7 +341,9 @@ export default function ProjectQuotationTab({
   };
 
   const handleStatusChange = async (nextStatus: QuotationStatus) => {
-    if (!activeDraft || !canManage || actionBusy) return;
+    if (!activeDraft || (!canEditQuotations && !canApproveAny) || actionBusy) {
+      return;
+    }
     if (isDirty) {
       toast.error(
         isEn
@@ -356,7 +373,7 @@ export default function ProjectQuotationTab({
   };
 
   const handleClone = async () => {
-    if (!activeDraft || !canManage || actionBusy) return;
+    if (!activeDraft || !canEditQuotations || actionBusy) return;
     setActionBusy("clone");
     try {
       const cloned = await cloneProjectQuotation(activeDraft.id, {
@@ -426,7 +443,7 @@ export default function ProjectQuotationTab({
   const handleDelete = async () => {
     if (
       !activeDraft ||
-      !canManage ||
+      !canEditQuotations ||
       actionBusy ||
       activeDraft.status === "APPROVED" ||
       activeDraft.appliedToBudgetAt != null
@@ -469,20 +486,34 @@ export default function ProjectQuotationTab({
   );
 
   const canEditDraft = useMemo(() => {
-    if (!canManage || !activeDraft) return false;
+    if (!canEditQuotations || !activeDraft) return false;
     return (
       activeDraft.status !== "APPROVED" &&
       activeDraft.status !== "SUPERSEDED" &&
       activeDraft.appliedToBudgetAt == null
     );
-  }, [canManage, activeDraft]);
+  }, [canEditQuotations, activeDraft]);
+
+  const activeNeedsDirectorApproval = useMemo(() => {
+    if (!activeDraft) return false;
+    if (activeDraft.needsDirectorApproval) return true;
+    const threshold = costConfig?.approvalRequiredAbove;
+    return (
+      threshold != null &&
+      threshold > 0 &&
+      activeDraft.subtotalBeforeVat > threshold
+    );
+  }, [activeDraft, costConfig?.approvalRequiredAbove]);
+
+  const approveBlockedByDirector =
+    activeNeedsDirectorApproval && !canApproveAbove;
 
   const readOnlyReason = useMemo(() => {
     if (!activeDraft) return undefined;
-    if (!canManage) {
+    if (!canEditQuotations) {
       return isEn
-        ? "Read-only view. Only Project Managers, the Project Creator, or Admins can edit quotations."
-        : "Chế độ chỉ xem. Chỉ Quản lý dự án, Chủ dự án hoặc Quản trị viên mới có quyền chỉnh sửa báo giá.";
+        ? "Read-only view. Your project role does not have permission to edit BOQ quotations."
+        : "Chế độ chỉ xem. Vai trò dự án của bạn không có quyền chỉnh sửa báo giá.";
     }
     if (
       activeDraft.status === "APPROVED" ||
@@ -498,7 +529,7 @@ export default function ProjectQuotationTab({
         : "Phiên bản này đã được thay thế bởi phiên bản mới hơn.";
     }
     return undefined;
-  }, [canManage, activeDraft, isEn]);
+  }, [canEditQuotations, activeDraft, isEn]);
 
   if (listLoading) {
     return (
@@ -558,7 +589,7 @@ export default function ProjectQuotationTab({
               </div>
             </div>
 
-            {canManage && (
+            {canEditQuotations && (
               <Button
                 type="button"
                 onClick={() => setCreateModalOpen(true)}
@@ -570,7 +601,7 @@ export default function ProjectQuotationTab({
             )}
           </div>
 
-          {canManage ? (
+          {canEditQuotations ? (
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {QUICK_STARTER_CARDS.map((card) => {
                 const Icon = card.icon;
@@ -670,7 +701,7 @@ export default function ProjectQuotationTab({
             </div>
           </div>
 
-          {canManage && (
+          {canEditQuotations && (
             <Button
               type="button"
               onClick={() => setCreateModalOpen(true)}
@@ -724,9 +755,14 @@ export default function ProjectQuotationTab({
                 </p>
 
                 <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px]">
-                  <span className="font-bold text-[#1e1c22] tabular-nums">
-                    {formatVnd(q.grandTotal)}
-                  </span>
+                  <div className="tabular-nums">
+                    <span className="font-bold text-[#1e1c22]">
+                      {formatVnd(q.subtotalBeforeVat)}
+                    </span>
+                    <span className="ml-1 text-[10px] text-[#64748b]">
+                      {isEn ? "Net" : "Trước VAT"}
+                    </span>
+                  </div>
                   {q.appliedToBudgetAt && (
                     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#047857]">
                       <CheckCircle2 size={11.5} aria-hidden="true" />
@@ -788,11 +824,21 @@ export default function ProjectQuotationTab({
                   {isEn ? "Applied to project budget" : "Đã áp dụng ngân sách dự án"}
                 </span>
               )}
+              {activeNeedsDirectorApproval &&
+                !isLockedApprovedOrApplied &&
+                activeDraft.status === "SENT" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-semibold text-[#b45309]">
+                    <AlertTriangle size={11.5} aria-hidden="true" />
+                    {isEn
+                      ? "Director (ADMIN) Approval Required"
+                      : "Cần Giám đốc (ADMIN) duyệt"}
+                  </span>
+                )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Status transitions (disabled once APPROVED or applied to budget) */}
-              {canManage &&
+              {canEditQuotations &&
                 !isLockedApprovedOrApplied &&
                 activeDraft.status === "DRAFT" && (
                   <Button
@@ -808,16 +854,23 @@ export default function ProjectQuotationTab({
                   </Button>
                 )}
 
-              {canManage &&
+              {canApproveAny &&
                 !isLockedApprovedOrApplied &&
                 activeDraft.status === "SENT" && (
                   <>
                     <Button
                       type="button"
                       size="sm"
-                      disabled={Boolean(actionBusy)}
+                      disabled={Boolean(actionBusy) || approveBlockedByDirector}
+                      title={
+                        approveBlockedByDirector
+                          ? isEn
+                            ? "Director (ADMIN) approval required"
+                            : "Cần Giám đốc (ADMIN) duyệt"
+                          : undefined
+                      }
                       onClick={() => void handleStatusChange("APPROVED")}
-                      className="h-8 gap-1.5 bg-[#059669] text-[12px] font-semibold text-white hover:bg-[#047857]"
+                      className="h-8 gap-1.5 bg-[#059669] text-[12px] font-semibold text-white hover:bg-[#047857] disabled:opacity-45"
                     >
                       <CheckCircle2 size={13} aria-hidden="true" />
                       <span>{isEn ? "Approve" : "Duyệt báo giá"}</span>
@@ -826,9 +879,16 @@ export default function ProjectQuotationTab({
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={Boolean(actionBusy)}
+                      disabled={Boolean(actionBusy) || approveBlockedByDirector}
+                      title={
+                        approveBlockedByDirector
+                          ? isEn
+                            ? "Director (ADMIN) approval required"
+                            : "Cần Giám đốc (ADMIN) duyệt"
+                          : undefined
+                      }
                       onClick={() => void handleStatusChange("REJECTED")}
-                      className="h-8 gap-1.5 border-[#fecdd3] bg-[#fff1f2] text-[12px] font-semibold text-[#be123c] hover:bg-[#ffe4e6]"
+                      className="h-8 gap-1.5 border-[#fecdd3] bg-[#fff1f2] text-[12px] font-semibold text-[#be123c] hover:bg-[#ffe4e6] disabled:opacity-45"
                     >
                       <XCircle size={13} aria-hidden="true" />
                       <span>{isEn ? "Reject" : "Từ chối"}</span>
@@ -836,7 +896,7 @@ export default function ProjectQuotationTab({
                   </>
                 )}
 
-              {canManage &&
+              {canEditQuotations &&
                 !isLockedApprovedOrApplied &&
                 activeDraft.status === "REJECTED" && (
                   <Button
@@ -852,7 +912,7 @@ export default function ProjectQuotationTab({
                 )}
 
               {/* Apply to budget baseline */}
-              {canManage &&
+              {canEditQuotations &&
                 activeDraft.status === "APPROVED" &&
                 !activeDraft.appliedToBudgetAt && (
                   <Button
@@ -871,8 +931,31 @@ export default function ProjectQuotationTab({
                   </Button>
                 )}
 
+              {/* Import BOQ from Excel (.xlsx) — Mode A */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={Boolean(actionBusy) || !canEditDraft}
+                title={
+                  !canEditDraft
+                    ? readOnlyReason ||
+                      (isEn
+                        ? "Cannot import into an approved or read-only quotation."
+                        : "Không thể Import Excel vào báo giá đã duyệt hoặc chỉ xem.")
+                    : isEn
+                      ? "Import BOQ sections & items from Excel (.xlsx)"
+                      : "Nhập các chương & công tác BOQ từ tệp Excel (.xlsx)"
+                }
+                onClick={() => setImportModalOpen(true)}
+                className="h-8 gap-1.5 border-[#e6ce9e] bg-[#fdf8ec] text-[12px] font-semibold text-[#855f1b] hover:bg-[#f6ebd5] disabled:opacity-45"
+              >
+                <Upload size={13} aria-hidden="true" />
+                <span>{isEn ? "Import Excel (.xlsx)" : "Import BOQ từ Excel"}</span>
+              </Button>
+
               {/* Clone v+1 */}
-              {canManage && (
+              {canEditQuotations && (
                 <Button
                   type="button"
                   variant="outline"
@@ -894,7 +977,7 @@ export default function ProjectQuotationTab({
                 </Button>
               )}
 
-              {/* Export & Open ONLYOFFICE */}
+              {/* Export & Open ONLYOFFICE (Mode A Read-Only) */}
               <Button
                 type="button"
                 variant="outline"
@@ -910,8 +993,8 @@ export default function ProjectQuotationTab({
                       ? "Exporting..."
                       : "Đang xuất Excel..."
                     : isEn
-                      ? "Export & Open Excel (ONLYOFFICE)"
-                      : "Xuất & Mở Excel (ONLYOFFICE)"}
+                      ? "Export & Preview Excel (ONLYOFFICE)"
+                      : "Xuất & Xem Excel (ONLYOFFICE)"}
                 </span>
               </Button>
 
@@ -931,7 +1014,7 @@ export default function ProjectQuotationTab({
               )}
 
               {/* Save as company template */}
-              {canManage && (
+              {canEditQuotations && (
                 <Button
                   type="button"
                   variant="outline"
@@ -945,7 +1028,7 @@ export default function ProjectQuotationTab({
               )}
 
               {/* Delete (disabled if applied to budget) */}
-              {canManage && (
+              {canEditQuotations && (
                 <Button
                   type="button"
                   variant="outline"
@@ -1045,13 +1128,37 @@ export default function ProjectQuotationTab({
         />
       )}
 
-      {/* ONLYOFFICE Full-Screen Excel Editor Modal */}
+      {importModalOpen && activeDraft && (
+        <QuotationImportModal
+          open={importModalOpen}
+          onOpenChange={setImportModalOpen}
+          projectId={project.id}
+          quotation={activeDraft}
+          isEn={isEn}
+          onImported={(updated) => {
+            syncUpdatedDetail(updated);
+            onOverviewChanged();
+          }}
+        />
+      )}
+
+      {/* ONLYOFFICE Full-Screen Excel Preview Modal (Mode A: Read-Only) */}
       <OnlyOfficeEditorModal
         open={Boolean(officeTarget)}
         fileId={officeTarget?.fileId}
         fileName={officeTarget?.fileName ?? ""}
         mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        isReadOnly
+        readOnlyNotice={
+          isEn
+            ? "View/Print mode (ONLYOFFICE Read-Only) — edit the BOQ directly on the web or use Import Excel."
+            : "Chế độ chỉ xem/in (ONLYOFFICE Read-Only) — chỉnh sửa BOQ trực tiếp trên web hoặc dùng Import Excel"
+        }
         onClose={() => setOfficeTarget(null)}
+        onSavedOrClosed={() => {
+          setDetailReloadTick((n) => n + 1);
+          onOverviewChanged();
+        }}
         onDownload={() => {
           if (officeTarget) {
             void downloadFileAuthenticated({

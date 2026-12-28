@@ -63,6 +63,8 @@ interface MaterialTransactionModalProps {
   milestones: ProjectMilestoneItem[];
   allocations: ProjectBudgetAllocationItem[];
   canManage: boolean;
+  canApproveAboveThreshold?: boolean;
+  approvalRequiredAbove?: number | null;
   isEn: boolean;
   onCompleted: () => void;
 }
@@ -102,6 +104,8 @@ export default function MaterialTransactionModal({
   milestones,
   allocations,
   canManage,
+  canApproveAboveThreshold = false,
+  approvalRequiredAbove = null,
   isEn,
   onCompleted,
 }: MaterialTransactionModalProps) {
@@ -224,6 +228,15 @@ export default function MaterialTransactionModal({
       freightCost: isPurchase ? Number(freightCost) || 0 : 0,
     });
   }, [lines, vatPct, freightCost, isPurchase]);
+
+  const exceedsDirectorThreshold =
+    approvalRequiredAbove != null &&
+    approvalRequiredAbove > 0 &&
+    preview.netAmount > approvalRequiredAbove;
+  const postBlockedByDirector =
+    exceedsDirectorThreshold && !canApproveAboveThreshold;
+  const effectivePostImmediately =
+    canManage && postImmediately && !postBlockedByDirector;
 
   const handleChangeTxType = (nextType: MaterialTxType) => {
     if (nextType === txType) return;
@@ -370,7 +383,7 @@ export default function MaterialTransactionModal({
         vatPct: isPurchase ? Number(vatPct) || 0 : 0,
         freightCost: isPurchase ? Number(freightCost) || 0 : 0,
         note: note.trim() || null,
-        postImmediately: canManage ? postImmediately : false,
+        postImmediately: effectivePostImmediately,
         items: validItems,
       });
       toast.success(
@@ -740,13 +753,13 @@ export default function MaterialTransactionModal({
                           )}
 
                         {isPurchase &&
-                          (Number(vatPct) > 0 || Number(freightCost) > 0) &&
+                          Number(freightCost) > 0 &&
                           linePreview && (
                             <div className="text-[11px] text-[#64748b] tabular-nums">
                               {isEn
-                                ? "Est. landed unit cost (incl. VAT & freight)"
-                                : "Đơn giá nhập kho dự kiến (gồm VAT & vận chuyển)"}
-                              : <strong>{formatVnd(linePreview.landedUnitCost)}</strong>
+                                ? "Est. net unit cost (pre-VAT, incl. freight)"
+                                : "Đơn giá nhập kho dự kiến (Trước VAT, gồm vận chuyển)"}
+                              : <strong>{formatVnd(linePreview.netLandedUnitCost)}</strong>
                             </div>
                           )}
                       </div>
@@ -815,19 +828,45 @@ export default function MaterialTransactionModal({
             <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#e6ce9e] bg-[#fdf8ec] p-3.5 sm:flex-row sm:items-center">
               <div className="space-y-1">
                 {canManage ? (
-                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-[#1e1c22]">
-                    <input
-                      type="checkbox"
-                      checked={postImmediately}
-                      onChange={(e) => setPostImmediately(e.target.checked)}
-                      className="size-4 rounded border-[#b88d3e] accent-[#059669]"
-                    />
-                    <span>
-                      {isEn
-                        ? "Post immediately (update stock & cost ledger)"
-                        : "Ghi sổ ngay (Post & hạch toán chi phí)"}
-                    </span>
-                  </label>
+                  <>
+                    <label
+                      className={`flex items-center gap-2 text-[12.5px] font-semibold ${
+                        postBlockedByDirector
+                          ? "cursor-not-allowed text-[#92400e] opacity-75"
+                          : "cursor-pointer text-[#1e1c22]"
+                      }`}
+                      title={
+                        postBlockedByDirector
+                          ? isEn
+                            ? "Director (ADMIN) approval required"
+                            : "Cần Giám đốc (ADMIN) duyệt"
+                          : undefined
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={effectivePostImmediately}
+                        disabled={postBlockedByDirector}
+                        onChange={(e) => setPostImmediately(e.target.checked)}
+                        className="size-4 rounded border-[#b88d3e] accent-[#059669] disabled:opacity-50"
+                      />
+                      <span>
+                        {isEn
+                          ? "Post immediately (update stock & cost ledger)"
+                          : "Ghi sổ ngay (Post & hạch toán chi phí)"}
+                      </span>
+                    </label>
+                    {postBlockedByDirector && (
+                      <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b45309]">
+                        <AlertTriangle size={12} aria-hidden="true" />
+                        <span>
+                          {isEn
+                            ? "Exceeds threshold — Director (ADMIN) approval required; voucher will be saved as Draft."
+                            : "Cần Giám đốc (ADMIN) duyệt (vượt ngưỡng) — phiếu sẽ lưu Nháp để chờ duyệt."}
+                        </span>
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <span className="text-[12px] text-[#6d4d13]">
                     {isEn
@@ -837,20 +876,26 @@ export default function MaterialTransactionModal({
                 )}
                 {isPurchase && (
                   <p className="text-[11px] text-[#6d4d13] tabular-nums">
-                    {isEn ? "Subtotal" : "Tiền hàng"}: {formatVnd(preview.subtotalAmount)} ·
-                    VAT: {formatVnd(preview.vatAmount)} ·{" "}
-                    {isEn ? "Freight" : "Vận chuyển"}: {formatVnd(preview.freightCost)}
+                    {isEn ? "Subtotal" : "Tiền hàng"}: {formatVnd(preview.subtotalAmount)} ·{" "}
+                    {isEn ? "Freight" : "Vận chuyển"}: {formatVnd(preview.freightCost)} ·
+                    VAT: {formatVnd(preview.vatAmount)} ({isEn ? "Gross" : "Gồm VAT"}:{" "}
+                    {formatVnd(preview.totalAmount)})
                   </p>
                 )}
               </div>
 
               <div className="text-right">
                 <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#855f1b]">
-                  {isEn ? "Voucher Total" : "Tổng giá trị phiếu"}
+                  {isEn ? "Cost Basis (Net Pre-VAT)" : "Giá trị hạch toán (Trước VAT)"}
                 </span>
                 <strong className="text-[18px] font-bold text-[#1e1c22] tabular-nums">
-                  {formatVnd(preview.totalAmount)}
+                  {formatVnd(preview.netAmount)}
                 </strong>
+                {isPurchase && preview.vatAmount > 0 && (
+                  <span className="block text-[11px] text-[#6d4d13] tabular-nums">
+                    VAT: {formatVnd(preview.vatAmount)}
+                  </span>
+                )}
               </div>
             </div>
           </DialogBody>
@@ -874,7 +919,7 @@ export default function MaterialTransactionModal({
                   ? isEn
                     ? "Saving..."
                     : "Đang xử lý..."
-                  : canManage && postImmediately
+                  : effectivePostImmediately
                     ? isEn
                       ? "Create & Post Voucher"
                       : "Tạo & Ghi sổ phiếu"

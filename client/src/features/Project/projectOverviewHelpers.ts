@@ -13,12 +13,15 @@ export type MilestoneStatus =
 
 export type MilestoneProgressMode = "AUTO_FROM_TASKS" | "MANUAL";
 
-export type ExpenseStatus = "DRAFT" | "APPROVED" | "PAID";
+export type ExpenseStatus = "DRAFT" | "APPROVED" | "PAID" | "VOIDED";
+
+export type ExpenseEntryType = "NORMAL" | "REVERSAL";
 
 export type ExpenseSourceType =
   | "MANUAL"
   | "MATERIAL_PURCHASE"
   | "MATERIAL_ISSUE"
+  | "MATERIAL_ADJUSTMENT"
   | "LABOR_TIMESHEET"
   | "SUBCONTRACT_PAYMENT"
   | "SALARY_ALLOCATION";
@@ -51,7 +54,7 @@ export interface ProjectLaborOverviewSummary {
 export interface ProjectPnlOverviewSnapshot {
   actualCost: number;
   committedCost: number;
-  earnedValue: number;
+  earnedValue: number | null;
   cpi: number | null;
   eac: number | null;
   projectedMargin: number | null;
@@ -103,7 +106,9 @@ export interface ProjectBudgetSummary {
   allocatedTotal: number;
   unallocatedBudget: number;
   disbursedTotal: number;
+  disbursedVatTotal?: number;
   approvedTotal: number;
+  approvedVatTotal?: number;
   remainingBudget: number;
   disbursementPct: number;
   isOverAllocated: boolean;
@@ -123,7 +128,15 @@ export interface ProjectExpenseItem {
   milestoneCode?: string | null;
   milestoneTitle?: string | null;
   amount: number;
+  subtotalNet?: number;
+  vatAmount?: number;
   status: ExpenseStatus;
+  entryType?: ExpenseEntryType;
+  reversedExpenseId?: number | null;
+  voidedAt?: string | null;
+  voidedById?: number | null;
+  voidReason?: string | null;
+  needsDirectorApproval?: boolean;
   spentDate: string;
   vendor?: string | null;
   description?: string | null;
@@ -166,7 +179,18 @@ export const MILESTONE_STATUSES: MilestoneStatus[] = [
   "DELAYED",
 ];
 
-export const EXPENSE_STATUSES: ExpenseStatus[] = ["DRAFT", "APPROVED", "PAID"];
+export const EXPENSE_STATUSES: ExpenseStatus[] = [
+  "DRAFT",
+  "APPROVED",
+  "PAID",
+  "VOIDED",
+];
+
+export const EDITABLE_EXPENSE_STATUSES: Exclude<ExpenseStatus, "VOIDED">[] = [
+  "DRAFT",
+  "APPROVED",
+  "PAID",
+];
 
 function toNumber(value: unknown, fallback = 0): number {
   const num = Number(value);
@@ -229,10 +253,18 @@ export function normalizeExpenseStatus(value: unknown): ExpenseStatus {
       return "APPROVED";
     case "PAID":
       return "PAID";
+    case "VOIDED":
+      return "VOIDED";
     case "DRAFT":
     default:
       return "DRAFT";
   }
+}
+
+export function normalizeExpenseEntryType(value: unknown): ExpenseEntryType {
+  return String(value ?? "").trim().toUpperCase() === "REVERSAL"
+    ? "REVERSAL"
+    : "NORMAL";
 }
 
 export function normalizeExpenseSourceType(value: unknown): ExpenseSourceType {
@@ -241,6 +273,8 @@ export function normalizeExpenseSourceType(value: unknown): ExpenseSourceType {
       return "MATERIAL_PURCHASE";
     case "MATERIAL_ISSUE":
       return "MATERIAL_ISSUE";
+    case "MATERIAL_ADJUSTMENT":
+      return "MATERIAL_ADJUSTMENT";
     case "LABOR_TIMESHEET":
       return "LABOR_TIMESHEET";
     case "SUBCONTRACT_PAYMENT":
@@ -353,10 +387,14 @@ export function normalizePnlOverviewSnapshot(
       ? rawHealth
       : "NO_DATA";
 
+  const rawEv = raw.earnedValue ?? raw.earned_value;
   return {
     actualCost: toNumber(raw.actualCost ?? raw.actual_cost, 0),
     committedCost: toNumber(raw.committedCost ?? raw.committed_cost, 0),
-    earnedValue: toNumber(raw.earnedValue ?? raw.earned_value, 0),
+    earnedValue:
+      rawEv !== null && rawEv !== undefined && Number.isFinite(Number(rawEv))
+        ? Number(rawEv)
+        : null,
     cpi:
       rawCpi !== null && rawCpi !== undefined && Number.isFinite(Number(rawCpi))
         ? Number(rawCpi)
@@ -546,9 +584,17 @@ export function normalizeBudgetSummary(
     raw.disbursedTotal ?? raw.disbursed_total,
     allocations.reduce((sum, item) => sum + item.spentAmount, 0),
   );
+  const disbursedVatTotal = toNonNegativeNumber(
+    raw.disbursedVatTotal ?? raw.disbursed_vat_total,
+    0,
+  );
   const approvedTotal = toNonNegativeNumber(
     raw.approvedTotal ?? raw.approved_total,
     allocations.reduce((sum, item) => sum + item.approvedAmount, 0),
+  );
+  const approvedVatTotal = toNonNegativeNumber(
+    raw.approvedVatTotal ?? raw.approved_vat_total,
+    0,
   );
 
   const unallocatedRaw = raw.unallocatedBudget ?? raw.unallocated_budget;
@@ -592,7 +638,9 @@ export function normalizeBudgetSummary(
     allocatedTotal,
     unallocatedBudget,
     disbursedTotal,
+    disbursedVatTotal,
     approvedTotal,
+    approvedVatTotal,
     remainingBudget,
     disbursementPct,
     isOverAllocated: Boolean(
@@ -623,6 +671,16 @@ export function normalizeExpense(value: unknown): ProjectExpenseItem {
       ? (raw.milestone as Record<string, unknown>)
       : null;
 
+  const amount = toNumber(raw.amount, 0);
+  const rawSubtotalNet = raw.subtotalNet ?? raw.subtotal_net;
+  const subtotalNet =
+    rawSubtotalNet !== undefined &&
+    rawSubtotalNet !== null &&
+    rawSubtotalNet !== ""
+      ? toNumber(rawSubtotalNet, amount)
+      : amount;
+  const vatAmount = toNumber(raw.vatAmount ?? raw.vat_amount, 0);
+
   return {
     id: Math.max(0, Math.trunc(toNumber(raw.id, 0))),
     projectId: Math.max(
@@ -651,8 +709,20 @@ export function normalizeExpense(value: unknown): ProjectExpenseItem {
     milestoneTitle: toOptionalString(
       raw.milestoneTitle ?? raw.milestone_title ?? milestoneObj?.title,
     ),
-    amount: toNumber(raw.amount, 0),
+    amount,
+    subtotalNet,
+    vatAmount,
     status: normalizeExpenseStatus(raw.status),
+    entryType: normalizeExpenseEntryType(raw.entryType ?? raw.entry_type),
+    reversedExpenseId: toNullablePositiveInt(
+      raw.reversedExpenseId ?? raw.reversed_expense_id,
+    ),
+    voidedAt: toOptionalString(raw.voidedAt ?? raw.voided_at),
+    voidedById: toNullablePositiveInt(raw.voidedById ?? raw.voided_by_id),
+    voidReason: toOptionalString(raw.voidReason ?? raw.void_reason),
+    needsDirectorApproval: Boolean(
+      raw.needsDirectorApproval ?? raw.needs_director_approval ?? false,
+    ),
     spentDate:
       toNullableIsoDate(raw.spentDate ?? raw.spent_date) ??
       new Date().toISOString().slice(0, 10),
@@ -819,7 +889,7 @@ export function getExpenseStatusMeta(
   isEn = false,
 ): {
   label: string;
-  tone: "draft" | "approved" | "paid";
+  tone: "draft" | "approved" | "paid" | "voided";
 } {
   switch (status) {
     case "PAID":
@@ -831,6 +901,11 @@ export function getExpenseStatusMeta(
       return {
         label: isEn ? "Approved" : "Đã duyệt chi",
         tone: "approved",
+      };
+    case "VOIDED":
+      return {
+        label: isEn ? "Voided" : "Đã hủy (Void)",
+        tone: "voided",
       };
     case "DRAFT":
     default:

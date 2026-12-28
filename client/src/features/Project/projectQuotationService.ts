@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { AxiosClient } from "@/shared/axios.client";
+import { parseFinancialApiError } from "./financialApprovalsService";
 import {
   normalizeProjectCostConfig,
   normalizeQuotationDetail,
@@ -335,6 +336,23 @@ export async function exportQuotationExcel(
   };
 }
 
+export interface ImportQuotationItemsPayload {
+  mode: "REPLACE" | "APPEND";
+  sections: UpdateQuotationPayload["sections"];
+}
+
+export async function importProjectQuotationItems(
+  projectId: number,
+  quotationId: number,
+  payload: ImportQuotationItemsPayload,
+): Promise<ProjectQuotationDetail> {
+  const response = await AxiosClient.post<unknown>(
+    `/api/projects/${projectId}/quotations/${quotationId}/import-items`,
+    payload,
+  );
+  return normalizeQuotationDetail(unwrap(response.data));
+}
+
 export async function deleteProjectQuotation(
   quotationId: number,
 ): Promise<{ deleted: true; id: number }> {
@@ -349,6 +367,8 @@ export async function deleteProjectQuotation(
 }
 
 export function getQuotationError(error: unknown, isEn = false): string {
+  const structured = parseFinancialApiError(error, isEn);
+  if (structured) return structured;
   if (isAxiosError(error)) {
     const status = error.response?.status;
     const message: unknown = error.response?.data?.message;

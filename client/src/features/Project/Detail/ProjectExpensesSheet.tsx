@@ -1,6 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
+  Ban,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -9,6 +11,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,6 +47,7 @@ import { getExpenseSourceMeta } from "@/features/Materials/materialsHelpers";
 import {
   createProjectExpense,
   deleteProjectExpense,
+  EDITABLE_EXPENSE_STATUSES,
   EXPENSE_STATUSES,
   formatCompactVnd,
   formatShortDate,
@@ -52,11 +56,13 @@ import {
   getOverviewError,
   getProjectExpenses,
   updateProjectExpense,
+  voidProjectExpense,
   type ExpenseStatus,
   type ProjectBudgetAllocationItem,
   type ProjectExpenseItem,
   type ProjectMilestoneItem,
 } from "../projectOverviewService";
+import type { ProjectFinancialPermissions } from "../projectPermissionsHelpers";
 
 interface ProjectExpensesSheetProps {
   open: boolean;
@@ -68,6 +74,7 @@ interface ProjectExpensesSheetProps {
   allocationFilter: string;
   onAllocationFilterChange: (next: string) => void;
   canManage: boolean;
+  financialPermissions?: ProjectFinancialPermissions;
   isEn: boolean;
   onChanged: () => void;
 }
@@ -82,13 +89,20 @@ export default function ProjectExpensesSheet({
   allocationFilter,
   onAllocationFilterChange,
   canManage,
+  financialPermissions,
   isEn,
   onChanged,
 }: ProjectExpensesSheetProps) {
+  const canManageExpenses = financialPermissions?.canManageExpenses ?? canManage;
+  const canApproveAbove = financialPermissions?.canApproveAboveThreshold ?? false;
+  const canApproveBelow =
+    financialPermissions?.canApproveBelowThreshold ?? canManage;
+
   const [milestoneFilter, setMilestoneFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | ExpenseStatus>(
     "ALL",
   );
+  const [showVoidedAndReversals, setShowVoidedAndReversals] = useState(false);
 
   const [reloadTick, setReloadTick] = useState(0);
   const requestKey = `${projectId}:${allocationFilter}:${milestoneFilter}:${statusFilter}:${reloadTick}`;
@@ -113,13 +127,18 @@ export default function ProjectExpensesSheet({
   const [isSaving, setIsSaving] = useState(false);
   const [deleting, setDeleting] = useState<ProjectExpenseItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [voiding, setVoiding] = useState<ProjectExpenseItem | null>(null);
+  const [voidReason, setVoidReason] = useState("");
+  const [isVoiding, setIsVoiding] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
 
   // Expense form fields
   const [formAllocationId, setFormAllocationId] = useState<string>("");
   const [formMilestoneId, setFormMilestoneId] = useState<string>("none");
   const [formAmount, setFormAmount] = useState("");
-  const [formStatus, setFormStatus] = useState<ExpenseStatus>("DRAFT");
+  const [formVatAmount, setFormVatAmount] = useState("0");
+  const [formStatus, setFormStatus] =
+    useState<Exclude<ExpenseStatus, "VOIDED">>("DRAFT");
   const [formSpentDate, setFormSpentDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
@@ -191,16 +210,38 @@ export default function ProjectExpensesSheet({
     return map;
   }, [milestones]);
 
+  const visibleItems = useMemo(() => {
+    if (showVoidedAndReversals || statusFilter === "VOIDED") {
+      return items;
+    }
+    return items.filter(
+      (item) => item.status !== "VOIDED" && item.entryType !== "REVERSAL",
+    );
+  }, [items, showVoidedAndReversals, statusFilter]);
+
+  const hiddenVoidReversalCount = items.length - visibleItems.length;
+
   const totals = useMemo(() => {
     let paid = 0;
+    let paidVat = 0;
     let approved = 0;
+    let approvedVat = 0;
     let draft = 0;
     for (const item of items) {
-      if (item.status === "PAID") paid += item.amount;
-      else if (item.status === "APPROVED") approved += item.amount;
-      else draft += item.amount;
+      if (item.status === "VOIDED") continue;
+      const net = item.subtotalNet ?? item.amount;
+      const vat = item.vatAmount ?? 0;
+      if (item.status === "PAID") {
+        paid += net;
+        paidVat += vat;
+      } else if (item.status === "APPROVED") {
+        approved += net;
+        approvedVat += vat;
+      } else {
+        draft += net;
+      }
     }
-    return { paid, approved, draft, sum: paid + approved + draft };
+    return { paid, paidVat, approved, approvedVat, draft, sum: paid + approved + draft };
   }, [items]);
 
   const openCreateForm = () => {
@@ -214,6 +255,7 @@ export default function ProjectExpensesSheet({
     setFormAllocationId(defaultAlloc);
     setFormMilestoneId(milestoneFilter !== "ALL" ? milestoneFilter : "none");
     setFormAmount("");
+    setFormVatAmount("0");
     setFormStatus("DRAFT");
     setFormSpentDate(new Date().toISOString().slice(0, 10));
     setFormVendor("");
@@ -227,8 +269,9 @@ export default function ProjectExpensesSheet({
     setFormMilestoneId(
       expense.milestoneId ? String(expense.milestoneId) : "none",
     );
-    setFormAmount(String(Math.round(expense.amount)));
-    setFormStatus(expense.status);
+    setFormAmount(String(Math.round(expense.subtotalNet ?? expense.amount)));
+    setFormVatAmount(String(Math.round(expense.vatAmount ?? 0)));
+    setFormStatus(expense.status === "VOIDED" ? "DRAFT" : expense.status);
     setFormSpentDate(expense.spentDate.slice(0, 10));
     setFormVendor(expense.vendor ?? "");
     setFormDescription(expense.description ?? "");
@@ -251,8 +294,18 @@ export default function ProjectExpensesSheet({
     if (!Number.isFinite(amount) || amount <= 0) {
       toast.error(
         isEn
-          ? "Amount must be greater than 0."
-          : "Số tiền chi phải lớn hơn 0.",
+          ? "Net amount must be greater than 0."
+          : "Giá trị trước VAT (Net) phải lớn hơn 0.",
+      );
+      return;
+    }
+
+    const vatAmount = Number(formVatAmount || 0);
+    if (!Number.isFinite(vatAmount) || vatAmount < 0) {
+      toast.error(
+        isEn
+          ? "VAT amount must be 0 or greater."
+          : "Thuế VAT phải lớn hơn hoặc bằng 0.",
       );
       return;
     }
@@ -273,6 +326,8 @@ export default function ProjectExpensesSheet({
       allocationId: allocId,
       milestoneId,
       amount,
+      subtotalNet: amount,
+      vatAmount,
       status: formStatus,
       spentDate: formSpentDate,
       vendor: formVendor.trim() || null,
@@ -305,7 +360,7 @@ export default function ProjectExpensesSheet({
 
   const handleAdvanceStatus = async (
     expense: ProjectExpenseItem,
-    nextStatus: ExpenseStatus,
+    nextStatus: Exclude<ExpenseStatus, "VOIDED">,
   ) => {
     if (updatingStatusId === expense.id) return;
     setUpdatingStatusId(expense.id);
@@ -323,6 +378,37 @@ export default function ProjectExpensesSheet({
       toast.error(getOverviewError(err, isEn));
     } finally {
       setUpdatingStatusId(null);
+    }
+  };
+
+  const handleConfirmVoid = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!voiding || isVoiding) return;
+    const trimmedReason = voidReason.trim();
+    if (!trimmedReason) {
+      toast.error(
+        isEn
+          ? "Please enter a reason to void this expense."
+          : "Vui lòng nhập lý do hủy bút toán.",
+      );
+      return;
+    }
+    setIsVoiding(true);
+    try {
+      await voidProjectExpense(projectId, voiding.id, trimmedReason);
+      toast.success(
+        isEn
+          ? "Voided expense and posted reversal entry."
+          : "Đã hủy bút toán (Void) và sinh bút toán đảo đối ứng.",
+      );
+      setVoiding(null);
+      setVoidReason("");
+      reloadList();
+      onChanged();
+    } catch (err) {
+      toast.error(getOverviewError(err, isEn));
+    } finally {
+      setIsVoiding(false);
     }
   };
 
@@ -368,27 +454,37 @@ export default function ProjectExpensesSheet({
             </SheetDescription>
           </SheetHeader>
 
-          {/* Summary Strip */}
+          {/* Summary Strip (Net pre-VAT + VAT secondary) */}
           <div className="grid grid-cols-3 divide-x divide-border border-b border-border bg-[#f8fafc] dark:bg-muted/30">
             <div className="px-4 py-3">
               <span className="block text-[11px] font-medium text-muted-foreground">
-                {isEn ? "Paid" : "Đã giải ngân"}
+                {isEn ? "Paid (Net)" : "Đã giải ngân (Net)"}
               </span>
               <strong className="mt-0.5 block text-[13.5px] font-bold tabular-nums text-[#047857] dark:text-[#6ee7b7]">
                 {formatCompactVnd(totals.paid, isEn)}
               </strong>
+              {totals.paidVat > 0 && (
+                <span className="block text-[10.5px] text-muted-foreground tabular-nums">
+                  VAT: {formatCompactVnd(totals.paidVat, isEn)}
+                </span>
+              )}
             </div>
             <div className="px-4 py-3">
               <span className="block text-[11px] font-medium text-muted-foreground">
-                {isEn ? "Approved" : "Đã duyệt chi"}
+                {isEn ? "Approved (Net)" : "Đã duyệt chi (Net)"}
               </span>
               <strong className="mt-0.5 block text-[13.5px] font-bold tabular-nums text-[#1d4ed8] dark:text-[#93c5fd]">
                 {formatCompactVnd(totals.approved, isEn)}
               </strong>
+              {totals.approvedVat > 0 && (
+                <span className="block text-[10.5px] text-muted-foreground tabular-nums">
+                  VAT: {formatCompactVnd(totals.approvedVat, isEn)}
+                </span>
+              )}
             </div>
             <div className="px-4 py-3">
               <span className="block text-[11px] font-medium text-muted-foreground">
-                {isEn ? "Draft" : "Nháp"}
+                {isEn ? "Draft (Net)" : "Nháp (Net)"}
               </span>
               <strong className="mt-0.5 block text-[13.5px] font-bold tabular-nums text-foreground">
                 {formatCompactVnd(totals.draft, isEn)}
@@ -479,7 +575,7 @@ export default function ProjectExpensesSheet({
               </SelectContent>
             </Select>
 
-            {canManage && (
+            {canManageExpenses && (
               <Button
                 type="button"
                 size="sm"
@@ -498,6 +594,23 @@ export default function ProjectExpensesSheet({
                 <span>{isEn ? "Record expense" : "Ghi nhận chi phí"}</span>
               </Button>
             )}
+
+            <label className="flex w-full cursor-pointer items-center gap-2 pt-1 text-[11.5px] text-muted-foreground select-none">
+              <input
+                type="checkbox"
+                checked={showVoidedAndReversals}
+                onChange={(e) => setShowVoidedAndReversals(e.target.checked)}
+                className="size-3.5 rounded border-border accent-[#855f1b]"
+              />
+              <span>
+                {isEn
+                  ? "Show voided & reversal entries (VOIDED & REVERSAL)"
+                  : "Hiện bút toán đã hủy / đảo (VOIDED & REVERSAL)"}
+                {hiddenVoidReversalCount > 0 && !showVoidedAndReversals
+                  ? ` (${hiddenVoidReversalCount})`
+                  : ""}
+              </span>
+            </label>
           </div>
 
           {/* List Body */}
@@ -537,7 +650,7 @@ export default function ProjectExpensesSheet({
                   <span>{isEn ? "Retry" : "Thử lại"}</span>
                 </Button>
               </div>
-            ) : items.length === 0 ? (
+            ) : visibleItems.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center">
                 <p className="text-[13px] font-medium text-foreground">
                   {isEn
@@ -546,13 +659,13 @@ export default function ProjectExpensesSheet({
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {isEn
-                    ? "Expenses marked as Paid count toward actual project disbursement."
-                    : "Các khoản ở trạng thái Đã giải ngân (PAID) sẽ được cộng trực tiếp vào tiến độ giải ngân thực tế."}
+                    ? "Expenses marked as Paid count toward actual project disbursement (Net pre-VAT)."
+                    : "Các khoản ở trạng thái Đã giải ngân (PAID) sẽ được cộng trực tiếp vào tiến độ giải ngân thực tế (Trước VAT)."}
                 </p>
               </div>
             ) : (
               <div className="space-y-2.5">
-                {items.map((expense) => {
+                {visibleItems.map((expense) => {
                   const statusMeta = getExpenseStatusMeta(expense.status, isEn);
                   const sourceMeta = getExpenseSourceMeta(
                     expense.sourceType,
@@ -561,9 +674,24 @@ export default function ProjectExpensesSheet({
                     isEn,
                   );
                   const isAutoLocked = Boolean(expense.isAutoGenerated);
-                  const autoLockTooltip =
-                    expense.sourceType === "LABOR_TIMESHEET" ||
-                    expense.sourceType === "SALARY_ALLOCATION"
+                  const isReversal = expense.entryType === "REVERSAL";
+                  const isVoided = expense.status === "VOIDED";
+                  const isPaid = expense.status === "PAID";
+                  const isImmutableRow =
+                    isAutoLocked || isPaid || isVoided || isReversal;
+                  const needsDirector = Boolean(expense.needsDirectorApproval);
+                  const approveBlockedByDirector =
+                    needsDirector && !canApproveAbove;
+                  const canApproveThis =
+                    canManageExpenses &&
+                    (canApproveAbove || canApproveBelow) &&
+                    !approveBlockedByDirector;
+                  const netValue = expense.subtotalNet ?? expense.amount;
+                  const vatValue = expense.vatAmount ?? 0;
+
+                  const immutableTooltip = isAutoLocked
+                    ? expense.sourceType === "LABOR_TIMESHEET" ||
+                      expense.sourceType === "SALARY_ALLOCATION"
                       ? isEn
                         ? "Auto-generated from labor settlement — cancel the source settlement in the Workforce tab to reverse."
                         : "Khoản chi tự động từ bảng công/lương — hủy bảng chốt ở tab Nhân sự để hoàn tác."
@@ -573,7 +701,15 @@ export default function ProjectExpensesSheet({
                           : "Khoản chi tự động từ nghiệm thu giao khoán — hủy đợt nghiệm thu ở tab Nhân sự để hoàn tác."
                         : isEn
                           ? "Auto-generated expense — cancel the source material voucher to reverse."
-                          : "Khoản chi tự động — hủy phiếu vật tư gốc để hoàn tác.";
+                          : "Khoản chi tự động — hủy phiếu vật tư gốc để hoàn tác."
+                    : isPaid
+                      ? isEn
+                        ? "Paid ledger entries cannot be edited or deleted — use Void to post a reversal entry."
+                        : "Bút toán đã giải ngân (PAID) không thể sửa/xóa trực tiếp — hãy dùng Hủy bút toán (Void)."
+                      : isEn
+                        ? "Voided or reversal ledger entries are immutable."
+                        : "Bút toán đã hủy hoặc bút toán đảo được khóa bất biến để giữ lịch sử kế toán.";
+
                   const allocName =
                     expense.allocationName ??
                     allocationMap.get(expense.allocationId)?.name ??
@@ -588,7 +724,9 @@ export default function ProjectExpensesSheet({
                   return (
                     <div
                       key={expense.id}
-                      className="rounded-xl border border-border bg-background p-3.5 transition-colors hover:border-[#cbd5e1] dark:hover:border-muted-foreground/40"
+                      className={`rounded-xl border border-border bg-background p-3.5 transition-colors hover:border-[#cbd5e1] dark:hover:border-muted-foreground/40 ${
+                        isVoided ? "opacity-75" : ""
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -598,6 +736,23 @@ export default function ProjectExpensesSheet({
                             >
                               {statusMeta.label}
                             </span>
+                            {isReversal && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#fecdd3] bg-[#fff1f2] px-2 py-0.5 text-[10.5px] font-semibold text-[#be123c] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]">
+                                <RotateCcw size={10} aria-hidden="true" />
+                                {isEn ? "Reversal" : "Bút toán đảo"}
+                              </span>
+                            )}
+                            {needsDirector &&
+                              !isPaid &&
+                              !isVoided &&
+                              !isReversal && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-2 py-0.5 text-[10.5px] font-semibold text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]">
+                                  <AlertTriangle size={10} aria-hidden="true" />
+                                  {isEn
+                                    ? "Director (ADMIN) Approval"
+                                    : "Cần Giám đốc (ADMIN) duyệt"}
+                                </span>
+                              )}
                             <span
                               className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold ${
                                 sourceMeta.tone === "return"
@@ -618,7 +773,7 @@ export default function ProjectExpensesSheet({
                               )}
                               {sourceMeta.label}
                             </span>
-                            {sourceMeta.isReturnCredit && (
+                            {sourceMeta.isReturnCredit && !isReversal && (
                               <span className="rounded-md border border-[#a7f3d0] bg-[#ecfdf5] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#047857]">
                                 {isEn ? "Return Credit" : "Hoàn kho"}
                               </span>
@@ -632,7 +787,11 @@ export default function ProjectExpensesSheet({
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 text-[13px] font-semibold text-foreground">
+                          <p
+                            className={`mt-1.5 text-[13px] font-semibold text-foreground ${
+                              isVoided ? "line-through text-muted-foreground" : ""
+                            }`}
+                          >
                             {expense.description ||
                               expense.vendor ||
                               (isEn ? "Expense entry" : "Khoản chi công trình")}
@@ -648,59 +807,110 @@ export default function ProjectExpensesSheet({
                               </span>
                             )}
                           </div>
+                          {expense.voidReason && (
+                            <p className="mt-1 rounded bg-[#fff1f2] px-2 py-1 text-[11px] text-[#be123c] dark:bg-[#2c151b]/60 dark:text-[#fda4af]">
+                              {isEn ? "Void reason: " : "Lý do hủy: "}
+                              {expense.voidReason}
+                            </p>
+                          )}
                         </div>
 
-                        <div className="shrink-0 text-right">
+                        <div className="shrink-0 text-right tabular-nums">
                           <strong
-                            className={`block text-[14px] font-bold tabular-nums ${
-                              sourceMeta.isReturnCredit
-                                ? "text-[#047857] dark:text-[#6ee7b7]"
-                                : "text-foreground"
+                            className={`block text-[14px] font-bold ${
+                              isVoided
+                                ? "text-muted-foreground line-through"
+                                : sourceMeta.isReturnCredit
+                                  ? "text-[#047857] dark:text-[#6ee7b7]"
+                                  : "text-foreground"
                             }`}
                           >
-                            {formatVnd(expense.amount)}
+                            {formatVnd(netValue)}
                           </strong>
+                          <span className="block text-[10.5px] text-muted-foreground">
+                            {isEn ? "Net pre-VAT" : "Trước VAT"}
+                            {vatValue !== 0
+                              ? ` · VAT ${formatCompactVnd(vatValue, isEn)}`
+                              : ""}
+                          </span>
                         </div>
                       </div>
 
-                      {canManage && (
+                      {canManageExpenses && (
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {!isAutoLocked && expense.status === "DRAFT" && (
+                            {!isAutoLocked &&
+                              !isReversal &&
+                              expense.status === "DRAFT" && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isBusy || !canApproveThis}
+                                  title={
+                                    approveBlockedByDirector
+                                      ? isEn
+                                        ? "Director (ADMIN) approval required"
+                                        : "Cần Giám đốc (ADMIN) duyệt"
+                                      : undefined
+                                  }
+                                  onClick={() =>
+                                    handleAdvanceStatus(expense, "APPROVED")
+                                  }
+                                  className="h-7 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] disabled:opacity-45 dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
+                                >
+                                  <Check size={12} aria-hidden="true" />
+                                  <span>{isEn ? "Approve" : "Duyệt chi"}</span>
+                                </Button>
+                              )}
+                            {!isAutoLocked &&
+                              !isReversal &&
+                              !isVoided &&
+                              expense.status !== "PAID" && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isBusy || !canApproveThis}
+                                  title={
+                                    approveBlockedByDirector
+                                      ? isEn
+                                        ? "Director (ADMIN) approval required"
+                                        : "Cần Giám đốc (ADMIN) duyệt"
+                                      : undefined
+                                  }
+                                  onClick={() =>
+                                    handleAdvanceStatus(expense, "PAID")
+                                  }
+                                  className="h-7 gap-1 border-[#a7f3d0] bg-[#ecfdf5] px-2 text-[11px] font-semibold text-[#047857] hover:bg-[#d1fae5] disabled:opacity-45 dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
+                                >
+                                  <CheckCircle2 size={12} aria-hidden="true" />
+                                  <span>
+                                    {isEn ? "Mark Paid" : "Đánh dấu đã chi"}
+                                  </span>
+                                </Button>
+                              )}
+                            {!isAutoLocked && !isReversal && isPaid && (
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
                                 disabled={isBusy}
-                                onClick={() =>
-                                  handleAdvanceStatus(expense, "APPROVED")
-                                }
-                                className="h-7 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
+                                onClick={() => {
+                                  setVoiding(expense);
+                                  setVoidReason("");
+                                }}
+                                className="h-7 gap-1 border-[#fecdd3] bg-[#fff1f2] px-2 text-[11px] font-semibold text-[#be123c] hover:bg-[#ffe4e6] dark:border-[#682135] dark:bg-[#2c151b] dark:text-[#fda4af]"
                               >
-                                <Check size={12} aria-hidden="true" />
-                                <span>{isEn ? "Approve" : "Duyệt chi"}</span>
-                              </Button>
-                            )}
-                            {!isAutoLocked && expense.status !== "PAID" && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  handleAdvanceStatus(expense, "PAID")
-                                }
-                                className="h-7 gap-1 border-[#a7f3d0] bg-[#ecfdf5] px-2 text-[11px] font-semibold text-[#047857] hover:bg-[#d1fae5] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
-                              >
-                                <CheckCircle2 size={12} aria-hidden="true" />
+                                <Ban size={12} aria-hidden="true" />
                                 <span>
-                                  {isEn ? "Mark Paid" : "Đánh dấu đã chi"}
+                                  {isEn ? "Void Entry" : "Hủy bút toán (Void)"}
                                 </span>
                               </Button>
                             )}
                             {isAutoLocked && (
                               <span className="text-[11px] text-muted-foreground">
-                                {autoLockTooltip}
+                                {immutableTooltip}
                               </span>
                             )}
                           </div>
@@ -708,32 +918,36 @@ export default function ProjectExpensesSheet({
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              disabled={isAutoLocked}
+                              disabled={isImmutableRow}
                               title={
-                                isAutoLocked
-                                  ? autoLockTooltip
+                                isImmutableRow
+                                  ? immutableTooltip
                                   : isEn
                                     ? "Edit expense"
                                     : "Sửa khoản chi"
                               }
                               className="project-inline-icon-btn disabled:cursor-not-allowed disabled:opacity-35"
-                              onClick={() => !isAutoLocked && openEditForm(expense)}
+                              onClick={() =>
+                                !isImmutableRow && openEditForm(expense)
+                              }
                               aria-label={isEn ? "Edit expense" : "Sửa khoản chi"}
                             >
                               <Pencil size={13} aria-hidden="true" />
                             </button>
                             <button
                               type="button"
-                              disabled={isAutoLocked}
+                              disabled={isImmutableRow}
                               title={
-                                isAutoLocked
-                                  ? autoLockTooltip
+                                isImmutableRow
+                                  ? immutableTooltip
                                   : isEn
                                     ? "Delete expense"
                                     : "Xóa khoản chi"
                               }
                               className="project-inline-icon-btn is-danger disabled:cursor-not-allowed disabled:opacity-35"
-                              onClick={() => !isAutoLocked && setDeleting(expense)}
+                              onClick={() =>
+                                !isImmutableRow && setDeleting(expense)
+                              }
                               aria-label={
                                 isEn ? "Delete expense" : "Xóa khoản chi"
                               }
@@ -852,10 +1066,12 @@ export default function ProjectExpensesSheet({
                   </div>
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-3">
+                <div className="grid gap-3.5 sm:grid-cols-2">
                   <div className="grid gap-1.5">
                     <Label htmlFor="exp-amount">
-                      {isEn ? "Amount (VND)" : "Số tiền (VNĐ)"}
+                      {isEn
+                        ? "Net Amount Pre-VAT (VND)"
+                        : "Giá trị trước VAT (Net · VNĐ)"}
                     </Label>
                     <Input
                       id="exp-amount"
@@ -870,6 +1086,24 @@ export default function ProjectExpensesSheet({
                     />
                   </div>
 
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="exp-vat">
+                      {isEn ? "VAT Amount (VND)" : "Thuế VAT (VNĐ)"}
+                    </Label>
+                    <Input
+                      id="exp-vat"
+                      type="number"
+                      min={0}
+                      step="1000"
+                      value={formVatAmount}
+                      onChange={(e) => setFormVatAmount(e.target.value)}
+                      placeholder="0"
+                      className="tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
                   <div className="grid gap-1.5">
                     <Label htmlFor="exp-date">
                       {isEn ? "Date" : "Ngày chi"}
@@ -891,7 +1125,8 @@ export default function ProjectExpensesSheet({
                     <Select
                       value={formStatus}
                       onValueChange={(val) =>
-                        val && setFormStatus(val as ExpenseStatus)
+                        val &&
+                        setFormStatus(val as Exclude<ExpenseStatus, "VOIDED">)
                       }
                     >
                       <SelectTrigger id="exp-status" className="w-full">
@@ -900,7 +1135,7 @@ export default function ProjectExpensesSheet({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        {EXPENSE_STATUSES.map((st) => (
+                        {EDITABLE_EXPENSE_STATUSES.map((st) => (
                           <SelectItem key={st} value={st}>
                             {getExpenseStatusMeta(st, isEn).label}
                           </SelectItem>
@@ -975,6 +1210,95 @@ export default function ProjectExpensesSheet({
                     : isEn
                       ? "Record expense"
                       : "Ghi nhận chi phí"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Void Expense Reason Dialog */}
+      <Dialog
+        open={Boolean(voiding)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !isVoiding) {
+            setVoiding(null);
+            setVoidReason("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle>
+              {isEn ? "Void Paid Expense Entry" : "Hủy bút toán đã chi (Void)"}
+            </DialogTitle>
+            <DialogDescription>
+              {isEn
+                ? "Marks this expense as VOIDED and posts a balancing reversal entry for audit trail integrity."
+                : "Đánh dấu bút toán này là Đã hủy (VOIDED) và sinh bút toán đảo đối ứng để đảm bảo tính bất biến của sổ kế toán."}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmVoid}>
+            <DialogBody className="space-y-3">
+              <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs">
+                <span className="block font-semibold text-foreground">
+                  {voiding?.description ||
+                    voiding?.vendor ||
+                    (isEn ? "Expense entry" : "Khoản chi công trình")}
+                </span>
+                <span className="mt-1 block tabular-nums text-muted-foreground">
+                  {isEn ? "Net amount:" : "Giá trị trước VAT:"}{" "}
+                  <strong className="text-foreground">
+                    {voiding ? formatVnd(voiding.subtotalNet ?? voiding.amount) : ""}
+                  </strong>
+                  {voiding && (voiding.vatAmount ?? 0) > 0
+                    ? ` · VAT: ${formatVnd(voiding.vatAmount ?? 0)}`
+                    : ""}
+                </span>
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="exp-void-reason">
+                  {isEn ? "Reason for voiding *" : "Lý do hủy bút toán *"}
+                </Label>
+                <Textarea
+                  id="exp-void-reason"
+                  rows={3}
+                  required
+                  maxLength={400}
+                  value={voidReason}
+                  onChange={(e) => setVoidReason(e.target.value)}
+                  placeholder={
+                    isEn
+                      ? "e.g., Duplicate invoice entry, wrong budget category..."
+                      : "VD: Nhập trùng hóa đơn, sai hạng mục ngân sách hoặc hủy đợt thanh toán..."
+                  }
+                />
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isVoiding}
+                onClick={() => {
+                  setVoiding(null);
+                  setVoidReason("");
+                }}
+              >
+                {isEn ? "Cancel" : "Hủy"}
+              </Button>
+              <Button
+                type="submit"
+                disabled={isVoiding || !voidReason.trim()}
+                className="bg-[#c4242a] text-white hover:bg-[#a61d22]"
+              >
+                {isVoiding
+                  ? isEn
+                    ? "Voiding..."
+                    : "Đang hủy bút toán..."
+                  : isEn
+                    ? "Confirm Void"
+                    : "Xác nhận hủy bút toán"}
               </Button>
             </DialogFooter>
           </form>

@@ -66,6 +66,7 @@ export interface ProjectCostConfigData {
   otWeekendMultiplier: number;
   otHolidayMultiplier: number;
   approvalRequiredAbove: number | null;
+  materialPolicyLocked?: boolean;
   updatedAt?: string | null;
 }
 
@@ -152,6 +153,7 @@ export interface ProjectQuotationSummary {
   exportedFileId?: number | null;
   exportedFileName?: string | null;
   exportedAt?: string | null;
+  needsDirectorApproval?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
 }
@@ -774,6 +776,9 @@ export function normalizeProjectCostConfig(
     approvalRequiredAbove: toNullableNonNegativeNumber(
       raw.approvalRequiredAbove ?? raw.approval_required_above,
     ),
+    materialPolicyLocked: Boolean(
+      raw.materialPolicyLocked ?? raw.material_policy_locked ?? false,
+    ),
     updatedAt: toOptionalString(raw.updatedAt ?? raw.updated_at),
   };
 }
@@ -1252,6 +1257,9 @@ export function normalizeQuotationSummary(
       raw.exportedFileName ?? raw.exported_file_name,
     ),
     exportedAt: toOptionalString(raw.exportedAt ?? raw.exported_at),
+    needsDirectorApproval: Boolean(
+      raw.needsDirectorApproval ?? raw.needs_director_approval ?? false,
+    ),
     createdAt: toOptionalString(raw.createdAt ?? raw.created_at),
     updatedAt: toOptionalString(raw.updatedAt ?? raw.updated_at),
   };

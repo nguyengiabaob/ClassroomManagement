@@ -2824,6 +2824,7 @@ const FilesPage = () => {
         }
         mimeType={officeEditorTarget?.item.mimeType}
         initialConfig={officeEditorTarget?.initialConfig}
+        isReadOnly={Boolean(officeEditorTarget?.item.isReadOnly)}
         onClose={() => setOfficeEditorTarget(null)}
         onSavedOrClosed={() =>
           handleOfficeSavedOrClosed(officeEditorTarget?.item.id)

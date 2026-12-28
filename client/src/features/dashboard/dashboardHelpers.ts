@@ -4,11 +4,15 @@ export interface PortfolioKpis {
   totalProjects: number;
   activeProjects: number;
   averageProgress: number;
-  totalContractValue: number;
+  totalContractValue: number | null;
+  totalContractValueVat?: number | null;
+  totalContractValueGross?: number | null;
   totalBudgetBaseline: number;
   totalActualCost: number;
+  totalActualVat?: number | null;
   totalCommittedCost: number;
-  totalProjectedMargin: number;
+  totalCommittedVat?: number | null;
+  totalProjectedMargin: number | null;
   atRiskProjectsCount: number;
   overBudgetProjectsCount: number;
   totalActiveWorkers: number;
@@ -41,8 +45,11 @@ export interface PortfolioProjectRow {
   status: string;
   progress: number;
   contractValue: number | null;
+  contractValueVat?: number | null;
+  contractValueGross?: number | null;
   budgetBaseline: number;
   actualCost: number;
+  actualVatTotal?: number | null;
   committedCost: number;
   projectedMargin: number | null;
   projectedMarginPct: number | null;
@@ -148,6 +155,15 @@ export function normalizePortfolioProjectRow(
     0,
   );
   const contractValue = toNullableNum(raw.contractValue ?? raw.contract_value);
+  const contractValueVat = toNullableNum(
+    raw.contractValueVat ?? raw.contract_value_vat,
+  );
+  const contractValueGross = toNullableNum(
+    raw.contractValueGross ?? raw.contract_value_gross,
+  );
+  const actualVatTotal = toNullableNum(
+    raw.actualVatTotal ?? raw.actual_vat_total,
+  );
   const projectedMargin = toNullableNum(
     raw.projectedMargin ?? raw.projected_margin,
   );
@@ -165,8 +181,11 @@ export function normalizePortfolioProjectRow(
     status: toOptStr(raw.status) ?? "Đang thi công",
     progress: Math.max(0, Math.min(100, Math.round(toNum(raw.progress, 0)))),
     contractValue,
+    contractValueVat,
+    contractValueGross,
     budgetBaseline,
     actualCost,
+    actualVatTotal,
     committedCost: toNum(raw.committedCost ?? raw.committed_cost, 0),
     projectedMargin,
     projectedMarginPct,
@@ -304,9 +323,14 @@ export function normalizePortfolioSummary(
           ),
         ),
       ),
-      totalContractValue: toNum(
+      totalContractValue: toNullableNum(
         rawKpis.totalContractValue ?? rawKpis.total_contract_value,
-        0,
+      ),
+      totalContractValueVat: toNullableNum(
+        rawKpis.totalContractValueVat ?? rawKpis.total_contract_value_vat,
+      ),
+      totalContractValueGross: toNullableNum(
+        rawKpis.totalContractValueGross ?? rawKpis.total_contract_value_gross,
       ),
       totalBudgetBaseline: toNum(
         rawKpis.totalBudgetBaseline ?? rawKpis.total_budget_baseline,
@@ -316,13 +340,18 @@ export function normalizePortfolioSummary(
         rawKpis.totalActualCost ?? rawKpis.total_actual_cost,
         0,
       ),
+      totalActualVat: toNullableNum(
+        rawKpis.totalActualVat ?? rawKpis.total_actual_vat,
+      ),
       totalCommittedCost: toNum(
         rawKpis.totalCommittedCost ?? rawKpis.total_committed_cost,
         0,
       ),
-      totalProjectedMargin: toNum(
+      totalCommittedVat: toNullableNum(
+        rawKpis.totalCommittedVat ?? rawKpis.total_committed_vat,
+      ),
+      totalProjectedMargin: toNullableNum(
         rawKpis.totalProjectedMargin ?? rawKpis.total_projected_margin,
-        0,
       ),
       atRiskProjectsCount: Math.max(
         0,

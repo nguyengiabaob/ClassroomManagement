@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatVnd } from "../projectOverviewHelpers";
+import { isMaterialPolicyLockedError } from "../financialApprovalsService";
 import {
   applyProjectCostProfile,
   buildDefaultCostConfig,
@@ -46,6 +47,7 @@ interface ProjectCostConfigCardProps {
   projectId: number;
   projectCode: string;
   canManage: boolean;
+  canEditCostConfig?: boolean;
   isEn: boolean;
   initialCostConfig?: ProjectCostConfigData;
   onConfigUpdated?: () => void;
@@ -131,10 +133,12 @@ export default function ProjectCostConfigCard({
   projectId,
   projectCode,
   canManage,
+  canEditCostConfig,
   isEn,
   initialCostConfig,
   onConfigUpdated,
 }: ProjectCostConfigCardProps) {
+  const allowEdit = canEditCostConfig ?? canManage;
   const [savedConfig, setSavedConfig] = useState<ProjectCostConfigData>(
     () => initialCostConfig ?? buildDefaultCostConfig(projectId, "CUSTOM"),
   );
@@ -147,6 +151,9 @@ export default function ProjectCostConfigCard({
   const [saving, setSaving] = useState(false);
   const [applyingProfile, setApplyingProfile] =
     useState<ProjectProfileCode | null>(null);
+  const [policyLocked, setPolicyLocked] = useState(
+    Boolean(initialCostConfig?.materialPolicyLocked),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -155,6 +162,9 @@ export default function ProjectCostConfigCard({
         if (!controller.signal.aborted) {
           setSavedConfig(cfg);
           setDraft(cfg);
+          if (cfg.materialPolicyLocked) {
+            setPolicyLocked(true);
+          }
           setError("");
         }
       })
@@ -180,12 +190,13 @@ export default function ProjectCostConfigCard({
   const activePreset = getProfilePreset(draft.profileCode);
 
   const handleApplyProfile = async (profileCode: ProjectProfileCode) => {
-    if (!canManage || applyingProfile || saving) return;
+    if (!allowEdit || applyingProfile || saving) return;
     setApplyingProfile(profileCode);
     try {
       const updated = await applyProjectCostProfile(projectId, profileCode);
       setSavedConfig(updated);
       setDraft(updated);
+      if (updated.materialPolicyLocked) setPolicyLocked(true);
       setError("");
       toast.success(
         isEn
@@ -194,6 +205,13 @@ export default function ProjectCostConfigCard({
       );
       onConfigUpdated?.();
     } catch (err) {
+      if (isMaterialPolicyLockedError(err)) {
+        setPolicyLocked(true);
+        setDraft((prev) => ({
+          ...prev,
+          materialCostPolicy: savedConfig.materialCostPolicy,
+        }));
+      }
       toast.error(getQuotationError(err, isEn));
     } finally {
       setApplyingProfile(null);
@@ -201,7 +219,7 @@ export default function ProjectCostConfigCard({
   };
 
   const handleSave = async () => {
-    if (!canManage || saving || applyingProfile) return;
+    if (!allowEdit || saving || applyingProfile) return;
     setSaving(true);
     try {
       const updated = await updateProjectCostConfig(
@@ -210,6 +228,7 @@ export default function ProjectCostConfigCard({
       );
       setSavedConfig(updated);
       setDraft(updated);
+      if (updated.materialPolicyLocked) setPolicyLocked(true);
       toast.success(
         isEn
           ? "Saved project cost configuration."
@@ -217,6 +236,13 @@ export default function ProjectCostConfigCard({
       );
       onConfigUpdated?.();
     } catch (err) {
+      if (isMaterialPolicyLockedError(err)) {
+        setPolicyLocked(true);
+        setDraft((prev) => ({
+          ...prev,
+          materialCostPolicy: savedConfig.materialCostPolicy,
+        }));
+      }
       toast.error(getQuotationError(err, isEn));
     } finally {
       setSaving(false);
@@ -271,9 +297,19 @@ export default function ProjectCostConfigCard({
           </div>
         </div>
 
-        <span className="shrink-0 rounded-full border border-[#e6ce9e] bg-[#fcf9f2] px-2.5 py-0.5 text-[11.5px] font-medium text-[#855f1b] tabular-nums">
-          {projectCode} · {isEn ? activePreset.labelEn : activePreset.labelVi}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {!allowEdit && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-semibold text-[#b45309]">
+              <Lock size={11} aria-hidden="true" />
+              {isEn
+                ? "Director (ADMIN) only"
+                : "Chỉ Giám đốc (ADMIN) được sửa cấu hình chi phí"}
+            </span>
+          )}
+          <span className="shrink-0 rounded-full border border-[#e6ce9e] bg-[#fcf9f2] px-2.5 py-0.5 text-[11.5px] font-medium text-[#855f1b] tabular-nums">
+            {projectCode} · {isEn ? activePreset.labelEn : activePreset.labelVi}
+          </span>
+        </div>
       </div>
 
       <div className="space-y-5 p-5">
@@ -309,14 +345,14 @@ export default function ProjectCostConfigCard({
               ? "Loading project cost configuration..."
               : "Đang tải cấu hình chi phí dự án..."}
           </div>
-        ) : !canManage ? (
+        ) : !allowEdit ? (
           <div className="space-y-4">
-            <div className="flex items-start gap-2.5 rounded-lg border border-[#e6e4de] bg-[#fcfbf8] px-3.5 py-3 text-[12.5px] text-[#5f6368]">
-              <Lock size={15} className="mt-0.5 shrink-0 text-[#855f1b]" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3.5 py-3 text-[12.5px] text-[#92400e]">
+              <Lock size={15} className="mt-0.5 shrink-0 text-[#b45309]" aria-hidden="true" />
               <span>
                 {isEn
-                  ? "Read-only summary. Only Project Managers, the Project Creator, or System Admins can modify cost configuration."
-                  : "Chế độ chỉ xem. Chỉ Quản lý dự án, Chủ dự án hoặc Quản trị viên mới có quyền thay đổi cấu hình chi phí."}
+                  ? "Read-only summary. Only the Director (ADMIN) can modify project cost configuration or apply preset profiles."
+                  : "Chỉ Giám đốc (ADMIN) được sửa cấu hình chi phí hoặc áp dụng hồ sơ mẫu cho dự án."}
               </span>
             </div>
 
@@ -489,16 +525,25 @@ export default function ProjectCostConfigCard({
               </div>
 
               <div>
-                <label
-                  htmlFor="cost-cfg-material-policy"
-                  className="mb-1.5 block text-[13px] font-medium text-[#111111]"
-                >
-                  {isEn ? "Material cost accounting policy" : "Chính sách hạch toán vật tư"}
-                </label>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
+                  <label
+                    htmlFor="cost-cfg-material-policy"
+                    className="block text-[13px] font-medium text-[#111111]"
+                  >
+                    {isEn ? "Material cost accounting policy" : "Chính sách hạch toán vật tư"}
+                  </label>
+                  {policyLocked && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-2 py-0.5 text-[10.5px] font-semibold text-[#b45309]">
+                      <Lock size={10} aria-hidden="true" />
+                      {isEn ? "Locked (posted vouchers)" : "Đã khóa (đã có phiếu ghi sổ)"}
+                    </span>
+                  )}
+                </div>
                 <Select
                   value={draft.materialCostPolicy}
+                  disabled={policyLocked}
                   onValueChange={(val) => {
-                    if (!val) return;
+                    if (!val || policyLocked) return;
                     setDraft((prev) => ({
                       ...prev,
                       materialCostPolicy: val as MaterialCostPolicy,
@@ -507,7 +552,7 @@ export default function ProjectCostConfigCard({
                 >
                   <SelectTrigger
                     id="cost-cfg-material-policy"
-                    className="w-full bg-white text-[13px]"
+                    className="w-full bg-white text-[13px] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <SelectValue>
                       {getMaterialPolicyLabel(draft.materialCostPolicy, isEn)}
@@ -521,6 +566,13 @@ export default function ProjectCostConfigCard({
                     ))}
                   </SelectContent>
                 </Select>
+                {policyLocked && (
+                  <p className="mt-1 text-[11px] text-[#b45309]">
+                    {isEn
+                      ? "Cannot change policy after material vouchers have been posted."
+                      : "Không thể đổi chính sách hạch toán vật tư sau khi đã có phiếu ghi sổ (POSTED)."}
+                  </p>
+                )}
               </div>
             </div>
 

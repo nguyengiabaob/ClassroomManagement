@@ -12,6 +12,7 @@ import { formatCompactVnd } from "./useDashboardData";
 
 interface DashboardProjectsProps {
   projects: PortfolioProjectRow[];
+  showFinancialColumns?: boolean;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -19,6 +20,7 @@ interface DashboardProjectsProps {
 
 export function DashboardProjects({
   projects,
+  showFinancialColumns,
   loading,
   error,
   onRetry,
@@ -26,6 +28,11 @@ export function DashboardProjects({
   const { language } = useLanguage();
   const isEn = language.toLowerCase().startsWith("en");
   const navigate = useNavigate();
+  const canShowContractAndMargin =
+    showFinancialColumns ??
+    projects.some(
+      (p) => p.contractValue !== null || p.projectedMargin !== null,
+    );
 
   return (
     <section
@@ -111,15 +118,25 @@ export function DashboardProjects({
                   {isEn ? "Progress" : "Tiến độ"}
                 </th>
                 <th className="px-3 py-2.5 text-right">
-                  {isEn ? "Contract / Budget" : "HĐ / Dự toán"}
+                  {canShowContractAndMargin
+                    ? isEn
+                      ? "Contract (Net) / Budget"
+                      : "HĐ (Net) / Dự toán"
+                    : isEn
+                      ? "Budget Baseline"
+                      : "Dự toán gốc"}
                 </th>
                 <th className="px-3 py-2.5 text-right">
-                  {isEn ? "Actual Cost" : "Thực chi"}
+                  {isEn ? "Actual Cost (Net)" : "Thực chi (Net)"}
                 </th>
-                <th className="px-3 py-2.5 text-right">
-                  {isEn ? "Proj. Margin" : "Lãi dự kiến"}
-                </th>
-                <th className="px-3 py-2.5 text-right">CPI</th>
+                {canShowContractAndMargin && (
+                  <th className="px-3 py-2.5 text-right">
+                    {isEn ? "Proj. Margin" : "Lãi dự kiến"}
+                  </th>
+                )}
+                {canShowContractAndMargin && (
+                  <th className="px-3 py-2.5 text-right">CPI</th>
+                )}
                 <th className="px-4 py-2.5 text-right">
                   {isEn ? "Crew" : "Nhân sự"}
                 </th>
@@ -177,35 +194,52 @@ export function DashboardProjects({
                       {p.progress}%
                     </td>
                     <td className="px-3 py-3 text-right text-muted-foreground">
-                      <div className="text-foreground">
-                        {p.contractValue !== null
-                          ? formatCompactVnd(p.contractValue, language)
-                          : "—"}
-                      </div>
-                      <div className="text-[10.5px]">
-                        {isEn ? "Bud:" : "ĐT:"}{" "}
-                        {formatCompactVnd(p.budgetBaseline, language)}
-                      </div>
+                      {canShowContractAndMargin ? (
+                        <>
+                          <div className="text-foreground">
+                            {p.contractValue !== null
+                              ? formatCompactVnd(p.contractValue, language)
+                              : "—"}
+                          </div>
+                          <div className="text-[10.5px]">
+                            {isEn ? "Bud:" : "ĐT:"}{" "}
+                            {formatCompactVnd(p.budgetBaseline, language)}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-foreground">
+                          {formatCompactVnd(p.budgetBaseline, language)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-right font-medium text-foreground">
-                      {formatCompactVnd(p.actualCost, language)}
+                      <div>{formatCompactVnd(p.actualCost, language)}</div>
+                      {p.actualVatTotal != null && p.actualVatTotal > 0 && (
+                        <div className="text-[10.5px] font-normal text-muted-foreground">
+                          VAT: {formatCompactVnd(p.actualVatTotal, language)}
+                        </div>
+                      )}
                     </td>
-                    <td
-                      className={`px-3 py-3 text-right font-semibold ${
-                        p.projectedMargin === null
-                          ? "text-muted-foreground"
-                          : p.projectedMargin < 0
-                            ? "text-[#be123c] dark:text-[#fda4af]"
-                            : "text-[#047857] dark:text-[#6ee7b7]"
-                      }`}
-                    >
-                      {p.projectedMargin !== null
-                        ? `${p.projectedMargin > 0 ? "+" : ""}${formatCompactVnd(p.projectedMargin, language)}`
-                        : "—"}
-                    </td>
-                    <td className="px-3 py-3 text-right font-semibold text-foreground">
-                      {formatCpi(p.cpi, isEn)}
-                    </td>
+                    {canShowContractAndMargin && (
+                      <td
+                        className={`px-3 py-3 text-right font-semibold ${
+                          p.projectedMargin === null
+                            ? "text-muted-foreground"
+                            : p.projectedMargin < 0
+                              ? "text-[#be123c] dark:text-[#fda4af]"
+                              : "text-[#047857] dark:text-[#6ee7b7]"
+                        }`}
+                      >
+                        {p.projectedMargin !== null
+                          ? `${p.projectedMargin > 0 ? "+" : ""}${formatCompactVnd(p.projectedMargin, language)}`
+                          : "—"}
+                      </td>
+                    )}
+                    {canShowContractAndMargin && (
+                      <td className="px-3 py-3 text-right font-semibold text-foreground">
+                        {formatCpi(p.cpi, isEn)}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-right text-muted-foreground">
                       {p.activeWorkersCount}
                     </td>
