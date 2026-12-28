@@ -405,6 +405,12 @@ export default function MaterialsPage({
 
   const handleCancelTx = async (tx: MaterialTransactionData) => {
     if (!canPostTx || busyTxId) return;
+    const needsDirector =
+      Boolean(tx.needsDirectorApproval) ||
+      (approvalRequiredAbove != null &&
+        approvalRequiredAbove > 0 &&
+        tx.netAmount > approvalRequiredAbove);
+    if (tx.status === "POSTED" && needsDirector && !canApproveAbove) return;
     const confirmed = window.confirm(
       isEn
         ? `Cancel voucher ${tx.code}? If already posted, stock balances and auto-generated project expenses will be reversed.`
@@ -429,7 +435,7 @@ export default function MaterialsPage({
   };
 
   const handleDeletePlan = async (row: ProjectMaterialRow) => {
-    if (!canManage || !activeProjectId || !row.planId) return;
+    if (!canManagePlans || !activeProjectId || !row.planId) return;
     const confirmed = window.confirm(
       isEn
         ? `Remove ${row.name} from this project's BOQ material plan?`
@@ -1109,7 +1115,7 @@ export default function MaterialsPage({
                                     </button>
                                   </>
                                 )}
-                                {canManage && (
+                                {canManagePlans && (
                                   <>
                                     <button
                                       type="button"
@@ -1383,9 +1389,21 @@ export default function MaterialsPage({
                                       type="button"
                                       size="sm"
                                       variant="outline"
-                                      disabled={busy}
+                                      disabled={
+                                        busy ||
+                                        (tx.status === "POSTED" &&
+                                          postBlockedByDirector)
+                                      }
+                                      title={
+                                        tx.status === "POSTED" &&
+                                        postBlockedByDirector
+                                          ? isEn
+                                            ? "Director (ADMIN) approval required"
+                                            : "Cần Giám đốc (ADMIN) duyệt"
+                                          : undefined
+                                      }
                                       onClick={() => void handleCancelTx(tx)}
-                                      className="h-7 gap-1 border-[#fecdd3] bg-white px-2 text-[11px] font-semibold text-[#be123c] hover:bg-[#fff1f2]"
+                                      className="h-7 gap-1 border-[#fecdd3] bg-white px-2 text-[11px] font-semibold text-[#be123c] hover:bg-[#fff1f2] disabled:opacity-45"
                                     >
                                       <XCircle size={12} aria-hidden="true" />
                                       <span>

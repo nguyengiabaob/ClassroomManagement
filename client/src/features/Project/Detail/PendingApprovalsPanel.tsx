@@ -21,6 +21,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  canActOnPendingApproval,
   getApprovalEntityMeta,
   getApprovalError,
   getProjectPendingApprovals,
@@ -103,19 +104,12 @@ export default function PendingApprovalsPanel({
     };
   }, [projectId, reloadTick, isEn]);
 
-  const canActOnItem = (item: PendingApprovalItem): boolean => {
-    if (item.needsDirectorApproval) {
-      return financialPermissions.canApproveAboveThreshold;
-    }
-    return (
-      financialPermissions.canApproveBelowThreshold ||
-      financialPermissions.canApproveAboveThreshold
-    );
-  };
+  const canActOnItem = (item: PendingApprovalItem): boolean =>
+    canActOnPendingApproval(item, financialPermissions);
 
   const handleApprove = async (item: PendingApprovalItem) => {
     const key = `${item.entityType}-${item.entityId}`;
-    if (busyKey) return;
+    if (busyKey || !canActOnItem(item)) return;
     setBusyKey(key);
     try {
       await submitApprovalDecision(
@@ -140,7 +134,7 @@ export default function PendingApprovalsPanel({
 
   const handleConfirmReject = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!rejectTarget || rejecting) return;
+    if (!rejectTarget || rejecting || !canActOnItem(rejectTarget)) return;
     setRejecting(true);
     try {
       await submitApprovalDecision(
@@ -232,9 +226,11 @@ export default function PendingApprovalsPanel({
               {items.map((item) => {
                 const key = `${item.entityType}-${item.entityId}`;
                 const meta = getApprovalEntityMeta(item.entityType, isEn);
+                const requiresDirectorApproval =
+                  item.needsDirectorApproval !== false;
                 const allowed = canActOnItem(item);
                 const blockedByDirector =
-                  item.needsDirectorApproval &&
+                  requiresDirectorApproval &&
                   !financialPermissions.canApproveAboveThreshold;
                 const isBusy = busyKey === key;
 
@@ -250,7 +246,7 @@ export default function PendingApprovalsPanel({
                         >
                           {meta.label}
                         </span>
-                        {item.needsDirectorApproval && (
+                        {requiresDirectorApproval && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-[10px] font-semibold text-[#b45309] dark:border-[#784910] dark:bg-[#2c210e] dark:text-[#fcd34d]">
                             <AlertTriangle size={10} aria-hidden="true" />
                             <span>

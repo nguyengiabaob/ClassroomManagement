@@ -1,27 +1,24 @@
 import { isAxiosError } from "axios";
 import { AxiosClient } from "@/shared/axios.client";
-import { formatVnd } from "./projectOverviewHelpers";
+import {
+  canActOnPendingApproval,
+  isMaterialPolicyLockedError,
+  normalizePendingApprovalEntityType,
+  normalizePendingApprovalItem,
+  parseFinancialApiError,
+  type PendingApprovalEntityType,
+  type PendingApprovalItem,
+} from "./financialApprovalsHelpers";
 
-export type PendingApprovalEntityType =
-  | "QUOTATION"
-  | "EXPENSE"
-  | "MATERIAL_TRANSACTION"
-  | "LABOR_SETTLEMENT"
-  | "SUBCONTRACT_ACCEPTANCE";
-
-export interface PendingApprovalItem {
-  entityType: PendingApprovalEntityType;
-  entityId: number;
-  projectId: number;
-  projectName: string;
-  projectCode?: string | null;
-  title: string;
-  amountNet: number;
-  vatAmount: number;
-  status: string;
-  needsDirectorApproval: boolean;
-  createdAt: string;
-}
+export {
+  canActOnPendingApproval,
+  isMaterialPolicyLockedError,
+  normalizePendingApprovalEntityType,
+  normalizePendingApprovalItem,
+  parseFinancialApiError,
+  type PendingApprovalEntityType,
+  type PendingApprovalItem,
+};
 
 export interface PendingApprovalsResponse {
   items: PendingApprovalItem[];
@@ -74,53 +71,6 @@ function toOptStr(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
-}
-
-export function normalizePendingApprovalEntityType(
-  value: unknown,
-): PendingApprovalEntityType {
-  switch (String(value ?? "").trim().toUpperCase()) {
-    case "QUOTATION":
-      return "QUOTATION";
-    case "MATERIAL_TRANSACTION":
-      return "MATERIAL_TRANSACTION";
-    case "LABOR_SETTLEMENT":
-      return "LABOR_SETTLEMENT";
-    case "SUBCONTRACT_ACCEPTANCE":
-      return "SUBCONTRACT_ACCEPTANCE";
-    case "EXPENSE":
-    default:
-      return "EXPENSE";
-  }
-}
-
-export function normalizePendingApprovalItem(
-  value: unknown,
-): PendingApprovalItem {
-  const raw =
-    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return {
-    entityType: normalizePendingApprovalEntityType(
-      raw.entityType ?? raw.entity_type,
-    ),
-    entityId: Math.max(0, Math.trunc(toNum(raw.entityId ?? raw.entity_id, 0))),
-    projectId: Math.max(
-      0,
-      Math.trunc(toNum(raw.projectId ?? raw.project_id, 0)),
-    ),
-    projectName:
-      toOptStr(raw.projectName ?? raw.project_name) ?? "Dự án công trình",
-    projectCode: toOptStr(raw.projectCode ?? raw.project_code),
-    title: toOptStr(raw.title) ?? "Chứng từ chờ duyệt",
-    amountNet: toNum(raw.amountNet ?? raw.amount_net, 0),
-    vatAmount: toNum(raw.vatAmount ?? raw.vat_amount, 0),
-    status: toOptStr(raw.status) ?? "PENDING",
-    needsDirectorApproval: Boolean(
-      raw.needsDirectorApproval ?? raw.needs_director_approval ?? false,
-    ),
-    createdAt:
-      toOptStr(raw.createdAt ?? raw.created_at) ?? new Date().toISOString(),
-  };
 }
 
 function normalizePendingApprovalsResponse(
@@ -197,65 +147,16 @@ export async function submitApprovalDecision(
   };
 }
 
-/**
- * Extracts structured Phase 5A financial error codes (403 DIRECTOR_APPROVAL_REQUIRED,
- * 409 MATERIAL_POLICY_LOCKED) into clean localized messages. Returns null if not a known code.
- */
-export function parseFinancialApiError(
-  error: unknown,
-  isEn = false,
-): string | null {
-  if (!isAxiosError(error)) return null;
-  const status = error.response?.status;
-  const data = error.response?.data as Record<string, unknown> | undefined;
-  const code = typeof data?.code === "string" ? data.code.trim().toUpperCase() : "";
-
-  if (status === 403 && code === "DIRECTOR_APPROVAL_REQUIRED") {
-    const threshold = Number(data?.threshold);
-    const amountNet = Number(data?.amountNet);
-    const hasThreshold = Number.isFinite(threshold) && threshold > 0;
-    const hasAmount = Number.isFinite(amountNet) && amountNet > 0;
-    if (hasAmount && hasThreshold) {
-      return isEn
-        ? `Director (ADMIN) approval required: net amount ${formatVnd(amountNet)} exceeds threshold ${formatVnd(threshold)}.`
-        : `Cần Giám đốc (ADMIN) duyệt: giá trị trước VAT (${formatVnd(amountNet)}) vượt ngưỡng duyệt ${formatVnd(threshold)}.`;
-    }
-    if (hasThreshold) {
-      return isEn
-        ? `Director (ADMIN) approval required for amounts above ${formatVnd(threshold)}.`
-        : `Cần Giám đốc (ADMIN) duyệt cho chứng từ vượt ngưỡng ${formatVnd(threshold)}.`;
-    }
-    return isEn
-      ? "Director (ADMIN) approval is required for this item."
-      : "Chứng từ vượt ngưỡng phê duyệt — cần Giám đốc (ADMIN) duyệt.";
-  }
-
-  if (status === 409 && code === "MATERIAL_POLICY_LOCKED") {
-    return isEn
-      ? "Material costing policy is locked because this project already has posted material vouchers."
-      : "Chính sách hạch toán vật tư đã bị khóa vì dự án đã có phiếu vật tư được ghi sổ (POSTED).";
-  }
-
-  return null;
-}
-
-export function isMaterialPolicyLockedError(error: unknown): boolean {
-  if (!isAxiosError(error)) return false;
-  const data = error.response?.data as Record<string, unknown> | undefined;
-  return (
-    error.response?.status === 409 &&
-    typeof data?.code === "string" &&
-    data.code.trim().toUpperCase() === "MATERIAL_POLICY_LOCKED"
-  );
-}
-
 export function getApprovalError(error: unknown, isEn = false): string {
   const structured = parseFinancialApiError(error, isEn);
   if (structured) return structured;
 
   if (isAxiosError(error)) {
     const status = error.response?.status;
-    const message: unknown = error.response?.data?.message;
+    const rawData = error.response?.data as
+      | { message?: unknown; error?: { message?: unknown } }
+      | undefined;
+    const message: unknown = rawData?.message ?? rawData?.error?.message;
     if (typeof message === "string" && message.trim()) return message;
     if (
       Array.isArray(message) &&

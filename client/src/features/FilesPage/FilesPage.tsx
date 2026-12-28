@@ -1268,9 +1268,17 @@ const FilesPage = () => {
     }
   };
 
+  const READ_ONLY_FILE_TOOLTIP =
+    "File chỉ đọc (báo giá xuất) — không thể đổi tên hoặc xóa";
+
   const submitRename = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!renameItem) return;
+    if (renameItem.isReadOnly) {
+      toast.error(READ_ONLY_FILE_TOOLTIP);
+      setRenameItem(null);
+      return;
+    }
 
     const newName = renameValue.trim().replace(/[\\/:*?"<>|]/g, "_");
     if (!newName || newName === renameItem.name) {
@@ -1355,6 +1363,11 @@ const FilesPage = () => {
 
   const submitDelete = async () => {
     if (!deleteItem) return;
+    if (deleteItem.isReadOnly) {
+      toast.error(READ_ONLY_FILE_TOOLTIP);
+      setDeleteItem(null);
+      return;
+    }
 
     const isFolder = deleteItem.kind === "folder";
     const targetPath = deleteItem.path || deleteItem.name;
@@ -2083,8 +2096,19 @@ const FilesPage = () => {
                             <button
                               type="button"
                               className="fp-icon-btn"
-                              title="Đổi tên"
+                              disabled={Boolean(item.isReadOnly)}
+                              title={
+                                item.isReadOnly
+                                  ? READ_ONLY_FILE_TOOLTIP
+                                  : "Đổi tên"
+                              }
+                              aria-label={
+                                item.isReadOnly
+                                  ? READ_ONLY_FILE_TOOLTIP
+                                  : "Đổi tên"
+                              }
                               onClick={() => {
+                                if (item.isReadOnly) return;
                                 setRenameItem(item);
                                 setRenameValue(item.name);
                               }}
@@ -2094,8 +2118,21 @@ const FilesPage = () => {
                             <button
                               type="button"
                               className="fp-icon-btn is-danger"
-                              title="Xóa"
-                              onClick={() => setDeleteItem(item)}
+                              disabled={Boolean(item.isReadOnly)}
+                              title={
+                                item.isReadOnly
+                                  ? READ_ONLY_FILE_TOOLTIP
+                                  : "Xóa"
+                              }
+                              aria-label={
+                                item.isReadOnly
+                                  ? READ_ONLY_FILE_TOOLTIP
+                                  : "Xóa"
+                              }
+                              onClick={() => {
+                                if (item.isReadOnly) return;
+                                setDeleteItem(item);
+                              }}
                             >
                               <Trash2 size={14} />
                             </button>
@@ -2175,8 +2212,15 @@ const FilesPage = () => {
                       <button
                         type="button"
                         className="fp-icon-btn"
-                        aria-label="Đổi tên"
+                        disabled={Boolean(item.isReadOnly)}
+                        title={
+                          item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Đổi tên"
+                        }
+                        aria-label={
+                          item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Đổi tên"
+                        }
                         onClick={() => {
+                          if (item.isReadOnly) return;
                           setRenameItem(item);
                           setRenameValue(item.name);
                         }}
@@ -2186,8 +2230,17 @@ const FilesPage = () => {
                       <button
                         type="button"
                         className="fp-icon-btn is-danger"
-                        aria-label="Xóa"
-                        onClick={() => setDeleteItem(item)}
+                        disabled={Boolean(item.isReadOnly)}
+                        title={
+                          item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Xóa"
+                        }
+                        aria-label={
+                          item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Xóa"
+                        }
+                        onClick={() => {
+                          if (item.isReadOnly) return;
+                          setDeleteItem(item);
+                        }}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -2263,8 +2316,15 @@ const FilesPage = () => {
                   <button
                     type="button"
                     className="fp-icon-btn"
-                    title="Đổi tên"
+                    disabled={Boolean(item.isReadOnly)}
+                    title={
+                      item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Đổi tên"
+                    }
+                    aria-label={
+                      item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Đổi tên"
+                    }
                     onClick={() => {
+                      if (item.isReadOnly) return;
                       setRenameItem(item);
                       setRenameValue(item.name);
                     }}
@@ -2274,8 +2334,15 @@ const FilesPage = () => {
                   <button
                     type="button"
                     className="fp-icon-btn is-danger"
-                    title="Xóa"
-                    onClick={() => setDeleteItem(item)}
+                    disabled={Boolean(item.isReadOnly)}
+                    title={item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Xóa"}
+                    aria-label={
+                      item.isReadOnly ? READ_ONLY_FILE_TOOLTIP : "Xóa"
+                    }
+                    onClick={() => {
+                      if (item.isReadOnly) return;
+                      setDeleteItem(item);
+                    }}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -2570,7 +2637,14 @@ const FilesPage = () => {
                       <button
                         type="button"
                         className="fp-btn fp-btn-secondary fp-btn-sm"
+                        disabled={Boolean(previewItem.isReadOnly)}
+                        title={
+                          previewItem.isReadOnly
+                            ? READ_ONLY_FILE_TOOLTIP
+                            : "Đổi tên"
+                        }
                         onClick={() => {
+                          if (previewItem.isReadOnly) return;
                           setRenameItem(previewItem);
                           setRenameValue(previewItem.name);
                         }}
@@ -2581,7 +2655,16 @@ const FilesPage = () => {
                       <button
                         type="button"
                         className="fp-btn fp-btn-danger fp-btn-sm"
-                        onClick={() => setDeleteItem(previewItem)}
+                        disabled={Boolean(previewItem.isReadOnly)}
+                        title={
+                          previewItem.isReadOnly
+                            ? READ_ONLY_FILE_TOOLTIP
+                            : "Xóa"
+                        }
+                        onClick={() => {
+                          if (previewItem.isReadOnly) return;
+                          setDeleteItem(previewItem);
+                        }}
                       >
                         <Trash2 size={14} />
                         Xóa

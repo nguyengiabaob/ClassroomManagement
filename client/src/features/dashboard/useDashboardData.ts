@@ -4,6 +4,7 @@ import {
   type PendingApprovalItem,
 } from "@/features/Project/financialApprovalsService";
 import {
+  computeScopedPortfolioKpis,
   filterPortfolioAlerts,
   getDashboardError,
   getPortfolioSummary,
@@ -231,103 +232,7 @@ export function useDashboardData({
     if (!state.portfolio) return EMPTY_KPIS;
     const isUnfiltered = projectScope === "all" && !query;
     if (isUnfiltered) return state.portfolio.kpis;
-
-    const totalProjects = scopedProjects.length;
-    const activeProjects = scopedProjects.filter((p) => {
-      const s = normalizeText(p.status);
-      return (
-        s.includes("đang thi công") ||
-        s.includes("đang nghiệm thu") ||
-        s.includes("active") ||
-        s.includes("in progress")
-      );
-    }).length;
-    const averageProgress =
-      totalProjects > 0
-        ? Math.round(
-            scopedProjects.reduce((sum, p) => sum + p.progress, 0) /
-              totalProjects,
-          )
-        : 0;
-    const hasContractVal =
-      state.portfolio.kpis.totalContractValue !== null ||
-      scopedProjects.some((p) => p.contractValue !== null);
-    const totalContractValue = hasContractVal
-      ? scopedProjects.reduce((sum, p) => sum + (p.contractValue ?? 0), 0)
-      : null;
-    const hasContractVat = scopedProjects.some(
-      (p) => p.contractValueVat != null,
-    );
-    const totalContractValueVat = hasContractVat
-      ? scopedProjects.reduce((sum, p) => sum + (p.contractValueVat ?? 0), 0)
-      : null;
-    const hasContractGross = scopedProjects.some(
-      (p) => p.contractValueGross != null,
-    );
-    const totalContractValueGross = hasContractGross
-      ? scopedProjects.reduce((sum, p) => sum + (p.contractValueGross ?? 0), 0)
-      : null;
-    const totalBudgetBaseline = scopedProjects.reduce(
-      (sum, p) => sum + p.budgetBaseline,
-      0,
-    );
-    const totalActualCost = scopedProjects.reduce(
-      (sum, p) => sum + p.actualCost,
-      0,
-    );
-    const hasActualVat = scopedProjects.some((p) => p.actualVatTotal != null);
-    const totalActualVat = hasActualVat
-      ? scopedProjects.reduce((sum, p) => sum + (p.actualVatTotal ?? 0), 0)
-      : null;
-    const totalCommittedCost = scopedProjects.reduce(
-      (sum, p) => sum + p.committedCost,
-      0,
-    );
-    const hasMargin =
-      state.portfolio.kpis.totalProjectedMargin !== null ||
-      scopedProjects.some((p) => p.projectedMargin !== null);
-    const totalProjectedMargin = hasMargin
-      ? scopedProjects.reduce((sum, p) => sum + (p.projectedMargin ?? 0), 0)
-      : null;
-    const atRiskProjectsCount = scopedProjects.filter(
-      (p) => p.healthStatus === "AT_RISK",
-    ).length;
-    const overBudgetProjectsCount = scopedProjects.filter(
-      (p) => p.budgetBaseline > 0 && p.actualCost > p.budgetBaseline,
-    ).length;
-    const totalActiveWorkers = scopedProjects.reduce(
-      (sum, p) => sum + p.activeWorkersCount,
-      0,
-    );
-    const totalLowStockItems = scopedProjects.reduce(
-      (sum, p) => sum + p.lowStockCount,
-      0,
-    );
-    const totalOverPlanMaterials = scopedProjects.reduce(
-      (sum, p) => sum + p.overPlanCount,
-      0,
-    );
-
-    return {
-      totalProjects,
-      activeProjects,
-      averageProgress,
-      totalContractValue,
-      totalContractValueVat,
-      totalContractValueGross,
-      totalBudgetBaseline,
-      totalActualCost,
-      totalActualVat,
-      totalCommittedCost,
-      totalCommittedVat: null,
-      totalProjectedMargin,
-      atRiskProjectsCount,
-      overBudgetProjectsCount,
-      totalActiveWorkers,
-      totalLowStockItems,
-      totalOverPlanMaterials,
-      pendingApprovalCount: state.portfolio.kpis.pendingApprovalCount,
-    };
+    return computeScopedPortfolioKpis(state.portfolio.kpis, scopedProjects);
   }, [state.portfolio, projectScope, query, scopedProjects]);
 
   return {

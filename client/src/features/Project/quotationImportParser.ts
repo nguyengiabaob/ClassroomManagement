@@ -63,8 +63,8 @@ export function parseExcelNumber(value: unknown): number | null {
   const raw = String(value).trim();
   if (!raw) return null;
 
-  // Strip currency suffixes and spaces
-  let cleaned = raw.replace(/(vnđ|vnd|đ|d|\s)/gi, "");
+  // Strip spaces and trailing currency suffixes (preserve interior letters so invalid tokens stay invalid)
+  let cleaned = raw.replace(/\s+/g, "").replace(/(vnđ|vnd|đ|d)$/i, "");
   if (!cleaned) return null;
 
   // Distinguish thousands separators vs decimal separators
@@ -79,16 +79,39 @@ export function parseExcelNumber(value: unknown): number | null {
     }
   } else if (hasComma) {
     const parts = cleaned.split(",");
-    // "1,500" or "1,500,000" -> thousands; "0,5" -> decimal
-    if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) {
+    const unsignedInt = parts[0].replace(/^[+-]/, "");
+    // Leading 0 (e.g. "0,125", "-0,005", "0,5") is ALWAYS decimal, never thousands.
+    const isThousandsSingle =
+      parts.length === 2 &&
+      /^[1-9]\d{0,2}$/.test(unsignedInt) &&
+      /^\d{3}$/.test(parts[1]);
+    const isThousandsMulti =
+      parts.length > 2 &&
+      /^[1-9]\d{0,2}$/.test(unsignedInt) &&
+      parts.slice(1).every((p) => /^\d{3}$/.test(p));
+    if (isThousandsMulti || isThousandsSingle) {
       cleaned = cleaned.replace(/,/g, "");
-    } else {
+    } else if (parts.length === 2) {
       cleaned = cleaned.replace(",", ".");
+    } else {
+      return null;
     }
   } else if (hasDot) {
     const parts = cleaned.split(".");
-    if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3 && parts[0].length <= 3)) {
+    const unsignedInt = parts[0].replace(/^[+-]/, "");
+    // Leading 0 (e.g. "0.125", "-0.005", "0.5") is ALWAYS decimal, never thousands.
+    const isThousandsSingle =
+      parts.length === 2 &&
+      /^[1-9]\d{0,2}$/.test(unsignedInt) &&
+      /^\d{3}$/.test(parts[1]);
+    const isThousandsMulti =
+      parts.length > 2 &&
+      /^[1-9]\d{0,2}$/.test(unsignedInt) &&
+      parts.slice(1).every((p) => /^\d{3}$/.test(p));
+    if (isThousandsMulti || isThousandsSingle) {
       cleaned = cleaned.replace(/\./g, "");
+    } else if (parts.length > 2) {
+      return null;
     }
   }
 
@@ -344,12 +367,26 @@ export function parseBoqRowsForImport(
     const rawSectionCol = cellToString(getCell("section"));
     const rawSpec = cellToString(getCell("specification"));
     const rawUnit = cellToString(getCell("unit"));
-    const rawQty = parseExcelNumber(getCell("quantity"));
-    const rawAreaFactor = parseExcelNumber(getCell("areaFactor"));
-    const rawMatPrice = parseExcelNumber(getCell("materialUnitPrice"));
-    const rawLabPrice = parseExcelNumber(getCell("laborUnitPrice"));
-    const rawMacPrice = parseExcelNumber(getCell("machineUnitPrice"));
-    const rawUnitPrice = parseExcelNumber(getCell("unitPrice"));
+    const rawQtyCell = getCell("quantity");
+    const rawAreaFactorCell = getCell("areaFactor");
+    const rawMatPriceCell = getCell("materialUnitPrice");
+    const rawLabPriceCell = getCell("laborUnitPrice");
+    const rawMacPriceCell = getCell("machineUnitPrice");
+    const rawUnitPriceCell = getCell("unitPrice");
+
+    const rawQtyStr = cellToString(rawQtyCell);
+    const rawAreaFactorStr = cellToString(rawAreaFactorCell);
+    const rawMatPriceStr = cellToString(rawMatPriceCell);
+    const rawLabPriceStr = cellToString(rawLabPriceCell);
+    const rawMacPriceStr = cellToString(rawMacPriceCell);
+    const rawUnitPriceStr = cellToString(rawUnitPriceCell);
+
+    const rawQty = parseExcelNumber(rawQtyCell);
+    const rawAreaFactor = parseExcelNumber(rawAreaFactorCell);
+    const rawMatPrice = parseExcelNumber(rawMatPriceCell);
+    const rawLabPrice = parseExcelNumber(rawLabPriceCell);
+    const rawMacPrice = parseExcelNumber(rawMacPriceCell);
+    const rawUnitPrice = parseExcelNumber(rawUnitPriceCell);
     const rawBudgetCat = cellToString(getCell("budgetCategoryCode")).toUpperCase();
     const rawNote = cellToString(getCell("note"));
 
@@ -358,12 +395,13 @@ export function parseBoqRowsForImport(
       rawName,
       rawSectionCol,
       rawUnit,
-      rawQty,
-      rawUnitPrice,
-      rawMatPrice,
-      rawLabPrice,
-      rawMacPrice,
-    ].some((v) => v !== "" && v !== null);
+      rawQtyStr,
+      rawAreaFactorStr,
+      rawUnitPriceStr,
+      rawMatPriceStr,
+      rawLabPriceStr,
+      rawMacPriceStr,
+    ].some((v) => v !== "");
     if (!hasAnyValue) continue;
 
     if (isSummaryOrTotalRow(rawName, rawCode)) {
@@ -372,11 +410,12 @@ export function parseBoqRowsForImport(
 
     // Detect standalone section header rows (e.g. "I | Phần móng" with no qty/unit/price)
     const hasNumericInputs =
-      rawQty !== null ||
-      rawUnitPrice !== null ||
-      rawMatPrice !== null ||
-      rawLabPrice !== null ||
-      rawMacPrice !== null;
+      rawQtyStr !== "" ||
+      rawAreaFactorStr !== "" ||
+      rawUnitPriceStr !== "" ||
+      rawMatPriceStr !== "" ||
+      rawLabPriceStr !== "" ||
+      rawMacPriceStr !== "";
     const looksLikeSectionHeader =
       !rawSectionCol &&
       rawName &&
@@ -401,11 +440,78 @@ export function parseBoqRowsForImport(
       continue;
     }
 
+    const numericChecks: Array<{
+      rawText: string;
+      parsed: number | null;
+      labelVi: string;
+      labelEn: string;
+    }> = [
+      {
+        rawText: rawQtyStr,
+        parsed: rawQty,
+        labelVi: "Khối lượng",
+        labelEn: "Quantity",
+      },
+      {
+        rawText: rawAreaFactorStr,
+        parsed: rawAreaFactor,
+        labelVi: "Hệ số diện tích",
+        labelEn: "Area factor",
+      },
+      {
+        rawText: rawMatPriceStr,
+        parsed: rawMatPrice,
+        labelVi: "ĐG Vật tư",
+        labelEn: "Material unit price",
+      },
+      {
+        rawText: rawLabPriceStr,
+        parsed: rawLabPrice,
+        labelVi: "ĐG Nhân công",
+        labelEn: "Labor unit price",
+      },
+      {
+        rawText: rawMacPriceStr,
+        parsed: rawMacPrice,
+        labelVi: "ĐG Máy",
+        labelEn: "Machine unit price",
+      },
+      {
+        rawText: rawUnitPriceStr,
+        parsed: rawUnitPrice,
+        labelVi: "Đơn giá",
+        labelEn: "Unit price",
+      },
+    ];
+    let hasInvalidNumeric = false;
+    for (const check of numericChecks) {
+      if (check.rawText !== "" && check.parsed === null) {
+        hasInvalidNumeric = true;
+        errors.push({
+          rowNumber,
+          messageVi: `Dòng ${rowNumber} ("${rawName}"): Giá trị ${check.labelVi} không hợp lệ ("${check.rawText}").`,
+          messageEn: `Row ${rowNumber} ("${rawName}"): Invalid ${check.labelEn} value ("${check.rawText}").`,
+        });
+      }
+    }
+    if (hasInvalidNumeric) {
+      continue;
+    }
+
     if (rawQty !== null && rawQty < 0) {
       errors.push({
         rowNumber,
         messageVi: `Dòng ${rowNumber} ("${rawName}"): Khối lượng không được âm.`,
         messageEn: `Row ${rowNumber} ("${rawName}"): Quantity cannot be negative.`,
+      });
+      continue;
+    }
+
+    if (rawAreaFactor !== null && rawAreaFactor < 0) {
+      errors.push({
+        rowNumber,
+        messageVi: `Dòng ${rowNumber} ("${rawName}"): Hệ số diện tích không được âm.`,
+        messageEn: `Row ${rowNumber} ("${rawName}"): Area factor cannot be negative.`,
       });
       continue;
     }
@@ -430,8 +536,7 @@ export function parseBoqRowsForImport(
     currentSection = targetSection;
 
     const quantity = rawQty ?? 1;
-    const areaFactor =
-      rawAreaFactor !== null && rawAreaFactor >= 0 ? rawAreaFactor : 1;
+    const areaFactor = rawAreaFactor ?? 1;
     const materialUnitPrice = rawMatPrice ?? 0;
     const laborUnitPrice = rawLabPrice ?? 0;
     const machineUnitPrice = rawMacPrice ?? 0;

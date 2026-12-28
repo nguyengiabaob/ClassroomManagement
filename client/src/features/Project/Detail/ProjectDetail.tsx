@@ -1430,6 +1430,7 @@ export default function ProjectDetail() {
         onAllocationFilterChange={setExpensesAllocationFilter}
         canManage={canManage}
         financialPermissions={finPerms}
+        approvalRequiredAbove={costConfig?.approvalRequiredAbove ?? null}
         isEn={isEn}
         onChanged={refreshOverview}
       />
