@@ -47,7 +47,7 @@ export default function SupportPage() {
             <Headphones size={20} aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#1e1c22]">
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[#1e1c22]">
               Trung tâm Hỗ trợ
             </h1>
             <p className="mt-1 text-[13px] text-[#5c5140]">

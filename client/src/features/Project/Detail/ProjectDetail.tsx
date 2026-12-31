@@ -624,15 +624,17 @@ export default function ProjectDetail() {
             </div>
 
             <div className="project-detail-title-actions">
-              <Button
-                type="button"
-                variant="outline"
-                className="project-detail-edit-button"
-                onClick={() => setIsEditOpen(true)}
-              >
-                <Pencil size={15} aria-hidden="true" />
-                {isEn ? "Edit" : "Chỉnh sửa"}
-              </Button>
+              {canManage && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="project-detail-edit-button"
+                  onClick={() => setIsEditOpen(true)}
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                  {isEn ? "Edit" : "Chỉnh sửa"}
+                </Button>
+              )}
               <Button
                 type="button"
                 className="project-detail-export-button"
@@ -1282,6 +1284,7 @@ export default function ProjectDetail() {
 
             {activeTab === "materials" && (
               <MaterialsPage
+                key={project.id}
                 project={project}
                 embedded
                 milestones={milestones}
@@ -1354,6 +1357,7 @@ export default function ProjectDetail() {
       </main>
 
       <ProjectExpensesSheet
+        key={project.id}
         open={expensesSheetOpen}
         onOpenChange={setExpensesSheetOpen}
         projectId={project.id}

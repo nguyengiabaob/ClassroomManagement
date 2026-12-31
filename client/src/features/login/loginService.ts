@@ -2,7 +2,7 @@ import axios from "axios";
 import { AxiosClient } from "../../shared/axios.client";
 export interface resultApiString {
   message: string;
-  data:any;
+  data: unknown;
   statusCode: number
 }
 export interface userLoginData {
@@ -107,13 +107,33 @@ export const checkToken = async (): Promise<checkTokenResponse> => {
   const accessToken = localStorage.getItem("access_token");
   const refreshToken = localStorage.getItem("refresh_token");
 
+  if (!accessToken || !refreshToken) {
+    return {
+      message: "Missing access or refresh token",
+      error: "Unauthorized",
+      statusCode: 401,
+    };
+  }
+
   try {
     // Bypass AxiosClient's 401 refresh interceptor so check-token's own 401 payload is preserved
+    const baseURL =
+      AxiosClient.init().defaults.baseURL ||
+      import.meta.env.VITE_BACKEND_URL ||
+      "http://localhost:3000";
     const { data } = await axios.post<checkTokenResponse>(
       "/api/auth/check-token",
       {
         accessToken,
         refreshToken,
+      },
+      {
+        baseURL,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        timeout: 10000,
       },
     );
 

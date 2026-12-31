@@ -86,7 +86,7 @@
 
 .wf-subtitle {
   margin: 4px 0 0;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--wf-secondary);
 }
 
@@ -297,9 +297,9 @@
 }
 
 .wf-kpi-tab .wf-kpi-value {
-  font-size: 26px;
-  line-height: 30px;
-  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
   color: var(--wf-ink);
 }
 
@@ -538,7 +538,7 @@
   width: 100%;
   min-width: 780px;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .wf-table th {

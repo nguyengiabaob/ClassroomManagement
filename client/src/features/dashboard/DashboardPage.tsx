@@ -133,12 +133,12 @@ export function DashboardPage() {
             <LayoutDashboard className="size-5" />
           </span>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            <h1 className="text-[22px] font-bold tracking-tight text-foreground">
               {isEn
                 ? "Executive Portfolio Dashboard"
                 : "Tổng quan Danh mục Công trình"}
             </h1>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
               {findingSummary}
             </p>
           </div>

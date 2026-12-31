@@ -22,8 +22,6 @@ export class AxiosClient {
 
   static init() {
     if (!AxiosClient.instance) {
-      console.log("dssadas", import.meta.env);
-
       AxiosClient.instance = axios.create({
         baseURL: import.meta.env.VITE_BACKEND_URL,
         //baseURL: "http://localhost:3000",
@@ -72,20 +70,46 @@ export class AxiosClient {
           isRefreshing = true;
 
           try {
-            const { accessToken } = await refreshToken();
+            const { accessToken, refreshToken: nextRefreshToken } =
+              await refreshToken();
 
             localStorage.setItem("access_token", accessToken);
+            if (
+              typeof nextRefreshToken === "string" &&
+              nextRefreshToken.trim()
+            ) {
+              localStorage.setItem("refresh_token", nextRefreshToken);
+            }
             AxiosClient.instance.defaults.headers.Authorization = `Bearer ${accessToken}`;
+            if (originalRequest.headers) {
+              originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+            }
 
             processQueue(null, accessToken);
 
             return AxiosClient.instance(originalRequest);
           } catch (err) {
-            console.log(err);
-
             processQueue(err, null);
-            localStorage.clear();
-            //window.location.href = "/login";
+            const refreshStatus = axios.isAxiosError(err)
+              ? err.response?.status
+              : undefined;
+            const isTransientError =
+              axios.isAxiosError(err) &&
+              (refreshStatus === undefined || refreshStatus >= 500);
+
+            if (!isTransientError) {
+              localStorage.removeItem("user_session");
+              localStorage.removeItem("access_token");
+              localStorage.removeItem("refresh_token");
+              if (
+                typeof window !== "undefined" &&
+                window.location.pathname !== "/login" &&
+                window.location.pathname !== "/share" &&
+                !window.location.pathname.startsWith("/share/")
+              ) {
+                window.location.href = "/login";
+              }
+            }
             return Promise.reject(err);
           } finally {
             isRefreshing = false;

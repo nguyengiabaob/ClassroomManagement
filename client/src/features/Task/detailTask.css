@@ -123,8 +123,8 @@
 .td-desc {
   margin: 6px 0 0;
   max-width: 66ch;
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--td-secondary);
 }
 
@@ -638,7 +638,7 @@
 .td-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .td-table th {

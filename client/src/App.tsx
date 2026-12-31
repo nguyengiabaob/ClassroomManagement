@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import React, { useEffect, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Toaster } from "@/components/ui/sonner";
@@ -98,6 +99,15 @@ function App() {
               return;
             }
           } catch (error) {
+            const status = isAxiosError(error) ? error.response?.status : undefined;
+            const isTransientServerOrNetwork =
+              isAxiosError(error) && (status === undefined || status >= 500);
+
+            if (isTransientServerOrNetwork) {
+              console.warn("Session verification deferred due to transient network/server error.");
+              return;
+            }
+
             console.error("Session verification failed:", error);
             clearSessionAndRedirect();
             return;

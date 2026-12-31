@@ -2053,10 +2053,10 @@ export default function ChatPage() {
                     <Sparkles className="size-5" />
                   </span>
                   <div className="min-w-0">
-                    <h1 className="text-[22px] font-semibold tracking-tight text-[#1a1409] dark:text-foreground">
+                    <h1 className="text-[22px] font-bold tracking-tight text-[#1a1409] dark:text-foreground">
                       AI Workspace
                     </h1>
-                    <p className="mt-1 text-[13.5px] leading-relaxed text-[#5d5f60] dark:text-muted-foreground">
+                    <p className="mt-1 text-[13px] leading-relaxed text-[#5d5f60] dark:text-muted-foreground">
                       {isEn
                         ? `Chat directly with ${activeProviderObj.label} (${activeModelLabel}) connected to ${mcpBuiltIn.toolCount} live myoffice workspace tools.`
                         : `Trò chuyện trực tiếp với ${activeProviderObj.label} (${activeModelLabel}), kết nối sẵn ${mcpBuiltIn.toolCount} công cụ dữ liệu thực tế từ myoffice.`}

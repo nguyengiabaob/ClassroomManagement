@@ -292,10 +292,10 @@ export default function SettingsPage() {
                 {sectionCard.icon}
               </span>
               <div>
-                <h1 className="text-[22px] font-semibold tracking-tight text-[#111111]">
+                <h1 className="text-[22px] font-bold tracking-tight text-[#111111]">
                   {sectionCard.title}
                 </h1>
-                <p className="mt-1 text-[13.5px] text-[#5f6368]">
+                <p className="mt-1 text-[13px] text-[#5f6368]">
                   {sectionCard.description}
                 </p>
               </div>
@@ -741,11 +741,11 @@ export default function SettingsPage() {
       <header className="border-b border-[#e6e4de] pb-5">
         <h1
           id="settings-hub-title"
-          className="text-[24px] font-semibold tracking-tight text-[#111111]"
+          className="text-[22px] font-bold tracking-tight text-[#111111]"
         >
           {t("Cài đặt")}
         </h1>
-        <p className="mt-1 text-[14px] text-[#5f6368]">
+        <p className="mt-1 text-[13px] text-[#5f6368]">
           {isEn
             ? "Choose a module below to configure language, materials, tasks, files, and MCP server connections."
             : "Chọn một phân hệ bên dưới để thiết lập ngôn ngữ giao diện, định mức vật tư, quy trình công việc, hồ sơ bản vẽ và kết nối MCP."}

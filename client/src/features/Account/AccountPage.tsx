@@ -192,11 +192,11 @@ export default function AccountPage() {
         <div>
           <h1
             id="account-page-title"
-            className="text-[24px] font-semibold tracking-tight text-[#111111]"
+            className="text-[22px] font-bold tracking-tight text-[#111111]"
           >
             Thông tin tài khoản
           </h1>
-          <p className="mt-1 text-[14px] text-[#5f6368]">
+          <p className="mt-1 text-[13px] text-[#5f6368]">
             Hồ sơ tài khoản đang đăng nhập, vai trò điều phối và trạng thái phiên
             làm việc.
           </p>

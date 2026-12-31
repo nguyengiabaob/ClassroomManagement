@@ -81,10 +81,10 @@
 
 .mp-h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.18;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
   color: var(--mp-ink);
 }
 
@@ -113,8 +113,8 @@
 }
 
 .mp-subtitle {
-  margin: 5px 0 0;
-  font-size: 13.5px;
+  margin: 4px 0 0;
+  font-size: 13px;
   color: var(--mp-muted);
 }
 
@@ -340,10 +340,10 @@
 }
 
 .mp-kpi-val {
-  font-size: 27px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   color: var(--mp-ink);
 }
 
@@ -863,7 +863,7 @@
   width: 100%;
   min-width: 780px;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .mp-table th {

@@ -437,12 +437,12 @@ export default function MaterialsPage({
               <Warehouse size={20} aria-hidden="true" />
             </span>
             <div>
-              <h1 className="text-[18px] font-semibold text-[#111111]">
+              <h1 className="text-[22px] font-bold tracking-tight text-[#111111]">
                 {isEn
                   ? "Construction Materials & Inventory Ledger"
                   : "Quản lý Vật tư & Tồn kho Công trình"}
               </h1>
-              <p className="mt-0.5 text-[12.5px] text-[#5f6368]">
+              <p className="mt-0.5 text-[13px] text-[#5f6368]">
                 {isEn
                   ? "Track BOQ norms, Moving Weighted Average stock, and automatic expense ledger sync per project."
                   : "Theo dõi định mức BOQ, giá bình quân gia quyền, phiếu nhập xuất và đồng bộ sổ chi phí dự án."}

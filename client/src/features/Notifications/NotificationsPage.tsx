@@ -289,13 +289,13 @@ export default function NotificationsPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1
               id="notifications-page-title"
-              className="text-[24px] font-semibold tracking-tight text-[#111111]"
+              className="text-[22px] font-bold tracking-tight text-[#111111]"
             >
               {t("Thông báo")}
             </h1>
             {ctx && <NotificationStatusPill status={connectionStatus} />}
           </div>
-          <p className="mt-1 text-[14px] text-[#5f6368] tabular-nums">
+          <p className="mt-1 text-[13px] text-[#5f6368] tabular-nums">
             {findingText}
           </p>
         </div>

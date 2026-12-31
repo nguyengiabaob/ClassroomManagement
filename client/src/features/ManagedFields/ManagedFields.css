@@ -14,7 +14,12 @@
 }
 
 .construction-app *, .construction-app *::before, .construction-app *::after { box-sizing: border-box; }
-.construction-app button, .construction-app input { font: inherit; }
+@layer base {
+  :where(.construction-app) button,
+  :where(.construction-app) input {
+    font: inherit;
+  }
+}
 .construction-app button { padding: 0; border: 0; background: none; color: inherit; border-radius: 0; }
 .construction-app button:focus-visible, .construction-app a:focus-visible, .construction-app input:focus-visible { outline: 3px solid rgba(184, 141, 62, .3); outline-offset: 2px; }
 .construction-app a { color: inherit; }

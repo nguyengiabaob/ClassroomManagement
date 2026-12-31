@@ -47,7 +47,7 @@ import {
 } from "@/features/Labor/laborApiService";
 import { useLanguage } from "@/features/Language/LanguageContext";
 import { formatVnd } from "@/features/Project/projectOverviewHelpers";
-import { DEPARTMENT_OPTIONS, getInitials } from "./UserManagementService";
+import { DEPARTMENT_OPTIONS } from "./UserManagementService";
 import "./UserManagement.css";
 
 export default function UserManagement() {
@@ -275,12 +275,12 @@ export default function UserManagement() {
             <Users className="size-5" />
           </span>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            <h1 className="text-[22px] font-bold tracking-tight text-foreground">
               {isEn
                 ? "Company Worker & Crew Directory"
                 : "Danh bạ Nhân sự & Tổ đội Công ty"}
             </h1>
-            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+            <p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
               {loading
                 ? isEn
                   ? "Syncing live worker directory..."
@@ -531,7 +531,8 @@ export default function UserManagement() {
                         <div className="flex items-center gap-2.5">
                           <UserBadge
                             name={w.fullName}
-                            initials={getInitials(w.fullName)}
+                            role={w.role}
+                            showName={false}
                             size="sm"
                           />
                           <div className="min-w-0">

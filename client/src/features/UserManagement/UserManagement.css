@@ -81,7 +81,7 @@
 
 .um-title-group h1 {
   margin: 0;
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.02em;
@@ -702,7 +702,7 @@
 .um-table tbody tr td {
   height: 52px;
   padding: 8px 12px;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--text);
   border-bottom: 1px solid var(--rule);
   vertical-align: middle;

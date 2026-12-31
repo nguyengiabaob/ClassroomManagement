@@ -68,9 +68,9 @@ export function DashboardKpiStrip({
           {loading ? (
             <MetricSkeleton />
           ) : unavailable ? (
-            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+            <div className="mt-2 text-[22px] text-muted-foreground">—</div>
           ) : (
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            <div className="mt-2 text-[22px] font-bold tracking-tight text-foreground tabular-nums">
               {formatCompactVnd(kpis.totalContractValue, language)}
             </div>
           )}
@@ -106,9 +106,9 @@ export function DashboardKpiStrip({
           {loading ? (
             <MetricSkeleton />
           ) : unavailable ? (
-            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+            <div className="mt-2 text-[22px] text-muted-foreground">—</div>
           ) : (
-            <div className="mt-2 text-2xl font-bold tracking-tight text-[#1d4ed8] tabular-nums dark:text-[#93c5fd]">
+            <div className="mt-2 text-[22px] font-bold tracking-tight text-[#1d4ed8] tabular-nums dark:text-[#93c5fd]">
               {formatCompactVnd(kpis.totalActualCost, language)}
             </div>
           )}
@@ -144,10 +144,10 @@ export function DashboardKpiStrip({
           {loading ? (
             <MetricSkeleton />
           ) : unavailable ? (
-            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+            <div className="mt-2 text-[22px] text-muted-foreground">—</div>
           ) : (
             <div
-              className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
+              className={`mt-2 text-[22px] font-bold tracking-tight tabular-nums ${
                 kpis.totalProjectedMargin < 0
                   ? "text-[#be123c] dark:text-[#fda4af]"
                   : "text-[#047857] dark:text-[#6ee7b7]"
@@ -187,11 +187,11 @@ export function DashboardKpiStrip({
           {loading ? (
             <MetricSkeleton />
           ) : unavailable ? (
-            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+            <div className="mt-2 text-[22px] text-muted-foreground">—</div>
           ) : (
             <div className="mt-2 flex items-baseline gap-2 tabular-nums">
               <span
-                className={`text-2xl font-bold tracking-tight ${
+                className={`text-[22px] font-bold tracking-tight ${
                   hasRisk
                     ? "text-[#be123c] dark:text-[#fda4af]"
                     : "text-[#047857] dark:text-[#6ee7b7]"
@@ -231,10 +231,10 @@ export function DashboardKpiStrip({
           {loading ? (
             <MetricSkeleton />
           ) : unavailable ? (
-            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+            <div className="mt-2 text-[22px] text-muted-foreground">—</div>
           ) : (
             <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-2xl font-bold tracking-tight text-foreground">
+              <span className="text-[22px] font-bold tracking-tight text-foreground">
                 {kpis.totalActiveWorkers}
               </span>
               <span className="text-xs text-muted-foreground">
@@ -270,10 +270,10 @@ export function DashboardKpiStrip({
           {loading ? (
             <MetricSkeleton />
           ) : unavailable ? (
-            <div className="mt-2 text-2xl text-muted-foreground">—</div>
+            <div className="mt-2 text-[22px] text-muted-foreground">—</div>
           ) : (
             <div className="mt-2 flex items-baseline gap-2 tabular-nums">
-              <span className="text-2xl font-bold tracking-tight text-foreground">
+              <span className="text-[22px] font-bold tracking-tight text-foreground">
                 {materialIssues + scopedOverdueTasks}
               </span>
               <span className="text-xs text-muted-foreground">
