@@ -502,6 +502,8 @@ export function formatRelativeTime(
   }).format(date);
 }
 
+export const MAX_CHAT_PROJECT_FILES = 4;
+
 export const CHAT_PROJECT_FILE_ACCEPT =
   ".dwg,.dxf,.pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*";
 

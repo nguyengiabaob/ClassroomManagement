@@ -4,10 +4,13 @@ import test from "node:test";
 import {
   countLowConfidenceItems,
   countTotalDraftItems,
+  filterEligibleParentQuotations,
   isFailedQuotationAiStatus,
   isSupportedAiQuotationFile,
   isTerminalQuotationAiStatus,
+  MAX_AI_QUOTATION_FILES,
   normalizeAiDraftResult,
+  normalizeExtractionSummary,
   normalizeQuotationAiJobState,
   parseQuotationAiSseChunk,
   parseQuotationAiSseEvent,
@@ -15,7 +18,10 @@ import {
   stripAiDraftMetadataToSections,
   validateQuotationAiStep1,
 } from "../src/features/Project/projectQuotationAiHelpers.ts";
-import { extractQuotationLinkFromToolOrApproval } from "../src/features/chat/chatWorkspaceHelpers.ts";
+import {
+  extractQuotationLinkFromToolOrApproval,
+  MAX_CHAT_PROJECT_FILES,
+} from "../src/features/chat/chatWorkspaceHelpers.ts";
 
 test("stripAiDraftMetadataToSections strips AI metadata and recomputes unitPrice & lineTotal across all 3 modes", () => {
   const sections = [
@@ -321,4 +327,174 @@ test("extractQuotationLinkFromToolOrApproval resolves /projects/:projectId?tab=q
     result: { projectId: 7 },
   });
   assert.equal(unrelated, null);
+  assert.equal(MAX_CHAT_PROJECT_FILES, 4);
+});
+
+test("QC Wire Contract: suggestedTitle/suggestedNote, defaults propagation, object error, SSE stages, and extractionSummary string/object", () => {
+  // 1. suggestedTitle & suggestedNote take precedence over title & note, and defaults propagate without 5/3/10/8 fallback
+  const customDefaults = {
+    title: "Default Title",
+    pricingMode: "DETAILED_BREAKDOWN",
+    isVariationOrder: true,
+    parentQuotationId: 19,
+    overheadPct: 7.5,
+    contingencyPct: 4.5,
+    profitPct: 14,
+    vatPct: 10,
+  };
+
+  const draftWithSuggested = normalizeAiDraftResult(
+    {
+      suggestedTitle: "Báo giá kết cấu thép (AI đề xuất)",
+      title: "Generic Title",
+      suggestedNote: "Đã bóc từ bản vẽ KC-01 đến KC-05",
+      note: "Fallback note",
+      sections: [
+        {
+          title: "Phần móng",
+          items: [
+            {
+              name: "Bê tông M300",
+              unit: "m³",
+              quantity: 10,
+              materialUnitPrice: 1_200_000,
+              laborUnitPrice: 300_000,
+              machineUnitPrice: 100_000,
+            },
+          ],
+        },
+      ],
+    },
+    customDefaults,
+  );
+
+  assert.equal(draftWithSuggested.title, "Báo giá kết cấu thép (AI đề xuất)");
+  assert.equal(draftWithSuggested.note, "Đã bóc từ bản vẽ KC-01 đến KC-05");
+  assert.equal(draftWithSuggested.pricingMode, "DETAILED_BREAKDOWN");
+  assert.equal(draftWithSuggested.isVariationOrder, true);
+  assert.equal(draftWithSuggested.parentQuotationId, 19);
+  assert.equal(draftWithSuggested.overheadPct, 7.5);
+  assert.equal(draftWithSuggested.contingencyPct, 4.5);
+  assert.equal(draftWithSuggested.profitPct, 14);
+  assert.equal(draftWithSuggested.vatPct, 10);
+  // Item computed using propagated DETAILED_BREAKDOWN pricingMode
+  assert.equal(draftWithSuggested.sections[0].items[0].unitPrice, 1_600_000);
+  assert.equal(draftWithSuggested.sections[0].items[0].lineTotal, 16_000_000);
+
+  // SSE event and chunk forward defaults into normalizeAiDraftResult
+  const sseWithDefaults = parseQuotationAiSseEvent(
+    'event: result\ndata: {"suggested_title":"PL-02 AI","suggested_note":"Phát sinh tầng 3","sections":[]}',
+    customDefaults,
+  );
+  assert.ok(sseWithDefaults && sseWithDefaults.event === "result");
+  assert.equal(sseWithDefaults.data.title, "PL-02 AI");
+  assert.equal(sseWithDefaults.data.note, "Phát sinh tầng 3");
+  assert.equal(sseWithDefaults.data.pricingMode, "DETAILED_BREAKDOWN");
+  assert.equal(sseWithDefaults.data.overheadPct, 7.5);
+  assert.equal(sseWithDefaults.data.vatPct, 10);
+
+  // 2. normalizeQuotationAiJobState extracts object error { code, message } + string error
+  const failedObjJob = normalizeQuotationAiJobState({
+    jobId: "job-err-1",
+    status: "FAILED",
+    error: { code: "CAD_PARSE_ERROR", message: "Không đọc được tệp DWG bị hỏng" },
+  });
+  assert.equal(failedObjJob.status, "FAILED");
+  assert.equal(failedObjJob.error, "Không đọc được tệp DWG bị hỏng");
+  assert.equal(failedObjJob.errorCode, "CAD_PARSE_ERROR");
+
+  const failedStrJob = normalizeQuotationAiJobState({
+    jobId: "job-err-2",
+    status: "FAILED",
+    error: "Provider timeout",
+  });
+  assert.equal(failedStrJob.error, "Provider timeout");
+  assert.equal(failedStrJob.errorCode, null);
+
+  // Polling job normalization also forwards defaults
+  const completedPollJob = normalizeQuotationAiJobState(
+    {
+      jobId: "job-ok-1",
+      status: "COMPLETED",
+      result: { suggestedTitle: "Poll Draft", sections: [] },
+    },
+    "job-ok-1",
+    customDefaults,
+  );
+  assert.equal(completedPollJob.result?.title, "Poll Draft");
+  assert.equal(completedPollJob.result?.pricingMode, "DETAILED_BREAKDOWN");
+  assert.equal(completedPollJob.result?.profitPct, 14);
+
+  // 3. resolveQuotationAiStageIndex maps all BE SSE stage names
+  assert.equal(resolveQuotationAiStageIndex("EXTRACTING_FILES"), 0);
+  assert.equal(resolveQuotationAiStageIndex("EXTRACTING_CAD"), 0);
+  assert.equal(resolveQuotationAiStageIndex("LOADING_CONTEXT"), 1);
+  assert.equal(resolveQuotationAiStageIndex("MATCHING_PRICES"), 1);
+  assert.equal(resolveQuotationAiStageIndex("GENERATING_DRAFT"), 2);
+  assert.equal(resolveQuotationAiStageIndex("VERIFYING_TOTALS"), 2);
+  assert.equal(resolveQuotationAiStageIndex("COMPLETED"), 3);
+
+  // 4. normalizeExtractionSummary supports plain string AND structured { files, summaryText }
+  const strSummary = normalizeExtractionSummary("Đã đọc 2 bản vẽ DWG và 1 bảng PDF.");
+  assert.ok(strSummary);
+  assert.equal(strSummary.summaryText, "Đã đọc 2 bản vẽ DWG và 1 bảng PDF.");
+  assert.equal(strSummary.filesProcessed, 0);
+
+  const structuredSummary = normalizeExtractionSummary({
+    filesProcessed: 2,
+    summaryText: "2 files extracted with 14 CAD layers",
+    files: [{ fileName: "A-101.dwg", layersCount: 14, blocksCount: 6, textsCount: 30 }],
+  });
+  assert.ok(structuredSummary);
+  assert.equal(structuredSummary.filesProcessed, 2);
+  assert.equal(structuredSummary.layersCount, 14);
+  assert.equal(structuredSummary.summaryText, "2 files extracted with 14 CAD layers");
+});
+
+test("QC Validation: max 8 files cap and eligibleParentQuotations filtering", () => {
+  assert.equal(MAX_AI_QUOTATION_FILES, 8);
+
+  // 8 files passes
+  const ok8 = validateQuotationAiStep1({
+    fileIds: [1, 2, 3, 4, 5, 6, 7, 8],
+    mode: "NEW_QUOTATION",
+    parentQuotationId: null,
+    provider: "google",
+    model: "gemini-3.5-flash-lite",
+    hasSavedKey: true,
+    commitTarget: "NEW_DRAFT",
+    targetQuotationId: null,
+  });
+  assert.equal(ok8.valid, true);
+
+  // 9 unique files fails with bilingual max-8 error
+  const over8 = validateQuotationAiStep1({
+    fileIds: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    mode: "NEW_QUOTATION",
+    parentQuotationId: null,
+    provider: "google",
+    model: "gemini-3.5-flash-lite",
+    hasSavedKey: true,
+    commitTarget: "NEW_DRAFT",
+    targetQuotationId: null,
+  });
+  assert.equal(over8.valid, false);
+  assert.equal(over8.errors.length, 1);
+  assert.equal(over8.errors[0].field, "fileIds");
+  assert.match(over8.errors[0].messageEn, /8/);
+  assert.match(over8.errors[0].messageVi, /8/);
+
+  // eligibleParentQuotations excludes variation orders, REJECTED, and SUPERSEDED
+  const eligible = filterEligibleParentQuotations([
+    { id: 1, isVariationOrder: false, status: "APPROVED" },
+    { id: 2, isVariationOrder: false, status: "SENT" },
+    { id: 3, isVariationOrder: false, status: "DRAFT" },
+    { id: 4, isVariationOrder: true, status: "APPROVED" },
+    { id: 5, isVariationOrder: false, status: "REJECTED" },
+    { id: 6, isVariationOrder: false, status: "SUPERSEDED" },
+  ]);
+  assert.deepEqual(
+    eligible.map((q) => q.id),
+    [1, 2, 3],
+  );
 });

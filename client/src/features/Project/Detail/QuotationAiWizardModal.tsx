@@ -68,7 +68,9 @@ import {
   AI_QUOTATION_FILE_ACCEPT,
   countLowConfidenceItems,
   countTotalDraftItems,
+  filterEligibleParentQuotations,
   isSupportedAiQuotationFile,
+  MAX_AI_QUOTATION_FILES,
   resolveQuotationAiStageIndex,
   startQuotationAiGeneration,
   streamQuotationAiJob,
@@ -76,6 +78,7 @@ import {
   validateQuotationAiStep1,
   type QuotationAiCommitTarget,
   type QuotationAiConfidence,
+  type QuotationAiDraftDefaults,
   type QuotationAiDraftItem,
   type QuotationAiDraftResult,
   type QuotationAiDrawingUnit,
@@ -205,11 +208,17 @@ export default function QuotationAiWizardModal({
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const eligibleParentQuotations = useMemo(
+    () => filterEligibleParentQuotations(quotations),
+    [quotations],
+  );
+
   // Step 1: Quotation context
   const [mode, setMode] = useState<QuotationAiMode>("NEW_QUOTATION");
   const [parentQuotationId, setParentQuotationId] = useState<string>(() => {
+    const eligible = filterEligibleParentQuotations(quotations);
     const defaultParent =
-      quotations.find((q) => q.status === "APPROVED") ?? quotations[0];
+      eligible.find((q) => q.status === "APPROVED") ?? eligible[0];
     return defaultParent ? String(defaultParent.id) : "";
   });
   const [commitTarget, setCommitTarget] = useState<QuotationAiCommitTarget>(
@@ -340,14 +349,12 @@ export default function QuotationAiWizardModal({
 
   const handleProviderChange = (nextProvider: ProviderId) => {
     setSelectedProvider(nextProvider);
+    setEphemeralApiKey("");
     const target = providers.find((p) => p.id === nextProvider);
     setSelectedModel(target?.models[0]?.id ?? "");
-    if (target?.hasKey || ephemeralApiKey.trim()) {
+    if (target?.hasKey) {
       setRefreshingModels(true);
-      void fetchProviderModels(
-        nextProvider,
-        target?.hasKey ? undefined : ephemeralApiKey.trim() || undefined,
-      )
+      void fetchProviderModels(nextProvider)
         .then((res) => {
           if (res.models.length > 0) {
             setProviders((prev) =>
@@ -411,10 +418,23 @@ export default function QuotationAiWizardModal({
   }, [projectFiles, fileSearch]);
 
   const toggleFileSelection = (fileId: number) => {
+    if (
+      !selectedFileIds.includes(fileId) &&
+      selectedFileIds.length >= MAX_AI_QUOTATION_FILES
+    ) {
+      toast.error(
+        isEn
+          ? `You can select up to ${MAX_AI_QUOTATION_FILES} source files per AI generation.`
+          : `Chỉ được chọn tối đa ${MAX_AI_QUOTATION_FILES} tệp đầu vào cho mỗi lần phân tích AI.`,
+      );
+      return;
+    }
     setSelectedFileIds((prev) =>
       prev.includes(fileId)
         ? prev.filter((id) => id !== fileId)
-        : [...prev, fileId],
+        : prev.length >= MAX_AI_QUOTATION_FILES
+          ? prev
+          : [...prev, fileId],
     );
   };
 
@@ -466,14 +486,38 @@ export default function QuotationAiWizardModal({
           ];
           return merged;
         });
-        setSelectedFileIds((prev) =>
-          Array.from(new Set([...prev, ...uploadedItems.map((item) => item.id)])),
+
+        const remainingSlots = Math.max(
+          0,
+          MAX_AI_QUOTATION_FILES - selectedFileIds.length,
         );
-        toast.success(
-          isEn
-            ? `Uploaded ${uploadedItems.length} file(s) to project.`
-            : `Đã tải lên ${uploadedItems.length} tệp vào dự án và tự động chọn.`,
-        );
+        const idsToAttach = uploadedItems
+          .map((item) => item.id)
+          .filter((id) => !selectedFileIds.includes(id))
+          .slice(0, remainingSlots);
+
+        if (idsToAttach.length > 0) {
+          setSelectedFileIds((prev) =>
+            Array.from(new Set([...prev, ...idsToAttach])).slice(
+              0,
+              MAX_AI_QUOTATION_FILES,
+            ),
+          );
+        }
+
+        if (idsToAttach.length < uploadedItems.length) {
+          toast.warning(
+            isEn
+              ? `Uploaded ${uploadedItems.length} file(s), but only up to ${MAX_AI_QUOTATION_FILES} files can be selected for one AI run.`
+              : `Đã tải lên ${uploadedItems.length} tệp, nhưng mỗi lần chạy AI chỉ chọn tối đa ${MAX_AI_QUOTATION_FILES} tệp.`,
+          );
+        } else {
+          toast.success(
+            isEn
+              ? `Uploaded ${uploadedItems.length} file(s) to project.`
+              : `Đã tải lên ${uploadedItems.length} tệp vào dự án và tự động chọn.`,
+          );
+        }
       }
     } catch (err) {
       toast.error(
@@ -554,6 +598,24 @@ export default function QuotationAiWizardModal({
         ? Number(parentQuotationId)
         : null;
 
+    const draftDefaults: QuotationAiDraftDefaults = {
+      title:
+        mode === "ADDENDUM"
+          ? isEn
+            ? `AI Variation Order - ${projectName}`
+            : `Phụ lục phát sinh AI - ${projectName}`
+          : isEn
+            ? `AI Quotation - ${projectName}`
+            : `Báo giá AI - ${projectName}`,
+      pricingMode,
+      isVariationOrder: mode === "ADDENDUM",
+      parentQuotationId: parsedParentId,
+      overheadPct: costConfig?.defaultOverheadPct ?? 5,
+      contingencyPct: costConfig?.defaultContingencyPct ?? 3,
+      profitPct: costConfig?.defaultProfitPct ?? 10,
+      vatPct: costConfig?.defaultVatPct ?? 8,
+    };
+
     try {
       const started = await startQuotationAiGeneration(projectId, {
         fileIds: selectedFileIds,
@@ -600,27 +662,14 @@ export default function QuotationAiWizardModal({
           onResult: (draftResult) => {
             const hydrated: QuotationAiDraftResult = {
               ...draftResult,
-              title:
-                draftResult.title ||
-                (mode === "ADDENDUM"
-                  ? isEn
-                    ? `AI Variation Order - ${projectName}`
-                    : `Phụ lục phát sinh AI - ${projectName}`
-                  : isEn
-                    ? `AI Quotation - ${projectName}`
-                    : `Báo giá AI - ${projectName}`),
+              title: draftResult.title || draftDefaults.title || projectName,
               pricingMode: draftResult.pricingMode || pricingMode,
               isVariationOrder: mode === "ADDENDUM" || draftResult.isVariationOrder,
               parentQuotationId: parsedParentId ?? draftResult.parentQuotationId,
-              overheadPct:
-                draftResult.overheadPct ?? costConfig?.defaultOverheadPct ?? 5,
-              contingencyPct:
-                draftResult.contingencyPct ??
-                costConfig?.defaultContingencyPct ??
-                3,
-              profitPct:
-                draftResult.profitPct ?? costConfig?.defaultProfitPct ?? 10,
-              vatPct: draftResult.vatPct ?? costConfig?.defaultVatPct ?? 8,
+              overheadPct: draftResult.overheadPct,
+              contingencyPct: draftResult.contingencyPct,
+              profitPct: draftResult.profitPct,
+              vatPct: draftResult.vatPct,
             };
             if (hydrated.extractionSummary) {
               setExtractionSummary(hydrated.extractionSummary);
@@ -635,7 +684,7 @@ export default function QuotationAiWizardModal({
             setIsRunningJob(false);
           },
         },
-        { signal: controller.signal },
+        { signal: controller.signal, defaults: draftDefaults },
       );
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -905,7 +954,7 @@ export default function QuotationAiWizardModal({
                     </p>
                   </div>
                   <span className="rounded-full border border-[#e6ce9e] bg-[#fdf8ec] px-2.5 py-0.5 text-[11px] font-semibold text-[#855f1b] tabular-nums dark:border-[#855f1b]/60 dark:bg-[#2b200c] dark:text-[#deb975]">
-                    {selectedFileIds.length}{" "}
+                    {selectedFileIds.length}/{MAX_AI_QUOTATION_FILES}{" "}
                     {isEn ? "selected" : "tệp đã chọn"}
                   </span>
                 </div>
@@ -1120,10 +1169,23 @@ export default function QuotationAiWizardModal({
                     </button>
                     <button
                       type="button"
-                      disabled={quotations.length === 0}
+                      disabled={eligibleParentQuotations.length === 0}
                       onClick={() => {
                         setMode("ADDENDUM");
                         setCommitTarget("NEW_DRAFT");
+                        if (
+                          !eligibleParentQuotations.some(
+                            (q) => String(q.id) === parentQuotationId,
+                          )
+                        ) {
+                          const fallbackParent =
+                            eligibleParentQuotations.find(
+                              (q) => q.status === "APPROVED",
+                            ) ?? eligibleParentQuotations[0];
+                          setParentQuotationId(
+                            fallbackParent ? String(fallbackParent.id) : "",
+                          );
+                        }
                       }}
                       className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors disabled:opacity-45 ${
                         mode === "ADDENDUM"
@@ -1140,30 +1202,54 @@ export default function QuotationAiWizardModal({
                     </button>
                   </div>
 
-                  {mode === "ADDENDUM" && (
+                  {eligibleParentQuotations.length === 0 && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      {isEn
+                        ? "No eligible parent quotation (active non-addendum BOQ) available for Variation Orders yet."
+                        : "Chưa có báo giá gốc hợp lệ (không phải phụ lục và chưa bị từ chối/thay thế) để lập Phụ lục phát sinh."}
+                    </p>
+                  )}
+
+                  {mode === "ADDENDUM" && eligibleParentQuotations.length > 0 && (
                     <div className="pt-1 space-y-1">
                       <Label className="text-[11.5px] text-[#5d5f60] dark:text-muted-foreground">
                         {isEn ? "Parent Quotation" : "Báo giá gốc"}
                       </Label>
-                      <Select
-                        value={parentQuotationId}
-                        onValueChange={(val) => val !== null && setParentQuotationId(val)}
-                      >
-                        <SelectTrigger className="h-8.5 text-xs">
-                          <SelectValue
-                            placeholder={
-                              isEn ? "Select parent quotation" : "Chọn báo giá gốc"
+                      {(() => {
+                        const selectedParent =
+                          eligibleParentQuotations.find(
+                            (q) => String(q.id) === parentQuotationId,
+                          ) ?? null;
+                        return (
+                          <Select
+                            value={parentQuotationId}
+                            onValueChange={(val) =>
+                              val !== null && setParentQuotationId(val)
                             }
-                          />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {quotations.map((q) => (
-                            <SelectItem key={q.id} value={String(q.id)}>
-                              {q.code} (v{q.version}) — {q.title}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                          >
+                            <SelectTrigger className="h-8.5 text-xs">
+                              <SelectValue
+                                placeholder={
+                                  isEn
+                                    ? "Select parent quotation"
+                                    : "Chọn báo giá gốc"
+                                }
+                              >
+                                {selectedParent
+                                  ? `${selectedParent.code} (v${selectedParent.version}) — ${selectedParent.title}`
+                                  : undefined}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {eligibleParentQuotations.map((q) => (
+                                <SelectItem key={q.id} value={String(q.id)}>
+                                  {q.code} (v{q.version}) — {q.title}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1529,43 +1615,56 @@ export default function QuotationAiWizardModal({
                   <h4 className="text-[12.5px] font-semibold text-[#1a1409] dark:text-foreground">
                     {isEn ? "Live Extraction Summary" : "Tóm tắt bóc tách bản vẽ"}
                   </h4>
-                  <div className="grid grid-cols-2 divide-y divide-[#eceae4] rounded-lg border border-[#e6e4de] sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-border dark:border-border">
-                    <div className="p-2.5">
-                      <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
-                        {isEn ? "Files Processed" : "Tệp đã đọc"}
-                      </span>
-                      <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
-                        {extractionSummary.filesProcessed}
-                        {extractionSummary.totalFiles
-                          ? `/${extractionSummary.totalFiles}`
-                          : ""}
-                      </span>
+
+                  {(extractionSummary.filesProcessed > 0 ||
+                    extractionSummary.layersCount > 0 ||
+                    extractionSummary.blocksCount > 0 ||
+                    extractionSummary.textsCount > 0 ||
+                    extractionSummary.files.length > 0) && (
+                    <div className="grid grid-cols-2 divide-y divide-[#eceae4] rounded-lg border border-[#e6e4de] sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-border dark:border-border">
+                      <div className="p-2.5">
+                        <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
+                          {isEn ? "Files Processed" : "Tệp đã đọc"}
+                        </span>
+                        <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
+                          {extractionSummary.filesProcessed}
+                          {extractionSummary.totalFiles
+                            ? `/${extractionSummary.totalFiles}`
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
+                          CAD Layers
+                        </span>
+                        <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
+                          {extractionSummary.layersCount}
+                        </span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
+                          CAD Blocks
+                        </span>
+                        <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
+                          {extractionSummary.blocksCount}
+                        </span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
+                          {isEn ? "Text Entities" : "Ghi chú / Text"}
+                        </span>
+                        <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
+                          {extractionSummary.textsCount}
+                        </span>
+                      </div>
                     </div>
-                    <div className="p-2.5">
-                      <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
-                        CAD Layers
-                      </span>
-                      <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
-                        {extractionSummary.layersCount}
-                      </span>
-                    </div>
-                    <div className="p-2.5">
-                      <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
-                        CAD Blocks
-                      </span>
-                      <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
-                        {extractionSummary.blocksCount}
-                      </span>
-                    </div>
-                    <div className="p-2.5">
-                      <span className="block text-[11px] text-[#64748b] dark:text-muted-foreground">
-                        {isEn ? "Text Entities" : "Ghi chú / Text"}
-                      </span>
-                      <span className="text-[18px] font-bold text-[#1a1409] tabular-nums dark:text-foreground">
-                        {extractionSummary.textsCount}
-                      </span>
-                    </div>
-                  </div>
+                  )}
+
+                  {extractionSummary.summaryText && (
+                    <p className="rounded-lg border border-[#eceae4] bg-[#fcfbf8] px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-[#475569] dark:border-border dark:bg-muted/30 dark:text-muted-foreground">
+                      {extractionSummary.summaryText}
+                    </p>
+                  )}
 
                   {extractionSummary.warnings.length > 0 && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
@@ -1665,6 +1764,20 @@ export default function QuotationAiWizardModal({
                   )}
                 </div>
               </div>
+
+              {/* Extraction summary note in Step 3 when available */}
+              {(aiDraft.extractionSummary?.summaryText ||
+                extractionSummary?.summaryText) && (
+                <div className="rounded-lg border border-[#e6e4de] bg-white px-3.5 py-2.5 text-xs text-[#475569] dark:border-border dark:bg-background dark:text-muted-foreground">
+                  <span className="font-semibold text-[#1a1409] dark:text-foreground">
+                    {isEn ? "Extraction Summary: " : "Tóm tắt bóc tách: "}
+                  </span>
+                  <span className="whitespace-pre-wrap">
+                    {aiDraft.extractionSummary?.summaryText ||
+                      extractionSummary?.summaryText}
+                  </span>
+                </div>
+              )}
 
               {/* Warnings from AI */}
               {aiDraft.warnings.length > 0 && (

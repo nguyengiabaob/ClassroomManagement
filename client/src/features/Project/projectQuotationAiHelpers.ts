@@ -19,6 +19,8 @@ export type QuotationAiCommitTarget = "NEW_DRAFT" | "EXISTING_DRAFT";
 
 export type QuotationAiImportMode = "REPLACE" | "APPEND";
 
+export const MAX_AI_QUOTATION_FILES = 8;
+
 export const SUPPORTED_AI_QUOTATION_EXTENSIONS = [
   ".dwg",
   ".dxf",
@@ -73,6 +75,18 @@ export interface QuotationAiExtractionSummary {
   textsCount: number;
   warnings: string[];
   files: QuotationAiExtractionFileSummary[];
+  summaryText?: string;
+}
+
+export interface QuotationAiDraftDefaults {
+  title?: string;
+  pricingMode?: QuotationPricingMode;
+  isVariationOrder?: boolean;
+  parentQuotationId?: number | null;
+  overheadPct?: number;
+  contingencyPct?: number;
+  profitPct?: number;
+  vatPct?: number;
 }
 
 export interface QuotationAiDraftItem extends ProjectQuotationItemData {
@@ -118,6 +132,7 @@ export interface QuotationAiJobState {
   extractionSummary?: QuotationAiExtractionSummary | null;
   result?: QuotationAiDraftResult | null;
   error?: string | null;
+  errorCode?: string | null;
 }
 
 export type QuotationAiSseEvent =
@@ -204,6 +219,19 @@ export function isSupportedAiQuotationFile(
 export function normalizeExtractionSummary(
   raw: unknown,
 ): QuotationAiExtractionSummary | null {
+  if (typeof raw === "string") {
+    const summaryText = raw.trim();
+    if (!summaryText) return null;
+    return {
+      filesProcessed: 0,
+      layersCount: 0,
+      blocksCount: 0,
+      textsCount: 0,
+      warnings: [],
+      files: [],
+      summaryText,
+    };
+  }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
 
@@ -281,6 +309,9 @@ export function normalizeExtractionSummary(
   const topWarnings = toStringArray(obj.warnings);
   const fileWarnings = files.flatMap((f) => f.warnings ?? []);
   const warnings = Array.from(new Set([...topWarnings, ...fileWarnings]));
+  const summaryText =
+    toOptionalString(obj.summaryText ?? obj.summary_text ?? obj.summary) ??
+    undefined;
 
   return {
     filesProcessed,
@@ -290,21 +321,13 @@ export function normalizeExtractionSummary(
     textsCount,
     warnings,
     files,
+    ...(summaryText ? { summaryText } : {}),
   };
 }
 
 export function normalizeAiDraftResult(
   raw: unknown,
-  defaults?: {
-    title?: string;
-    pricingMode?: QuotationPricingMode;
-    isVariationOrder?: boolean;
-    parentQuotationId?: number | null;
-    overheadPct?: number;
-    contingencyPct?: number;
-    profitPct?: number;
-    vatPct?: number;
-  },
+  defaults?: QuotationAiDraftDefaults,
 ): QuotationAiDraftResult {
   const outer =
     raw && typeof raw === "object" && !Array.isArray(raw)
@@ -460,7 +483,14 @@ export function normalizeAiDraftResult(
 
   return {
     title:
-      toOptionalString(draftObj.title ?? outer.title) ??
+      toOptionalString(
+        draftObj.suggestedTitle ??
+          draftObj.suggested_title ??
+          outer.suggestedTitle ??
+          outer.suggested_title ??
+          draftObj.title ??
+          outer.title,
+      ) ??
       defaults?.title ??
       (isVariationOrder ? "Phụ lục phát sinh (AI)" : "Báo giá dự toán (AI)"),
     pricingMode,
@@ -489,7 +519,15 @@ export function normalizeAiDraftResult(
       draftObj.vatPct ?? draftObj.vat_pct,
       defaults?.vatPct ?? 8,
     ),
-    note: toOptionalString(draftObj.note ?? draftObj.notes ?? outer.note),
+    note: toOptionalString(
+      draftObj.suggestedNote ??
+        draftObj.suggested_note ??
+        outer.suggestedNote ??
+        outer.suggested_note ??
+        draftObj.note ??
+        draftObj.notes ??
+        outer.note,
+    ),
     sections,
     extractionSummary,
     warnings,
@@ -574,6 +612,7 @@ export function stripAiDraftMetadataToSections(
  */
 export function parseQuotationAiSseEvent(
   rawBlock: string,
+  defaults?: QuotationAiDraftDefaults,
 ): QuotationAiSseEvent | null {
   const normalized = rawBlock.replace(/\r\n/g, "\n").trim();
   if (!normalized) return null;
@@ -650,7 +689,7 @@ export function parseQuotationAiSseEvent(
   if (eventName === "result") {
     return {
       event: "result",
-      data: normalizeAiDraftResult(parsed),
+      data: normalizeAiDraftResult(parsed, defaults),
     };
   }
 
@@ -659,13 +698,17 @@ export function parseQuotationAiSseEvent(
       parsed && typeof parsed === "object"
         ? (parsed as Record<string, unknown>)
         : {};
+    const nestedErr =
+      obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)
+        ? (obj.error as Record<string, unknown>)
+        : null;
     return {
       event: "error",
       data: {
         message:
-          toOptionalString(obj.message ?? obj.error) ??
+          toOptionalString(obj.message ?? nestedErr?.message ?? obj.error) ??
           "Quá trình tạo báo giá AI gặp sự cố.",
-        code: toOptionalString(obj.code) ?? undefined,
+        code: toOptionalString(obj.code ?? nestedErr?.code) ?? undefined,
       },
     };
   }
@@ -677,7 +720,10 @@ export function parseQuotationAiSseEvent(
  * Incrementally parses an SSE buffer separated by blank lines (`\n\n` or `\r\n\r\n`),
  * returning all complete parsed Quotation AI events and any incomplete trailing chunk.
  */
-export function parseQuotationAiSseChunk(buffer: string): {
+export function parseQuotationAiSseChunk(
+  buffer: string,
+  defaults?: QuotationAiDraftDefaults,
+): {
   events: QuotationAiSseEvent[];
   remainder: string;
 } {
@@ -692,7 +738,7 @@ export function parseQuotationAiSseChunk(buffer: string): {
     const block = normalized.slice(cursor, boundary);
     cursor = boundary + 2;
 
-    const evt = parseQuotationAiSseEvent(block);
+    const evt = parseQuotationAiSseEvent(block, defaults);
     if (evt) {
       events.push(evt);
     }
@@ -728,6 +774,7 @@ export function isFailedQuotationAiStatus(
 export function normalizeQuotationAiJobState(
   raw: unknown,
   fallbackJobId = "",
+  defaults?: QuotationAiDraftDefaults,
 ): QuotationAiJobState {
   const outer =
     raw && typeof raw === "object" && !Array.isArray(raw)
@@ -746,8 +793,19 @@ export function normalizeQuotationAiJobState(
   const rawResult = obj.result ?? obj.draft ?? obj.output;
   const result =
     rawResult && typeof rawResult === "object"
-      ? normalizeAiDraftResult(rawResult)
+      ? normalizeAiDraftResult(rawResult, defaults)
       : null;
+
+  const rawErrorObj =
+    obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)
+      ? (obj.error as Record<string, unknown>)
+      : null;
+  const error =
+    toOptionalString(rawErrorObj?.message) ??
+    toOptionalString(obj.error ?? obj.errorMessage ?? obj.error_message);
+  const errorCode =
+    toOptionalString(rawErrorObj?.code ?? obj.errorCode ?? obj.error_code) ??
+    null;
 
   return {
     jobId: toOptionalString(obj.jobId ?? obj.job_id ?? obj.id) ?? fallbackJobId,
@@ -776,7 +834,8 @@ export function normalizeQuotationAiJobState(
       result?.extractionSummary ??
       null,
     result,
-    error: toOptionalString(obj.error ?? obj.errorMessage ?? obj.error_message),
+    error,
+    errorCode,
   };
 }
 
@@ -787,16 +846,43 @@ export function resolveQuotationAiStageIndex(
   if (upper === "COMPLETED" || upper === "DONE" || upper === "SUCCEEDED") {
     return 3;
   }
-  if (upper.includes("GENERAT") || upper.includes("BOQ") || upper.includes("DRAFT")) {
+  if (
+    upper.includes("GENERAT") ||
+    upper.includes("BOQ") ||
+    upper.includes("DRAFT") ||
+    upper.includes("VERIFY") ||
+    upper.includes("TOTAL")
+  ) {
     return 2;
   }
-  if (upper.includes("MATCH") || upper.includes("PRICE") || upper.includes("CATALOG")) {
+  if (
+    upper.includes("CONTEXT") ||
+    upper.includes("CATALOG") ||
+    upper.includes("MATCH") ||
+    upper.includes("PRICE")
+  ) {
     return 1;
   }
-  if (upper.includes("EXTRACT") || upper.includes("CAD") || upper.includes("PARSE")) {
+  if (
+    upper.includes("EXTRACT") ||
+    upper.includes("CAD") ||
+    upper.includes("FILE") ||
+    upper.includes("PARSE")
+  ) {
     return 0;
   }
   return 0;
+}
+
+export function filterEligibleParentQuotations<
+  T extends { isVariationOrder: boolean; status: string },
+>(quotations: readonly T[]): T[] {
+  return quotations.filter(
+    (q) =>
+      !q.isVariationOrder &&
+      q.status !== "REJECTED" &&
+      q.status !== "SUPERSEDED",
+  );
 }
 
 export function validateQuotationAiStep1(input: {
@@ -812,14 +898,20 @@ export function validateQuotationAiStep1(input: {
 }): { valid: boolean; errors: QuotationAiValidationIssue[] } {
   const errors: QuotationAiValidationIssue[] = [];
 
-  const uniqueValidFileIds = input.fileIds.filter(
-    (id) => Number.isInteger(id) && id > 0,
+  const uniqueValidFileIds = Array.from(
+    new Set(input.fileIds.filter((id) => Number.isInteger(id) && id > 0)),
   );
   if (uniqueValidFileIds.length === 0) {
     errors.push({
       field: "fileIds",
       messageVi: "Vui lòng chọn hoặc tải lên ít nhất 1 tệp bản vẽ / tài liệu.",
       messageEn: "Please select or upload at least 1 drawing or document file.",
+    });
+  } else if (uniqueValidFileIds.length > MAX_AI_QUOTATION_FILES) {
+    errors.push({
+      field: "fileIds",
+      messageVi: `Chỉ được chọn tối đa ${MAX_AI_QUOTATION_FILES} tệp đầu vào cho mỗi lần phân tích AI.`,
+      messageEn: `You can select up to ${MAX_AI_QUOTATION_FILES} source files per AI generation.`,
     });
   }
 

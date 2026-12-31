@@ -5,6 +5,7 @@ import {
   isTerminalQuotationAiStatus,
   normalizeQuotationAiJobState,
   parseQuotationAiSseChunk,
+  type QuotationAiDraftDefaults,
   type QuotationAiDraftResult,
   type QuotationAiJobState,
   type QuotationAiProgressPayload,
@@ -70,12 +71,17 @@ export async function getQuotationAiJobStatus(
   projectId: number,
   jobId: string,
   signal?: AbortSignal,
+  defaults?: QuotationAiDraftDefaults,
 ): Promise<QuotationAiJobState> {
   const response = await AxiosClient.get<unknown>(
     `${basePath}/${projectId}/quotations/ai-jobs/${encodeURIComponent(jobId)}`,
     { signal },
   );
-  return normalizeQuotationAiJobState(unwrapResponse(response.data), jobId);
+  return normalizeQuotationAiJobState(
+    unwrapResponse(response.data),
+    jobId,
+    defaults,
+  );
 }
 
 export interface StreamQuotationAiJobHandlers {
@@ -88,6 +94,7 @@ export interface StreamQuotationAiJobOptions {
   signal?: AbortSignal;
   pollIntervalMs?: number;
   maxPollAttempts?: number;
+  defaults?: QuotationAiDraftDefaults;
 }
 
 function waitWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -120,7 +127,12 @@ async function pollUntilTerminal(
   for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
     if (options.signal?.aborted) return;
 
-    const job = await getQuotationAiJobStatus(projectId, jobId, options.signal);
+    const job = await getQuotationAiJobStatus(
+      projectId,
+      jobId,
+      options.signal,
+      options.defaults,
+    );
     handlers.onProgress?.({
       jobId: job.jobId,
       status: job.status,
@@ -133,6 +145,7 @@ async function pollUntilTerminal(
     if (isFailedQuotationAiStatus(job.status)) {
       handlers.onError?.({
         message: job.error || job.message || "Tác vụ tạo báo giá AI thất bại.",
+        code: job.errorCode ?? undefined,
       });
       return;
     }
@@ -219,7 +232,10 @@ export async function streamQuotationAiJob(
           if (done) break;
 
           buffer += decoder.decode(value, { stream: true });
-          const { events, remainder } = parseQuotationAiSseChunk(buffer);
+          const { events, remainder } = parseQuotationAiSseChunk(
+            buffer,
+            options.defaults,
+          );
           buffer = remainder;
           for (const evt of events) {
             dispatch(evt);
@@ -229,7 +245,10 @@ export async function streamQuotationAiJob(
 
         buffer += decoder.decode();
         if (!receivedTerminal && buffer.trim()) {
-          const { events } = parseQuotationAiSseChunk(`${buffer}\n\n`);
+          const { events } = parseQuotationAiSseChunk(
+            `${buffer}\n\n`,
+            options.defaults,
+          );
           for (const evt of events) {
             dispatch(evt);
           }

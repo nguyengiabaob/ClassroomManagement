@@ -91,6 +91,7 @@ import {
   getSourceHostname,
   maskApiKeyHint,
   MAX_ATTACHMENTS,
+  MAX_CHAT_PROJECT_FILES,
   normalizeProviderSelection,
   PROVIDER_META,
   resolveRecommendedModel,
@@ -1177,11 +1178,34 @@ export default function ChatPage() {
       });
   };
 
+  const resetProjectContext = useCallback(() => {
+    projectFilesReqIdRef.current += 1;
+    setSelectedProjectId(null);
+    setSelectedProjectFileIds([]);
+    setProjectFilesList([]);
+    setProjectFileSearch("");
+    setProjectFilesLoading(false);
+    setProjectPickerOpen(false);
+  }, []);
+
   const handleToggleProjectContextFile = (fileId: number) => {
+    if (
+      !selectedProjectFileIds.includes(fileId) &&
+      selectedProjectFileIds.length >= MAX_CHAT_PROJECT_FILES
+    ) {
+      toast.error(
+        isEn
+          ? `You can attach up to ${MAX_CHAT_PROJECT_FILES} project files per message.`
+          : `Chỉ được đính kèm tối đa ${MAX_CHAT_PROJECT_FILES} tệp dự án cho mỗi tin nhắn.`,
+      );
+      return;
+    }
     setSelectedProjectFileIds((prev) =>
       prev.includes(fileId)
         ? prev.filter((id) => id !== fileId)
-        : [...prev, fileId],
+        : prev.length >= MAX_CHAT_PROJECT_FILES
+          ? prev
+          : [...prev, fileId],
     );
   };
 
@@ -1190,9 +1214,13 @@ export default function ChatPage() {
     const arr = Array.from(files);
     if (arr.length === 0) return;
 
+    const uploadProjectId = selectedProjectId;
+    const reqId = projectFilesReqIdRef.current;
+
     setUploadingProjectFiles(true);
     try {
-      const responses = await uploadFiles(arr, { projectId: selectedProjectId });
+      const responses = await uploadFiles(arr, { projectId: uploadProjectId });
+      if (projectFilesReqIdRef.current !== reqId) return;
       const uploaded = responses
         .map((res) => {
           const payload =
@@ -1211,14 +1239,38 @@ export default function ChatPage() {
           const existing = new Set(prev.map((f) => f.id));
           return [...uploaded.filter((u) => !existing.has(u.id)), ...prev];
         });
-        setSelectedProjectFileIds((prev) =>
-          Array.from(new Set([...prev, ...uploaded.map((u) => u.id)])),
+
+        const remainingSlots = Math.max(
+          0,
+          MAX_CHAT_PROJECT_FILES - selectedProjectFileIds.length,
         );
-        toast.success(
-          isEn
-            ? `Uploaded & attached ${uploaded.length} project file(s).`
-            : `Đã tải lên dự án & đính kèm ${uploaded.length} tệp.`,
-        );
+        const idsToAttach = uploaded
+          .map((u) => u.id)
+          .filter((id) => !selectedProjectFileIds.includes(id))
+          .slice(0, remainingSlots);
+
+        if (idsToAttach.length > 0) {
+          setSelectedProjectFileIds((prev) =>
+            Array.from(new Set([...prev, ...idsToAttach])).slice(
+              0,
+              MAX_CHAT_PROJECT_FILES,
+            ),
+          );
+        }
+
+        if (idsToAttach.length < uploaded.length) {
+          toast.warning(
+            isEn
+              ? `Uploaded ${uploaded.length} file(s), but only ${MAX_CHAT_PROJECT_FILES} project files can be attached at once.`
+              : `Đã tải lên ${uploaded.length} tệp, nhưng chỉ đính kèm tối đa ${MAX_CHAT_PROJECT_FILES} tệp dự án cùng lúc.`,
+          );
+        } else {
+          toast.success(
+            isEn
+              ? `Uploaded & attached ${uploaded.length} project file(s).`
+              : `Đã tải lên dự án & đính kèm ${uploaded.length} tệp.`,
+          );
+        }
       }
     } catch (error) {
       toast.error(
@@ -1339,6 +1391,7 @@ export default function ChatPage() {
     if (isStreaming) {
       abortControllerRef.current?.abort();
     }
+    resetProjectContext();
     setActiveThreadId(null);
     setActiveThreadTitle("");
     setMessages([]);
@@ -1364,6 +1417,7 @@ export default function ChatPage() {
     if (isStreaming) {
       abortControllerRef.current?.abort();
     }
+    resetProjectContext();
     setActiveThreadId(threadId);
     setMobileThreadsOpen(false);
     setStreamError(null);
@@ -1430,6 +1484,7 @@ export default function ChatPage() {
     try {
       await deleteThread(threadId);
       setThreads((prev) => prev.filter((item) => item.id !== threadId));
+      resetProjectContext();
       if (activeThreadId === threadId) {
         setActiveThreadId(null);
         setActiveThreadTitle("");
@@ -2931,8 +2986,8 @@ export default function ChatPage() {
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11.5px] font-medium text-[#5d5f60] dark:text-muted-foreground">
                               {isEn
-                                ? `Project files (${selectedProjectFileIds.length} selected)`
-                                : `Tệp dự án (đã chọn ${selectedProjectFileIds.length})`}
+                                ? `Project files (${selectedProjectFileIds.length}/${MAX_CHAT_PROJECT_FILES} selected)`
+                                : `Tệp dự án (${selectedProjectFileIds.length}/${MAX_CHAT_PROJECT_FILES} đã chọn)`}
                             </span>
                             <div>
                               <input
