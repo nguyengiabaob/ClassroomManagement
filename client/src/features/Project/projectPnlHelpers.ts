@@ -65,9 +65,13 @@ export interface ProjectPnlData {
   progress: number;
   currency: string;
   contractValue: number | null;
+  contractValueVat?: number | null;
+  contractValueGross?: number | null;
   budgetBaseline: number;
   actualCost: number;
+  actualVatTotal?: number;
   committedCost: number;
+  committedVatTotal?: number;
   subcontractRemaining: number;
   totalExposure: number;
   earnedValue: number;
@@ -330,9 +334,20 @@ export function normalizeProjectPnl(value: unknown): ProjectPnlData {
     progress: Math.max(0, Math.min(100, Math.round(toNum(raw.progress, 0)))),
     currency: toOptStr(raw.currency) ?? "VND",
     contractValue: toNullableNum(raw.contractValue ?? raw.contract_value),
+    contractValueVat: toNullableNum(
+      raw.contractValueVat ?? raw.contract_value_vat,
+    ),
+    contractValueGross: toNullableNum(
+      raw.contractValueGross ?? raw.contract_value_gross,
+    ),
     budgetBaseline: toNum(raw.budgetBaseline ?? raw.budget_baseline, 0),
     actualCost,
+    actualVatTotal: toNum(raw.actualVatTotal ?? raw.actual_vat_total, 0),
     committedCost,
+    committedVatTotal: toNum(
+      raw.committedVatTotal ?? raw.committed_vat_total,
+      0,
+    ),
     subcontractRemaining,
     totalExposure,
     earnedValue: toNum(raw.earnedValue ?? raw.earned_value, 0),

@@ -233,6 +233,9 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
                     CPI: {formatCpi(pnl.cpi, isEn)}
                   </span>
                 )}
+                <span className="rounded-full border border-current/25 bg-background/70 px-2 py-0.5 text-[11px] font-semibold">
+                  {isEn ? "Cost Basis: Pre-VAT (Net)" : "Cơ sở tính: Trước VAT (Net)"}
+                </span>
               </div>
               <p className="mt-0.5 text-xs opacity-90">{healthMeta.summary}</p>
             </div>
@@ -298,11 +301,26 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
           {/* 1. Contract Value */}
           <div className="border-b border-border p-4 sm:border-r">
             <span className="text-xs font-medium text-muted-foreground">
-              {isEn ? "Contract Value (Revenue)" : "Giá trị hợp đồng (Giá bán)"}
+              {isEn
+                ? "Contract Value (Net Pre-VAT)"
+                : "Giá trị hợp đồng (Trước VAT / Net)"}
             </span>
             <div className="mt-1.5 text-xl font-bold tracking-tight text-foreground tabular-nums">
               {pnl.contractValue !== null ? formatVnd(pnl.contractValue) : "—"}
             </div>
+            {(pnl.contractValueVat != null || pnl.contractValueGross != null) && (
+              <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+                {pnl.contractValueVat != null
+                  ? `VAT: ${formatCompactVnd(pnl.contractValueVat, isEn)}`
+                  : ""}
+                {pnl.contractValueVat != null && pnl.contractValueGross != null
+                  ? " · "
+                  : ""}
+                {pnl.contractValueGross != null
+                  ? `${isEn ? "Gross:" : "Gồm VAT:"} ${formatCompactVnd(pnl.contractValueGross, isEn)}`
+                  : ""}
+              </p>
+            )}
             <p className="mt-1 text-[11.5px] text-muted-foreground tabular-nums">
               {pnl.targetMargin !== null
                 ? `${isEn ? "Target margin:" : "Lãi mục tiêu:"} ${formatSignedVnd(pnl.targetMargin)} (${formatSignedPct(pnl.targetMarginPct, isEn)})`
@@ -315,7 +333,7 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
           {/* 2. Budget Baseline */}
           <div className="border-b border-border p-4 lg:border-r">
             <span className="text-xs font-medium text-muted-foreground">
-              {isEn ? "Budget Baseline (BAC)" : "Dự toán gốc (BAC)"}
+              {isEn ? "Budget Baseline (BAC · Net)" : "Dự toán gốc (BAC · Trước VAT)"}
             </span>
             <div className="mt-1.5 text-xl font-bold tracking-tight text-foreground tabular-nums">
               {formatVnd(pnl.budgetBaseline)}
@@ -332,7 +350,9 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
           {/* 3. Actual Cost + Committed + Subcontract Remaining */}
           <div className="border-b border-border p-4 sm:border-r lg:border-r-0">
             <span className="text-xs font-medium text-muted-foreground">
-              {isEn ? "Actual & Committed Cost (AC)" : "Thực chi & Cam kết (AC)"}
+              {isEn
+                ? "Actual & Committed Cost (AC · Net)"
+                : "Thực chi & Cam kết (AC · Trước VAT)"}
             </span>
             <div className="mt-1.5 text-xl font-bold tracking-tight text-[#1d4ed8] tabular-nums dark:text-[#93c5fd]">
               {formatVnd(pnl.actualCost)}
@@ -343,8 +363,17 @@ export default function ProjectPnlTab({ project, isEn }: ProjectPnlTabProps) {
               {isEn ? "Subcontract rem:" : "Khoán còn:"}{" "}
               {formatCompactVnd(pnl.subcontractRemaining, isEn)}
             </p>
+            {((pnl.actualVatTotal ?? 0) > 0 || (pnl.committedVatTotal ?? 0) > 0) && (
+              <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                {isEn ? "Actual VAT:" : "VAT thực chi:"}{" "}
+                {formatCompactVnd(pnl.actualVatTotal ?? 0, isEn)}
+                {(pnl.committedVatTotal ?? 0) > 0
+                  ? ` · ${isEn ? "Committed VAT:" : "VAT chờ chi:"} ${formatCompactVnd(pnl.committedVatTotal ?? 0, isEn)}`
+                  : ""}
+              </p>
+            )}
             <p className="mt-0.5 text-[11px] font-medium text-foreground tabular-nums">
-              {isEn ? "Total exposure:" : "Tổng nghĩa vụ chi:"}{" "}
+              {isEn ? "Total exposure (Net):" : "Tổng nghĩa vụ chi (Net):"}{" "}
               {formatVnd(pnl.totalExposure)}
             </p>
           </div>

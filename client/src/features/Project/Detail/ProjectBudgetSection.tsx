@@ -287,14 +287,22 @@ export default function ProjectBudgetSection({
             budgetSummary.isOverBudget ? "is-danger" : "is-emerald"
           }`}
         >
-          <span>{isEn ? "Disbursed (PAID)" : "Đã giải ngân"}</span>
+          <span>{isEn ? "Disbursed (Net)" : "Đã giải ngân (Net)"}</span>
           <strong className="tabular-nums">
             {formatCompactVnd(budgetSummary.disbursedTotal, isEn)}
           </strong>
+          {(budgetSummary.disbursedVatTotal ?? 0) > 0 && (
+            <small className="tabular-nums">
+              VAT: {formatCompactVnd(budgetSummary.disbursedVatTotal ?? 0, isEn)}
+            </small>
+          )}
           {budgetSummary.approvedTotal > 0 && (
             <small className="tabular-nums">
               {isEn ? "Pending" : "Chờ chi"}:{" "}
               {formatCompactVnd(budgetSummary.approvedTotal, isEn)}
+              {(budgetSummary.approvedVatTotal ?? 0) > 0
+                ? ` (+VAT ${formatCompactVnd(budgetSummary.approvedVatTotal ?? 0, isEn)})`
+                : ""}
             </small>
           )}
         </div>

@@ -48,6 +48,8 @@ import {
   canManageProject,
   canWriteProjectTasks,
   getProjects,
+  resolveProjectFinancialPermissions,
+  type ProjectFinancialPermissions,
   type ProjectItem,
 } from "@/features/Project/projectService";
 import type { RootState } from "@/redux/store";
@@ -86,6 +88,8 @@ interface MaterialsPageProps {
   allocations?: ProjectBudgetAllocationItem[];
   canManage?: boolean;
   canWrite?: boolean;
+  financialPermissions?: ProjectFinancialPermissions;
+  approvalRequiredAbove?: number | null;
   onMaterialsChanged?: () => void;
   onOpenSettings?: () => void;
 }
@@ -138,6 +142,8 @@ export default function MaterialsPage({
   allocations: propAllocations,
   canManage: propCanManage,
   canWrite: propCanWrite,
+  financialPermissions: propFinancialPermissions,
+  approvalRequiredAbove: propApprovalThreshold,
   onMaterialsChanged,
   onOpenSettings,
 }: MaterialsPageProps) {
@@ -164,6 +170,11 @@ export default function MaterialsPage({
   const [standaloneAllocations, setStandaloneAllocations] = useState<
     ProjectBudgetAllocationItem[]
   >([]);
+  const [standaloneThreshold, setStandaloneThreshold] = useState<number | null>(
+    null,
+  );
+  const [standaloneProjectDetail, setStandaloneProjectDetail] =
+    useState<ProjectItem | null>(null);
 
   useEffect(() => {
     if (propProject) return;
@@ -188,12 +199,20 @@ export default function MaterialsPage({
 
   const activeProject = useMemo(() => {
     if (propProject) return propProject;
-    return (
+    const base =
       standaloneProjects.find((p) => p.id === selectedStandaloneProjectId) ??
       standaloneProjects[0] ??
-      null
-    );
-  }, [propProject, standaloneProjects, selectedStandaloneProjectId]);
+      null;
+    if (base && standaloneProjectDetail?.id === base.id) {
+      return standaloneProjectDetail;
+    }
+    return base;
+  }, [
+    propProject,
+    standaloneProjects,
+    selectedStandaloneProjectId,
+    standaloneProjectDetail,
+  ]);
 
   const activeProjectId = activeProject?.id ?? null;
 
@@ -207,6 +226,16 @@ export default function MaterialsPage({
     return canWriteProjectTasks(currentUser, activeProject);
   }, [propCanWrite, currentUser, activeProject]);
 
+  const finPerms = useMemo(
+    () =>
+      propFinancialPermissions ??
+      resolveProjectFinancialPermissions(currentUser, activeProject),
+    [propFinancialPermissions, currentUser, activeProject],
+  );
+  const canManagePlans = finPerms.canManageMaterialPlans;
+  const canPostTx = finPerms.canPostMaterialTransactions;
+  const canApproveAbove = finPerms.canApproveAboveThreshold;
+
   // Fetch milestones & allocations in standalone mode when not provided via props
   useEffect(() => {
     if (!activeProjectId || (propMilestones && propAllocations)) return;
@@ -216,12 +245,16 @@ export default function MaterialsPage({
         if (controller.signal.aborted) return;
         setStandaloneMilestones(ov.milestones);
         setStandaloneAllocations(ov.budgetSummary.allocations);
+        setStandaloneThreshold(ov.costConfig?.approvalRequiredAbove ?? null);
+        setStandaloneProjectDetail(ov.project);
       })
       .catch(() => {
         // Optional helper metadata
       });
     return () => controller.abort();
   }, [activeProjectId, propMilestones, propAllocations]);
+
+  const approvalRequiredAbove = propApprovalThreshold ?? standaloneThreshold;
 
   const milestones = propMilestones ?? standaloneMilestones;
   const allocations = propAllocations ?? standaloneAllocations;
@@ -353,7 +386,7 @@ export default function MaterialsPage({
   };
 
   const handlePostTx = async (tx: MaterialTransactionData) => {
-    if (!canManage || busyTxId) return;
+    if (!canPostTx || busyTxId) return;
     setBusyTxId(tx.id);
     try {
       await postMaterialTransaction(tx.id);
@@ -371,7 +404,13 @@ export default function MaterialsPage({
   };
 
   const handleCancelTx = async (tx: MaterialTransactionData) => {
-    if (!canManage || busyTxId) return;
+    if (!canPostTx || busyTxId) return;
+    const needsDirector =
+      Boolean(tx.needsDirectorApproval) ||
+      (approvalRequiredAbove != null &&
+        approvalRequiredAbove > 0 &&
+        tx.netAmount > approvalRequiredAbove);
+    if (tx.status === "POSTED" && needsDirector && !canApproveAbove) return;
     const confirmed = window.confirm(
       isEn
         ? `Cancel voucher ${tx.code}? If already posted, stock balances and auto-generated project expenses will be reversed.`
@@ -396,7 +435,7 @@ export default function MaterialsPage({
   };
 
   const handleDeletePlan = async (row: ProjectMaterialRow) => {
-    if (!canManage || !activeProjectId || !row.planId) return;
+    if (!canManagePlans || !activeProjectId || !row.planId) return;
     const confirmed = window.confirm(
       isEn
         ? `Remove ${row.name} from this project's BOQ material plan?`
@@ -569,14 +608,16 @@ export default function MaterialsPage({
 
             <div className="rounded-xl border border-[#e6e4de] bg-white p-4">
               <div className="flex items-center justify-between text-[12px] font-medium text-[#5f6368]">
-                <span>{isEn ? "Stock On Hand Value" : "Giá trị tồn kho"}</span>
+                <span>
+                  {isEn ? "Stock On Hand (Net)" : "Giá trị tồn kho (Trước VAT)"}
+                </span>
                 <Warehouse size={15} className="text-[#1d4ed8]" aria-hidden="true" />
               </div>
               <strong className="mt-2 block text-[20px] font-bold text-[#1d4ed8] tabular-nums">
                 {loading && !kpis ? "—" : formatCompactVnd(kpis?.stockOnHandValue ?? 0, isEn)}
               </strong>
               <span className="mt-0.5 block text-[11.5px] text-[#64748b] tabular-nums">
-                {isEn ? "Purchased" : "Tổng đã nhập"}:{" "}
+                {isEn ? "Purchased (Net)" : "Tổng đã nhập (Net)"}:{" "}
                 {formatCompactVnd(kpis?.purchasedTotalValue ?? 0, isEn)}
               </span>
             </div>
@@ -585,8 +626,8 @@ export default function MaterialsPage({
               <div className="flex items-center justify-between text-[12px] font-medium text-[#5f6368]">
                 <span>
                   {isEn
-                    ? "Consumed / Material Spend"
-                    : "Đã tiêu thụ / Thực chi vật tư"}
+                    ? "Consumed / Spend (Net)"
+                    : "Đã tiêu thụ / Thực chi (Trước VAT)"}
                 </span>
                 <CheckCircle2 size={15} className="text-[#047857]" aria-hidden="true" />
               </div>
@@ -719,7 +760,7 @@ export default function MaterialsPage({
                   </span>
                 </Button>
               )}
-              {canManage && subTab === "inventory" && (
+              {canManagePlans && subTab === "inventory" && (
                 <Button
                   type="button"
                   size="sm"
@@ -1074,7 +1115,7 @@ export default function MaterialsPage({
                                     </button>
                                   </>
                                 )}
-                                {canManage && (
+                                {canManagePlans && (
                                   <>
                                     <button
                                       type="button"
@@ -1196,10 +1237,10 @@ export default function MaterialsPage({
                           {isEn ? "Lines Summary" : "Vật tư"}
                         </th>
                         <th className="px-2.5 py-2.5 text-right">
-                          {isEn ? "Total Amount" : "Tổng giá trị"}
+                          {isEn ? "Net / VAT" : "Giá trị Net · VAT"}
                         </th>
                         <th className="px-2.5 py-2.5">{isEn ? "Status" : "Trạng thái"}</th>
-                        {canManage && (
+                        {canPostTx && (
                           <th className="px-3 py-2.5 text-right">
                             {isEn ? "Actions" : "Thao tác"}
                           </th>
@@ -1212,6 +1253,13 @@ export default function MaterialsPage({
                         const typeMeta = getMaterialTxTypeMeta(tx.type, isEn);
                         const statusMeta = getMaterialTxStatusMeta(tx.status, isEn);
                         const busy = busyTxId === tx.id;
+                        const needsDirector =
+                          Boolean(tx.needsDirectorApproval) ||
+                          (approvalRequiredAbove != null &&
+                            approvalRequiredAbove > 0 &&
+                            tx.netAmount > approvalRequiredAbove);
+                        const postBlockedByDirector =
+                          needsDirector && !canApproveAbove;
                         const linePreviewText = tx.items
                           .slice(0, 2)
                           .map(
@@ -1277,19 +1325,41 @@ export default function MaterialsPage({
                               )}
                             </td>
 
-                            <td className="px-2.5 py-2.5 text-right font-bold text-[#111111] tabular-nums">
-                              {formatVnd(tx.totalAmount)}
-                            </td>
-
-                            <td className="px-2.5 py-2.5">
-                              <span
-                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${TX_STATUS_BADGE[statusMeta.tone]}`}
-                              >
-                                {statusMeta.label}
+                            <td className="px-2.5 py-2.5 text-right tabular-nums">
+                              <span className="block font-bold text-[#111111]">
+                                {formatVnd(tx.netAmount)}
+                              </span>
+                              <span className="block text-[10.5px] text-[#64748b]">
+                                {isEn ? "Net" : "Trước VAT"}
+                                {tx.vatAmount > 0
+                                  ? ` · VAT ${formatCompactVnd(tx.vatAmount, isEn)}`
+                                  : ""}
                               </span>
                             </td>
 
-                            {canManage && (
+                            <td className="px-2.5 py-2.5">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span
+                                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${TX_STATUS_BADGE[statusMeta.tone]}`}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                                {needsDirector &&
+                                  (tx.status === "DRAFT" ||
+                                    tx.status === "APPROVED") && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-[10px] font-semibold text-[#b45309]">
+                                      <AlertTriangle size={10} aria-hidden="true" />
+                                      <span>
+                                        {isEn
+                                          ? "ADMIN approval"
+                                          : "Cần Giám đốc (ADMIN) duyệt"}
+                                      </span>
+                                    </span>
+                                  )}
+                              </div>
+                            </td>
+
+                            {canPostTx && (
                               <td className="px-3 py-2.5 text-right">
                                 <div className="inline-flex items-center gap-1.5">
                                   {(tx.status === "DRAFT" ||
@@ -1297,9 +1367,16 @@ export default function MaterialsPage({
                                     <Button
                                       type="button"
                                       size="sm"
-                                      disabled={busy}
+                                      disabled={busy || postBlockedByDirector}
+                                      title={
+                                        postBlockedByDirector
+                                          ? isEn
+                                            ? "Director (ADMIN) approval required"
+                                            : "Cần Giám đốc (ADMIN) duyệt"
+                                          : undefined
+                                      }
                                       onClick={() => void handlePostTx(tx)}
-                                      className="h-7 gap-1 bg-[#059669] px-2.5 text-[11px] font-semibold text-white hover:bg-[#047857]"
+                                      className="h-7 gap-1 bg-[#059669] px-2.5 text-[11px] font-semibold text-white hover:bg-[#047857] disabled:opacity-45"
                                     >
                                       <CheckCircle2 size={12} aria-hidden="true" />
                                       <span>
@@ -1312,9 +1389,21 @@ export default function MaterialsPage({
                                       type="button"
                                       size="sm"
                                       variant="outline"
-                                      disabled={busy}
+                                      disabled={
+                                        busy ||
+                                        (tx.status === "POSTED" &&
+                                          postBlockedByDirector)
+                                      }
+                                      title={
+                                        tx.status === "POSTED" &&
+                                        postBlockedByDirector
+                                          ? isEn
+                                            ? "Director (ADMIN) approval required"
+                                            : "Cần Giám đốc (ADMIN) duyệt"
+                                          : undefined
+                                      }
                                       onClick={() => void handleCancelTx(tx)}
-                                      className="h-7 gap-1 border-[#fecdd3] bg-white px-2 text-[11px] font-semibold text-[#be123c] hover:bg-[#fff1f2]"
+                                      className="h-7 gap-1 border-[#fecdd3] bg-white px-2 text-[11px] font-semibold text-[#be123c] hover:bg-[#fff1f2] disabled:opacity-45"
                                     >
                                       <XCircle size={12} aria-hidden="true" />
                                       <span>
@@ -1364,7 +1453,9 @@ export default function MaterialsPage({
               suppliers={suppliers}
               milestones={milestones}
               allocations={allocations}
-              canManage={canManage}
+              canManage={canPostTx}
+              canApproveAboveThreshold={canApproveAbove}
+              approvalRequiredAbove={approvalRequiredAbove}
               isEn={isEn}
               onCompleted={() => refreshAll(true)}
             />

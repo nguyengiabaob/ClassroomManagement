@@ -142,6 +142,7 @@ export interface LaborSettlementItem {
   expenseId: number | null;
   status: LaborSettlementStatus;
   requiresDirectorApproval: boolean;
+  needsDirectorApproval?: boolean;
   approvedAt: string | null;
   paidAt: string | null;
   note: string | null;
@@ -166,6 +167,7 @@ export interface SubcontractAcceptanceItem {
   expenseId: number | null;
   status: SubcontractAcceptanceStatus;
   requiresDirectorApproval: boolean;
+  needsDirectorApproval?: boolean;
   note: string | null;
   createdAt: string | null;
 }
@@ -659,7 +661,18 @@ export function normalizeLaborSettlement(value: unknown): LaborSettlementItem {
     expenseId: toPosInt(raw.expenseId ?? raw.expense_id),
     status: normalizeSettlementStatus(raw.status),
     requiresDirectorApproval: Boolean(
-      raw.requiresDirectorApproval ?? raw.requires_director_approval ?? false,
+      raw.needsDirectorApproval ??
+        raw.needs_director_approval ??
+        raw.requiresDirectorApproval ??
+        raw.requires_director_approval ??
+        false,
+    ),
+    needsDirectorApproval: Boolean(
+      raw.needsDirectorApproval ??
+        raw.needs_director_approval ??
+        raw.requiresDirectorApproval ??
+        raw.requires_director_approval ??
+        false,
     ),
     approvedAt: toOptStr(raw.approvedAt ?? raw.approved_at),
     paidAt: toOptStr(raw.paidAt ?? raw.paid_at),
@@ -727,7 +740,18 @@ export function normalizeSubcontractAcceptance(
     expenseId: toPosInt(raw.expenseId ?? raw.expense_id),
     status: normalizeSettlementStatus(raw.status),
     requiresDirectorApproval: Boolean(
-      raw.requiresDirectorApproval ?? raw.requires_director_approval ?? false,
+      raw.needsDirectorApproval ??
+        raw.needs_director_approval ??
+        raw.requiresDirectorApproval ??
+        raw.requires_director_approval ??
+        false,
+    ),
+    needsDirectorApproval: Boolean(
+      raw.needsDirectorApproval ??
+        raw.needs_director_approval ??
+        raw.requiresDirectorApproval ??
+        raw.requires_director_approval ??
+        false,
     ),
     note: toOptStr(raw.note),
     createdAt: toOptStr(raw.createdAt ?? raw.created_at),

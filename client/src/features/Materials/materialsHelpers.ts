@@ -163,7 +163,9 @@ export interface MaterialTransactionData {
   vatPct: number;
   vatAmount: number;
   freightCost: number;
+  netAmount: number;
   totalAmount: number;
+  needsDirectorApproval?: boolean;
   invoiceFileId: number | null;
   note: string | null;
   postedAt: string | null;
@@ -745,9 +747,16 @@ export function normalizeMaterialTransaction(
     raw.freightCost ?? raw.freight_cost,
     0,
   );
+  const netAmount = toNumber(
+    raw.netAmount ?? raw.net_amount,
+    subtotalAmount + freightCost,
+  );
   const totalAmount = toNumber(
     raw.totalAmount ?? raw.total_amount,
     subtotalAmount + vatAmount + freightCost,
+  );
+  const needsDirectorApproval = Boolean(
+    raw.needsDirectorApproval ?? raw.needs_director_approval ?? false,
   );
 
   return {
@@ -781,7 +790,9 @@ export function normalizeMaterialTransaction(
     vatPct,
     vatAmount,
     freightCost,
+    netAmount,
     totalAmount,
+    needsDirectorApproval,
     invoiceFileId: toNullablePositiveInt(
       raw.invoiceFileId ?? raw.invoice_file_id,
     ),
@@ -803,12 +814,14 @@ export interface TransactionPreviewResult {
   subtotalAmount: number;
   vatAmount: number;
   freightCost: number;
+  netAmount: number;
   totalAmount: number;
   lines: Array<{
     lineTotal: number;
     allocatedVat: number;
     allocatedFreight: number;
     landedUnitCost: number;
+    netLandedUnitCost: number;
   }>;
 }
 
@@ -833,6 +846,7 @@ export function computeTransactionPreview(input: {
 
   const subtotalAmount = lineTotals.reduce((sum, val) => sum + val, 0);
   const vatAmount = Math.round(subtotalAmount * (vatPct / 100));
+  const netAmount = subtotalAmount + freightCost;
   const totalAmount = subtotalAmount + vatAmount + freightCost;
 
   const absSubtotal = lineTotals.reduce((sum, val) => sum + Math.abs(val), 0);
@@ -870,12 +884,18 @@ export function computeTransactionPreview(input: {
       absQty > 0
         ? Math.round((landedLineTotal / absQty) * 100) / 100
         : unitCost;
+    const netLandedLineTotal = Math.abs(lineTotal) + allocatedFreight;
+    const netLandedUnitCost =
+      absQty > 0
+        ? Math.round((netLandedLineTotal / absQty) * 100) / 100
+        : unitCost;
 
     return {
       lineTotal,
       allocatedVat,
       allocatedFreight,
       landedUnitCost,
+      netLandedUnitCost,
     };
   });
 
@@ -883,6 +903,7 @@ export function computeTransactionPreview(input: {
     subtotalAmount,
     vatAmount,
     freightCost,
+    netAmount,
     totalAmount,
     lines,
   };
@@ -999,6 +1020,14 @@ export function getExpenseSourceMeta(
             ? "Materials · Issue/Return"
             : "Vật tư · Xuất/Hoàn",
         tone: isReturnCredit ? "return" : "material",
+        isReturnCredit,
+      };
+    case "MATERIAL_ADJUSTMENT":
+      return {
+        label: isEn
+          ? "Materials · Adjustment"
+          : "Vật tư · Kiểm kê / Điều chỉnh",
+        tone: "material",
         isReturnCredit,
       };
     case "LABOR_TIMESHEET":

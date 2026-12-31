@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  getGlobalPendingApprovals,
+  type PendingApprovalItem,
+} from "@/features/Project/financialApprovalsService";
+import {
+  computeScopedPortfolioKpis,
   filterPortfolioAlerts,
   getDashboardError,
   getPortfolioSummary,
@@ -21,6 +26,8 @@ export interface DashboardDataResult {
   portfolio: PortfolioSummaryData | null;
   scopedProjects: PortfolioProjectRow[];
   scopedAlerts: PortfolioAlertItem[];
+  pendingApprovals: PendingApprovalItem[];
+  pendingApprovalsTotal: number;
   projectOptions: DashboardProjectOption[];
   kpis: PortfolioKpis;
   costBySource: PortfolioCostBySource;
@@ -38,11 +45,15 @@ const EMPTY_KPIS: PortfolioKpis = {
   totalProjects: 0,
   activeProjects: 0,
   averageProgress: 0,
-  totalContractValue: 0,
+  totalContractValue: null,
+  totalContractValueVat: null,
+  totalContractValueGross: null,
   totalBudgetBaseline: 0,
   totalActualCost: 0,
+  totalActualVat: null,
   totalCommittedCost: 0,
-  totalProjectedMargin: 0,
+  totalCommittedVat: null,
+  totalProjectedMargin: null,
   atRiskProjectsCount: 0,
   overBudgetProjectsCount: 0,
   totalActiveWorkers: 0,
@@ -107,11 +118,15 @@ export function useDashboardData({
   const [state, setState] = useState<{
     tick: number;
     portfolio: PortfolioSummaryData | null;
+    pendingApprovals: PendingApprovalItem[];
+    pendingApprovalsTotal: number;
     error: string | null;
     lastUpdated: Date;
   }>({
     tick: -1,
     portfolio: null,
+    pendingApprovals: [],
+    pendingApprovalsTotal: 0,
     error: null,
     lastUpdated: new Date(),
   });
@@ -122,11 +137,19 @@ export function useDashboardData({
 
     const load = async () => {
       try {
-        const data = await getPortfolioSummary(controller.signal);
+        const [data, pendingRes] = await Promise.all([
+          getPortfolioSummary(controller.signal),
+          getGlobalPendingApprovals(controller.signal).catch(() => ({
+            items: [] as PendingApprovalItem[],
+            total: 0,
+          })),
+        ]);
         if (active && !controller.signal.aborted) {
           setState({
             tick: reloadTick,
             portfolio: data,
+            pendingApprovals: pendingRes.items,
+            pendingApprovalsTotal: pendingRes.total,
             error: null,
             lastUpdated: new Date(),
           });
@@ -136,6 +159,8 @@ export function useDashboardData({
           setState((prev) => ({
             tick: reloadTick,
             portfolio: prev.portfolio,
+            pendingApprovals: prev.pendingApprovals,
+            pendingApprovalsTotal: prev.pendingApprovalsTotal,
             error: getDashboardError(err, isEn),
             lastUpdated: new Date(),
           }));
@@ -207,85 +232,15 @@ export function useDashboardData({
     if (!state.portfolio) return EMPTY_KPIS;
     const isUnfiltered = projectScope === "all" && !query;
     if (isUnfiltered) return state.portfolio.kpis;
-
-    const totalProjects = scopedProjects.length;
-    const activeProjects = scopedProjects.filter((p) => {
-      const s = normalizeText(p.status);
-      return (
-        s.includes("đang thi công") ||
-        s.includes("đang nghiệm thu") ||
-        s.includes("active") ||
-        s.includes("in progress")
-      );
-    }).length;
-    const averageProgress =
-      totalProjects > 0
-        ? Math.round(
-            scopedProjects.reduce((sum, p) => sum + p.progress, 0) /
-              totalProjects,
-          )
-        : 0;
-    const totalContractValue = scopedProjects.reduce(
-      (sum, p) => sum + (p.contractValue ?? 0),
-      0,
-    );
-    const totalBudgetBaseline = scopedProjects.reduce(
-      (sum, p) => sum + p.budgetBaseline,
-      0,
-    );
-    const totalActualCost = scopedProjects.reduce(
-      (sum, p) => sum + p.actualCost,
-      0,
-    );
-    const totalCommittedCost = scopedProjects.reduce(
-      (sum, p) => sum + p.committedCost,
-      0,
-    );
-    const totalProjectedMargin = scopedProjects.reduce(
-      (sum, p) => sum + (p.projectedMargin ?? 0),
-      0,
-    );
-    const atRiskProjectsCount = scopedProjects.filter(
-      (p) => p.healthStatus === "AT_RISK",
-    ).length;
-    const overBudgetProjectsCount = scopedProjects.filter(
-      (p) => p.budgetBaseline > 0 && p.actualCost > p.budgetBaseline,
-    ).length;
-    const totalActiveWorkers = scopedProjects.reduce(
-      (sum, p) => sum + p.activeWorkersCount,
-      0,
-    );
-    const totalLowStockItems = scopedProjects.reduce(
-      (sum, p) => sum + p.lowStockCount,
-      0,
-    );
-    const totalOverPlanMaterials = scopedProjects.reduce(
-      (sum, p) => sum + p.overPlanCount,
-      0,
-    );
-
-    return {
-      totalProjects,
-      activeProjects,
-      averageProgress,
-      totalContractValue,
-      totalBudgetBaseline,
-      totalActualCost,
-      totalCommittedCost,
-      totalProjectedMargin,
-      atRiskProjectsCount,
-      overBudgetProjectsCount,
-      totalActiveWorkers,
-      totalLowStockItems,
-      totalOverPlanMaterials,
-      pendingApprovalCount: state.portfolio.kpis.pendingApprovalCount,
-    };
+    return computeScopedPortfolioKpis(state.portfolio.kpis, scopedProjects);
   }, [state.portfolio, projectScope, query, scopedProjects]);
 
   return {
     portfolio: state.portfolio,
     scopedProjects,
     scopedAlerts,
+    pendingApprovals: state.pendingApprovals,
+    pendingApprovalsTotal: state.pendingApprovalsTotal,
     projectOptions,
     kpis,
     costBySource: state.portfolio?.costBySource ?? EMPTY_COST_BY_SOURCE,

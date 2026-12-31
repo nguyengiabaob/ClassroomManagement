@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { AxiosClient } from "@/shared/axios.client";
+import { parseFinancialApiError } from "./financialApprovalsService";
 import { toProject } from "./projectService";
 import {
   normalizeProjectCostConfig,
@@ -74,7 +75,9 @@ export interface CreateExpenseData {
   allocationId: number;
   milestoneId?: number | null;
   amount: number;
-  status?: ExpenseStatus;
+  subtotalNet?: number;
+  vatAmount?: number;
+  status?: Exclude<ExpenseStatus, "VOIDED">;
   spentDate: string;
   vendor?: string | null;
   description?: string | null;
@@ -82,6 +85,11 @@ export interface CreateExpenseData {
 }
 
 export type UpdateExpenseData = Partial<CreateExpenseData>;
+
+export interface VoidExpenseResult {
+  voidedExpense: ProjectExpenseItem;
+  reversalExpense: ProjectExpenseItem;
+}
 
 const basePath = "/api/project";
 
@@ -387,7 +395,27 @@ export async function deleteProjectExpense(expenseId: number): Promise<void> {
   unwrap(response.data);
 }
 
+export async function voidProjectExpense(
+  projectId: number,
+  expenseId: number,
+  reason: string,
+): Promise<VoidExpenseResult> {
+  const response = await AxiosClient.post<unknown>(
+    `/api/projects/${projectId}/expenses/${expenseId}/void`,
+    { reason: reason.trim() },
+  );
+  const raw = unwrap(response.data) as Record<string, unknown>;
+  return {
+    voidedExpense: normalizeExpense(raw.voidedExpense ?? raw.voided_expense ?? raw),
+    reversalExpense: normalizeExpense(
+      raw.reversalExpense ?? raw.reversal_expense ?? raw,
+    ),
+  };
+}
+
 export function getOverviewError(error: unknown, isEn = false): string {
+  const structured = parseFinancialApiError(error, isEn);
+  if (structured) return structured;
   if (isAxiosError(error)) {
     const status = error.response?.status;
     const message: unknown = error.response?.data?.message;

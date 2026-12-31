@@ -68,6 +68,7 @@ interface LaborSubcontractsPanelProps {
   milestones: ProjectMilestoneItem[];
   approvalRequiredAbove?: number | null;
   canManage: boolean;
+  canApproveAboveThreshold?: boolean;
   isEn: boolean;
   onChanged: () => void;
 }
@@ -79,6 +80,7 @@ export default function LaborSubcontractsPanel({
   milestones,
   approvalRequiredAbove = null,
   canManage,
+  canApproveAboveThreshold = false,
   isEn,
   onChanged,
 }: LaborSubcontractsPanelProps) {
@@ -630,12 +632,15 @@ export default function LaborSubcontractsPanel({
                           const accTransitions =
                             getAllowedPaymentStatusTransitions(acc.status);
                           const needsDirectorApproval =
+                            Boolean(acc.needsDirectorApproval) ||
                             acc.requiresDirectorApproval ||
                             requiresDirectorApprovalForAmount({
                               grossAmount: acc.grossAmount,
                               netPayableAmount: acc.netPayableAmount,
                               approvalRequiredAbove,
                             });
+                          const approveBlockedByDirector =
+                            needsDirectorApproval && !canApproveAboveThreshold;
                           return (
                             <div
                               key={acc.id}
@@ -674,8 +679,8 @@ export default function LaborSubcontractsPanel({
                                         />
                                         <span>
                                           {isEn
-                                            ? "Admin Approval"
-                                            : "Cần ADMIN duyệt"}
+                                            ? "Director (ADMIN) Approval"
+                                            : "Cần Giám đốc (ADMIN) duyệt"}
                                         </span>
                                       </span>
                                     )}
@@ -702,18 +707,20 @@ export default function LaborSubcontractsPanel({
                                       type="button"
                                       size="sm"
                                       variant="outline"
-                                      disabled={accBusy}
+                                      disabled={
+                                        accBusy || approveBlockedByDirector
+                                      }
                                       onClick={() =>
                                         handleAcceptanceStatus(acc, "APPROVED")
                                       }
                                       title={
-                                        needsDirectorApproval
+                                        approveBlockedByDirector
                                           ? isEn
-                                            ? "Requires ADMIN approval"
-                                            : "Cần ADMIN duyệt"
+                                            ? "Director (ADMIN) approval required"
+                                            : "Cần Giám đốc (ADMIN) duyệt"
                                           : undefined
                                       }
-                                      className="h-7 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
+                                      className="h-7 gap-1 border-[#bfdbfe] bg-[#eff6ff] px-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-[#dbeafe] disabled:opacity-45 dark:border-[#1e3a5f] dark:bg-[#132036] dark:text-[#93c5fd]"
                                     >
                                       <Check size={12} aria-hidden="true" />
                                       <span>{isEn ? "Approve" : "Duyệt"}</span>
@@ -724,11 +731,20 @@ export default function LaborSubcontractsPanel({
                                       type="button"
                                       size="sm"
                                       variant="outline"
-                                      disabled={accBusy}
+                                      disabled={
+                                        accBusy || approveBlockedByDirector
+                                      }
+                                      title={
+                                        approveBlockedByDirector
+                                          ? isEn
+                                            ? "Director (ADMIN) approval required"
+                                            : "Cần Giám đốc (ADMIN) duyệt"
+                                          : undefined
+                                      }
                                       onClick={() =>
                                         handleAcceptanceStatus(acc, "PAID")
                                       }
-                                      className="h-7 gap-1 border-[#a7f3d0] bg-[#ecfdf5] px-2 text-[11px] font-semibold text-[#047857] hover:bg-[#d1fae5] dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
+                                      className="h-7 gap-1 border-[#a7f3d0] bg-[#ecfdf5] px-2 text-[11px] font-semibold text-[#047857] hover:bg-[#d1fae5] disabled:opacity-45 dark:border-[#14533c] dark:bg-[#11261e] dark:text-[#6ee7b7]"
                                     >
                                       <CheckCircle2
                                         size={12}

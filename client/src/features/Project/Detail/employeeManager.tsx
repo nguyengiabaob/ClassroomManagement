@@ -34,6 +34,7 @@ import {
   type ProjectMilestoneItem,
 } from "../projectOverviewHelpers";
 import type { ProjectCostConfigData } from "../projectQuotationHelpers";
+import type { ProjectFinancialPermissions } from "../projectPermissionsHelpers";
 import type { ProjectItem } from "../projectService";
 
 type LaborSubTab = "attendance" | "settlements" | "subcontracts";
@@ -45,6 +46,7 @@ interface EmployeeManagerProps {
   allocations?: ProjectBudgetAllocationItem[];
   canManage?: boolean;
   canWrite?: boolean;
+  financialPermissions?: ProjectFinancialPermissions;
   isEn?: boolean;
   onLaborChanged?: () => void;
   onOpenSettings?: () => void;
@@ -57,10 +59,15 @@ export default function EmployeeManager({
   allocations = [],
   canManage = true,
   canWrite = true,
+  financialPermissions,
   isEn = false,
   onLaborChanged,
   onOpenSettings,
 }: EmployeeManagerProps) {
+  const canManageLaborFinancials =
+    financialPermissions?.canManageLaborFinancials ?? canManage;
+  const canApproveAboveThreshold =
+    financialPermissions?.canApproveAboveThreshold ?? false;
   const [month, setMonth] = useState<string>(() => getCurrentYearMonth());
   const [activeSubTab, setActiveSubTab] = useState<LaborSubTab>("attendance");
   const [reloadTick, setReloadTick] = useState(0);
@@ -492,7 +499,8 @@ export default function EmployeeManager({
               milestones={milestones}
               enableSalaryAllocation={enableSalaryAllocation}
               approvalRequiredAbove={effectiveConfig?.approvalRequiredAbove ?? null}
-              canManage={canManage}
+              canManage={canManageLaborFinancials}
+              canApproveAboveThreshold={canApproveAboveThreshold}
               isEn={isEn}
               onChanged={handleChanged}
             />
@@ -505,7 +513,8 @@ export default function EmployeeManager({
               allocations={allocations}
               milestones={milestones}
               approvalRequiredAbove={effectiveConfig?.approvalRequiredAbove ?? null}
-              canManage={canManage}
+              canManage={canManageLaborFinancials}
+              canApproveAboveThreshold={canApproveAboveThreshold}
               isEn={isEn}
               onChanged={handleChanged}
             />

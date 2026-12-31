@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { AxiosClient } from "@/shared/axios.client";
+import { parseFinancialApiError } from "../Project/financialApprovalsService";
 import {
   getCurrentYearMonth,
   normalizeDailyAttendance,
@@ -412,6 +413,8 @@ export async function updateSubcontractAcceptanceStatus(
 }
 
 export function getLaborError(error: unknown, isEn = false): string {
+  const structured = parseFinancialApiError(error, isEn);
+  if (structured) return structured;
   if (isAxiosError(error)) {
     const status = error.response?.status;
     const message: unknown = error.response?.data?.message;

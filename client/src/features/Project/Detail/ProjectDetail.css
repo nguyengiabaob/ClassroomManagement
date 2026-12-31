@@ -1443,6 +1443,13 @@
   color: #475569;
 }
 
+.project-expense-badge.is-voided {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+  text-decoration: line-through;
+}
+
 .project-tasks-milestone-bar {
   padding-top: 10px;
   border-top: 1px solid #eef2f4;

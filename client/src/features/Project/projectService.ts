@@ -2,7 +2,11 @@ import { isAxiosError } from "axios";
 import { AxiosClient } from "@/shared/axios.client";
 import type { NewProjectValues } from "./AddProjectModal";
 import {
+  normalizeFinancialPermissions,
+  normalizeMemberRoles,
   parseMemberIds,
+  type ProjectFinancialPermissions,
+  type ProjectFunctionalRole,
   type ProjectUserOption,
 } from "./projectPermissionsHelpers";
 import type { ProjectProfileCode } from "./projectQuotationHelpers";
@@ -44,6 +48,8 @@ export interface ProjectItem {
   progress: number;
   budget: number;
   contractValue?: number | null;
+  contractValueVat?: number | null;
+  contractValueGross?: number | null;
   currency?: string;
   expectedPersonnel: number;
   startDate?: string | null;
@@ -55,6 +61,8 @@ export interface ProjectItem {
   modifiedBy?: number | null;
   managerIds: number[];
   participantIds: number[];
+  memberRoles?: Record<string, ProjectFunctionalRole>;
+  financialPermissions?: ProjectFinancialPermissions;
   leftLabel: string;
   leftValue: string;
   rightLabel: string;
@@ -119,16 +127,25 @@ export function toProject(value: unknown): ProjectItem {
     return Number.isFinite(number) && number >= 0 ? number : 0;
   };
   const budget = numberValue(row.budget);
-  const rawContractValue = row.contractValue ?? row.contract_value;
-  const parsedContractValue =
-    rawContractValue === null
-      ? null
-      : rawContractValue !== undefined && rawContractValue !== ""
-        ? (() => {
-            const num = Number(rawContractValue);
-            return Number.isFinite(num) && num >= 0 ? num : null;
-          })()
-        : undefined;
+  const parseOptionalMoney = (rawVal: unknown): number | null | undefined => {
+    if (rawVal === null) return null;
+    if (rawVal === undefined || rawVal === "") return undefined;
+    const num = Number(rawVal);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  };
+  const parsedContractValue = parseOptionalMoney(
+    row.contractValue ?? row.contract_value,
+  );
+  const parsedContractValueVat = parseOptionalMoney(
+    row.contractValueVat ?? row.contract_value_vat,
+  );
+  const parsedContractValueGross = parseOptionalMoney(
+    row.contractValueGross ?? row.contract_value_gross,
+  );
+  const memberRoles = normalizeMemberRoles(row.memberRoles ?? row.member_roles);
+  const financialPermissions = normalizeFinancialPermissions(
+    row.financialPermissions ?? row.financial_permissions,
+  );
   const currency =
     typeof row.currency === "string" && row.currency.trim()
       ? row.currency.trim().toUpperCase()
@@ -174,6 +191,8 @@ export function toProject(value: unknown): ProjectItem {
     progress,
     budget,
     contractValue: parsedContractValue,
+    contractValueVat: parsedContractValueVat,
+    contractValueGross: parsedContractValueGross,
     currency,
     expectedPersonnel,
     startDate: toOptionalIsoDate(row.startDate ?? row.start_date),
@@ -188,6 +207,8 @@ export function toProject(value: unknown): ProjectItem {
     modifiedBy,
     managerIds: parseMemberIds(row.managerIds ?? row.manager_ids),
     participantIds: parseMemberIds(row.participantIds ?? row.participant_ids),
+    ...(memberRoles ? { memberRoles } : {}),
+    ...(financialPermissions ? { financialPermissions } : {}),
     leftLabel:
       typeof row.leftLabel === "string" && row.leftLabel.trim()
         ? row.leftLabel
@@ -380,6 +401,17 @@ export async function updateProjectPermissions(
   const response = await AxiosClient.post<unknown>(
     `${basePath}/updateProjectPermissions/${id}`,
     body,
+  );
+  return toProject(unwrap(response.data));
+}
+
+export async function updateProjectMemberRoles(
+  projectId: number,
+  memberRoles: Record<string, ProjectFunctionalRole>,
+): Promise<ProjectItem> {
+  const response = await AxiosClient.post<unknown>(
+    `/api/projects/${projectId}/member-roles`,
+    { memberRoles },
   );
   return toProject(unwrap(response.data));
 }

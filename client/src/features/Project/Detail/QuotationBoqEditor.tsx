@@ -1191,7 +1191,9 @@ export default function QuotationBoqEditor({
               </div>
               <div className="flex items-center justify-between py-2">
                 <dt className="font-medium text-[#1e1c22]">
-                  {isEn ? "Subtotal Before VAT" : "Tổng cộng trước VAT"}
+                  {isEn
+                    ? "Subtotal Before VAT (Net Contract Basis)"
+                    : "Tổng cộng trước VAT (Cơ sở Hợp đồng & P&L)"}
                 </dt>
                 <dd className="font-semibold text-[#1e1c22] tabular-nums">
                   {formatVnd(displayTotals.subtotalBeforeVat)}
@@ -1212,13 +1214,13 @@ export default function QuotationBoqEditor({
             <div>
               <span className="block text-[11.5px] font-semibold uppercase tracking-wide text-[#855f1b]">
                 {isEn
-                  ? "Grand Total (Contract Price)"
-                  : "TỔNG CỘNG BÁO GIÁ (GIÁ BÁN)"}
+                  ? "Grand Total (Gross Incl. VAT)"
+                  : "TỔNG CỘNG BÁO GIÁ (GỒM VAT / GROSS)"}
               </span>
               <span className="text-[11px] text-[#6d4d13]">
                 {isEn
-                  ? "Includes markups & VAT"
-                  : "Đã bao gồm chi phí chung, lợi nhuận và VAT"}
+                  ? `Net contract: ${formatVnd(displayTotals.subtotalBeforeVat)} · VAT: ${formatVnd(displayTotals.vatAmount)}`
+                  : `Trước VAT (Net): ${formatVnd(displayTotals.subtotalBeforeVat)} · VAT: ${formatVnd(displayTotals.vatAmount)}`}
               </span>
             </div>
             <strong className="text-[20px] font-bold text-[#1e1c22] tabular-nums">

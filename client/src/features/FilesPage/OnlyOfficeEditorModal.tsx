@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   Globe,
+  Info,
   Loader2,
   Presentation,
   RefreshCw,
@@ -116,6 +117,8 @@ export interface OnlyOfficeEditorModalProps {
   fileId?: number;
   publicToken?: string;
   initialConfig?: OnlyOfficeConfigResponse | null;
+  isReadOnly?: boolean;
+  readOnlyNotice?: string;
   onClose: () => void;
   onSavedOrClosed?: () => void;
   onSwitchToFallback?: () => void;
@@ -136,6 +139,8 @@ export function OnlyOfficeEditorModal({
   fileId,
   publicToken,
   initialConfig,
+  isReadOnly = false,
+  readOnlyNotice,
   onClose,
   onSavedOrClosed,
   onSwitchToFallback,
@@ -262,10 +267,42 @@ export function OnlyOfficeEditorModal({
             ? (cfg.config.events as Record<string, unknown>)
             : {};
 
+        const baseDoc =
+          cfg.config.document && typeof cfg.config.document === "object"
+            ? (cfg.config.document as Record<string, unknown>)
+            : undefined;
+        const baseDocPerms =
+          baseDoc?.permissions && typeof baseDoc.permissions === "object"
+            ? (baseDoc.permissions as Record<string, unknown>)
+            : undefined;
+        const baseEditorConfig =
+          cfg.config.editorConfig && typeof cfg.config.editorConfig === "object"
+            ? (cfg.config.editorConfig as Record<string, unknown>)
+            : undefined;
+
         const mergedConfig: Record<string, unknown> = {
           width: "100%",
           height: "100%",
           ...cfg.config,
+          ...(isReadOnly && baseDoc
+            ? {
+                document: {
+                  ...baseDoc,
+                  permissions: {
+                    ...(baseDocPerms ?? {}),
+                    edit: false,
+                  },
+                },
+              }
+            : {}),
+          ...(isReadOnly && baseEditorConfig
+            ? {
+                editorConfig: {
+                  ...baseEditorConfig,
+                  mode: "view",
+                },
+              }
+            : {}),
           ...(cfg.token ? { token: cfg.token } : {}),
           events: {
             ...baseEvents,
@@ -320,6 +357,7 @@ export function OnlyOfficeEditorModal({
     initialConfig,
     publicToken,
     fileId,
+    isReadOnly,
     lang,
     containerId,
     destroyCurrentEditor,
@@ -337,7 +375,7 @@ export function OnlyOfficeEditorModal({
       : initialConfig?.configured
         ? initialConfig
         : null;
-  const canEdit = Boolean(activeConfig?.canEdit && !publicToken);
+  const canEdit = Boolean(activeConfig?.canEdit && !publicToken && !isReadOnly);
   const hostLabel = getDocumentServerHostLabel(activeConfig?.documentServerUrl);
 
   const renderDocIcon = () => {
@@ -494,6 +532,22 @@ export function OnlyOfficeEditorModal({
             </button>
           </div>
         </header>
+
+        {/* Read-Only Notice Banner (e.g. ONLYOFFICE Mode A exported quotation) */}
+        {(readOnlyNotice || isReadOnly) && (
+          <div
+            role="status"
+            className="flex shrink-0 items-center gap-2 border-b border-[#e6ce9e] bg-[#fffbeb] px-4 py-2 text-[12px] font-medium text-[#855f1b] sm:px-5"
+          >
+            <Info size={14} className="shrink-0 text-[#b45309]" aria-hidden="true" />
+            <span>
+              {readOnlyNotice ||
+                (isEn
+                  ? "This document is read-only. You can view, print, or download it."
+                  : "Tài liệu ở chế độ chỉ xem (Read-Only). Bạn có thể xem, in hoặc tải xuống.")}
+            </span>
+          </div>
+        )}
 
         {/* Editor Canvas / Loading / Graceful Error State */}
         <div className="relative min-h-0 flex-1 bg-white">

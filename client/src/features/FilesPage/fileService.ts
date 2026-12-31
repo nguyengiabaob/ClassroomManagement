@@ -47,6 +47,8 @@ export interface FileData {
   previewMetaJson?: FilePreviewMeta | string | null;
   conversionStatus?: FileConversionStatus | null;
   conversionError?: string | null;
+  isReadOnly?: boolean;
+  isSuperseded?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -172,6 +174,8 @@ export interface fileItem {
   previewMetaJson?: FilePreviewMeta | null;
   conversionStatus?: FileConversionStatus;
   conversionError?: string | null;
+  isReadOnly?: boolean;
+  isSuperseded?: boolean;
 }
 
 export type FileItem = fileItem;
@@ -617,6 +621,8 @@ export const normalizeFileItem = (
     previewMetaJson: parsePreviewMetaJson(item.previewMetaJson),
     conversionStatus: normalizeConversionStatus(item.conversionStatus),
     conversionError: item.conversionError ?? null,
+    isReadOnly: Boolean(item.isReadOnly),
+    isSuperseded: Boolean(item.isSuperseded),
   };
 };
 

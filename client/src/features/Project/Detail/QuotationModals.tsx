@@ -450,10 +450,12 @@ export function ApplyBaselineModal({
   const [applying, setApplying] = useState(false);
 
   const computed = useMemo(() => computeQuotationTotals(quotation), [quotation]);
-  const contractValue = quotation.grandTotal || computed.grandTotal;
-  const directCost = quotation.directCostTotal || computed.directCostTotal;
   const subtotalBeforeVat =
     quotation.subtotalBeforeVat || computed.subtotalBeforeVat;
+  const vatAmount = quotation.vatAmount ?? computed.vatAmount;
+  const grandTotal = quotation.grandTotal || computed.grandTotal;
+  const contractValue = subtotalBeforeVat;
+  const directCost = quotation.directCostTotal || computed.directCostTotal;
   const selectedBudget =
     budgetBasis === "DIRECT_COST" ? directCost : subtotalBeforeVat;
   const margin = computeTargetMargin(contractValue, selectedBudget);
@@ -510,11 +512,17 @@ export function ApplyBaselineModal({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="rounded-lg border border-[#e6ce9e] bg-[#fdf8ec] p-3">
               <span className="block text-[11px] font-medium text-[#855f1b]">
-                {isEn ? "Contract Value (Sales)" : "Giá trị hợp đồng (Giá bán)"}
+                {isEn
+                  ? "Contract Value (Net Pre-VAT)"
+                  : "Giá trị hợp đồng (Trước VAT / Net)"}
               </span>
               <strong className="mt-1 block text-[15px] font-bold text-[#1e1c22] tabular-nums">
                 {formatVnd(contractValue)}
               </strong>
+              <span className="mt-0.5 block text-[10.5px] text-[#6d4d13] tabular-nums">
+                VAT: {formatVnd(vatAmount)} ·{" "}
+                {isEn ? "Gross:" : "Gồm VAT:"} {formatVnd(grandTotal)}
+              </span>
             </div>
             <div className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff] p-3">
               <span className="block text-[11px] font-medium text-[#1d4ed8]">
