@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import {
+  Calculator,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
+  ExternalLink,
   Loader2,
   ShieldAlert,
   Wrench,
   XCircle,
 } from "lucide-react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -18,10 +21,12 @@ import {
   extractChatErrorMessage,
   rejectAction,
 } from "./chatWorkspaceApi";
+import { extractQuotationLinkFromToolOrApproval } from "./chatWorkspaceHelpers";
 import type { ActionApprovalItem } from "./chatWorkspaceTypes";
 
 interface ActionApprovalCardProps {
   approval: ActionApprovalItem;
+  fallbackProjectId?: number | null;
   onUpdated: (updated: ActionApprovalItem) => void;
 }
 
@@ -41,6 +46,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 export function ActionApprovalCard({
   approval,
+  fallbackProjectId = null,
   onUpdated,
 }: ActionApprovalCardProps) {
   const { language } = useLanguage();
@@ -138,6 +144,16 @@ export function ActionApprovalCard({
     (approval.args !== undefined && approval.args !== null && approval.args !== "");
   const formattedArgs = formatJsonPreview(approval.args);
   const formattedResult = formatJsonPreview(approval.result);
+  const quotationLink =
+    effectiveStatus === "APPROVED"
+      ? extractQuotationLinkFromToolOrApproval({
+          toolName: approval.toolName,
+          args: approval.args,
+          result: approval.result,
+          summary: approval.summary,
+          fallbackProjectId,
+        })
+      : null;
 
   const statusMeta = {
     PENDING: {
@@ -285,14 +301,41 @@ export function ActionApprovalCard({
         </div>
       )}
 
-      {effectiveStatus === "APPROVED" && formattedResult && (
-        <div className="mt-2.5 rounded-lg border border-emerald-200/80 bg-white p-2.5 dark:border-emerald-900/60 dark:bg-zinc-950/70">
-          <p className="mb-1 text-[11.5px] font-semibold text-emerald-800 dark:text-emerald-300">
-            {isEn ? "Execution result" : "Kết quả thực thi"}
-          </p>
-          <pre className="max-h-40 overflow-auto font-mono text-[12px] leading-relaxed text-[#1a1409] dark:text-zinc-200">
-            {formattedResult}
-          </pre>
+      {effectiveStatus === "APPROVED" && (formattedResult || quotationLink) && (
+        <div className="mt-2.5 space-y-2 rounded-lg border border-emerald-200/80 bg-white p-2.5 dark:border-emerald-900/60 dark:bg-zinc-950/70">
+          {quotationLink && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#e6ce9e] bg-[#fdf8ec] px-2.5 py-2 dark:border-[#855f1b]/60 dark:bg-[#2b200c]">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#6d4d13] dark:text-[#deb975]">
+                <Calculator className="size-3.5 shrink-0" />
+                <span>
+                  {quotationLink.quotationCode
+                    ? isEn
+                      ? `Draft ${quotationLink.quotationCode} ready for review`
+                      : `Bản nháp ${quotationLink.quotationCode} đã sẵn sàng`
+                    : isEn
+                      ? "Quotation draft ready for review"
+                      : "Báo giá dự thảo đã sẵn sàng rà soát"}
+                </span>
+              </span>
+              <Link
+                to={quotationLink.url}
+                className="inline-flex items-center gap-1 rounded-md bg-[#2563eb] px-2.5 py-1 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#1d4ed8]"
+              >
+                <span>{isEn ? "Open Quotations" : "Mở tab Báo giá"}</span>
+                <ExternalLink className="size-3 shrink-0" />
+              </Link>
+            </div>
+          )}
+          {formattedResult && (
+            <>
+              <p className="text-[11.5px] font-semibold text-emerald-800 dark:text-emerald-300">
+                {isEn ? "Execution result" : "Kết quả thực thi"}
+              </p>
+              <pre className="max-h-40 overflow-auto font-mono text-[12px] leading-relaxed text-[#1a1409] dark:text-zinc-200">
+                {formattedResult}
+              </pre>
+            </>
+          )}
         </div>
       )}
     </div>

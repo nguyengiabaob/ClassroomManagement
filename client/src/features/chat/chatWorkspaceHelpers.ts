@@ -501,3 +501,117 @@ export function formatRelativeTime(
     month: "2-digit",
   }).format(date);
 }
+
+export const CHAT_PROJECT_FILE_ACCEPT =
+  ".dwg,.dxf,.pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*";
+
+const QUOTATION_TOOL_PATTERN =
+  /quotation|boq|addendum|variation[_-]?order|estimate/i;
+
+function parseMaybeJsonObject(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function readPositiveIntFromRecord(
+  record: Record<string, unknown> | null,
+  keys: string[],
+): number | null {
+  if (!record) return null;
+  for (const key of keys) {
+    const num = Number(record[key]);
+    if (Number.isInteger(num) && num > 0) return num;
+  }
+  const nestedData = parseMaybeJsonObject(record.data ?? record.quotation);
+  if (nestedData) {
+    for (const key of keys) {
+      const num = Number(nestedData[key]);
+      if (Number.isInteger(num) && num > 0) return num;
+    }
+  }
+  return null;
+}
+
+function readStringFromRecord(
+  record: Record<string, unknown> | null,
+  keys: string[],
+): string | undefined {
+  if (!record) return undefined;
+  for (const key of keys) {
+    const val = record[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  const nestedData = parseMaybeJsonObject(record.data ?? record.quotation);
+  if (nestedData) {
+    for (const key of keys) {
+      const val = nestedData[key];
+      if (typeof val === "string" && val.trim()) return val.trim();
+    }
+  }
+  return undefined;
+}
+
+export interface QuotationLinkTarget {
+  projectId: number;
+  quotationCode?: string;
+  url: string;
+}
+
+/**
+ * Extracts a clickable `/projects/:projectId?tab=quotations` target when a quotation-related
+ * MCP tool event or ActionApprovalCard succeeds.
+ */
+export function extractQuotationLinkFromToolOrApproval(input: {
+  toolName?: string | null;
+  args?: unknown;
+  result?: unknown;
+  summary?: string | null;
+  fallbackProjectId?: number | null;
+}): QuotationLinkTarget | null {
+  const toolName = (input.toolName ?? "").trim();
+  const summary = (input.summary ?? "").trim();
+  const isQuotationTool =
+    QUOTATION_TOOL_PATTERN.test(toolName) ||
+    QUOTATION_TOOL_PATTERN.test(summary);
+  if (!isQuotationTool) return null;
+
+  const resultObj = parseMaybeJsonObject(input.result);
+  const argsObj = parseMaybeJsonObject(input.args);
+
+  const projectId =
+    readPositiveIntFromRecord(resultObj, ["projectId", "project_id"]) ??
+    readPositiveIntFromRecord(argsObj, ["projectId", "project_id"]) ??
+    (input.fallbackProjectId &&
+    Number.isInteger(input.fallbackProjectId) &&
+    input.fallbackProjectId > 0
+      ? input.fallbackProjectId
+      : null);
+
+  if (!projectId) return null;
+
+  const quotationCode =
+    readStringFromRecord(resultObj, ["code", "quotationCode", "quotation_code"]) ??
+    readStringFromRecord(argsObj, ["code", "quotationCode"]);
+
+  return {
+    projectId,
+    ...(quotationCode ? { quotationCode } : {}),
+    url: `/projects/${projectId}?tab=quotations`,
+  };
+}
+

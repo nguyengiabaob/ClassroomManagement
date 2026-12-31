@@ -80,7 +80,7 @@ async function refreshAccessToken(): Promise<string | null> {
   return activeRefreshPromise;
 }
 
-async function authorizedFetch(
+export async function authorizedFetch(
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {

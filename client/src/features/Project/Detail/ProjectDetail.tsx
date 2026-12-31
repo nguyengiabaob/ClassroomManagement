@@ -160,10 +160,46 @@ function getProjectStatusTone(status: string, progress: number): StatusTone {
   };
 }
 
+const VALID_PROJECT_TABS: ReadonlySet<ProjectTabId> = new Set([
+  "overview",
+  "quotations",
+  "pnl",
+  "tasks",
+  "materials",
+  "people",
+  "files",
+  "settings",
+]);
+
+function readTabFromSearch(search: string): ProjectTabId | null {
+  const param = new URLSearchParams(search).get("tab")?.trim().toLowerCase();
+  if (param && VALID_PROJECT_TABS.has(param as ProjectTabId)) {
+    return param as ProjectTabId;
+  }
+  return null;
+}
+
 export default function ProjectDetail() {
   const { language } = useLanguage();
   const isEn = language.toLowerCase().startsWith("en");
-  const [activeTab, setActiveTab] = useState<ProjectTabId>("overview");
+  const location = useLocation();
+  const [tabState, setTabState] = useState<{
+    search: string;
+    tab: ProjectTabId;
+  }>(() => ({
+    search: location.search,
+    tab: readTabFromSearch(location.search) ?? "overview",
+  }));
+  const activeTab: ProjectTabId =
+    tabState.search === location.search
+      ? tabState.tab
+      : (readTabFromSearch(location.search) ?? tabState.tab);
+  const setActiveTab = useCallback(
+    (nextTab: ProjectTabId) => {
+      setTabState({ search: location.search, tab: nextTab });
+    },
+    [location.search],
+  );
   const { projectId } = useParams<{ projectId: string }>();
   const [milestoneFilterState, setMilestoneFilterState] = useState<{
     projectId: string;
@@ -253,7 +289,6 @@ export default function ProjectDetail() {
     [isEn],
   );
 
-  const location = useLocation();
   const stateProject = useMemo(() => {
     const raw = (location.state as { project?: unknown } | null)?.project;
     if (!raw || typeof raw !== "object") return undefined;

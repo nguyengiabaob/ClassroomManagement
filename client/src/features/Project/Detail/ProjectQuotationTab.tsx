@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Send,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Upload,
   Wrench,
@@ -58,6 +59,7 @@ import {
   type QuotationStatus,
   type QuotationTemplateData,
 } from "../projectQuotationService";
+import QuotationAiWizardModal from "./QuotationAiWizardModal";
 import QuotationBoqEditor from "./QuotationBoqEditor";
 import QuotationImportModal from "./QuotationImportModal";
 import {
@@ -173,6 +175,7 @@ export default function ProjectQuotationTab({
   const [actionBusy, setActionBusy] = useState<string | null>(null);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [aiWizardOpen, setAiWizardOpen] = useState(false);
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -590,14 +593,29 @@ export default function ProjectQuotationTab({
             </div>
 
             {canEditQuotations && (
-              <Button
-                type="button"
-                onClick={() => setCreateModalOpen(true)}
-                className="h-9 shrink-0 gap-1.5 bg-[var(--action)] px-4 text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
-              >
-                <Plus size={14} aria-hidden="true" />
-                <span>{isEn ? "Custom Quotation" : "Tạo báo giá tùy chỉnh"}</span>
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAiWizardOpen(true)}
+                  className="h-9 gap-1.5 border-[#b88d3e] bg-[#fdf8ec] px-3.5 text-xs font-semibold text-[#855f1b] hover:bg-[#f6ebd5] dark:border-[#855f1b] dark:bg-[#2b200c] dark:text-[#deb975]"
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span>
+                    {isEn
+                      ? "Create with AI (DWG / Docs)"
+                      : "Tạo bằng AI (DWG / Tài liệu)"}
+                  </span>
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setCreateModalOpen(true)}
+                  className="h-9 shrink-0 gap-1.5 bg-[var(--action)] px-4 text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  <span>{isEn ? "Custom Quotation" : "Tạo báo giá tùy chỉnh"}</span>
+                </Button>
+              </div>
             )}
           </div>
 
@@ -674,6 +692,28 @@ export default function ProjectQuotationTab({
             }}
           />
         )}
+
+        {aiWizardOpen && (
+          <QuotationAiWizardModal
+            open={aiWizardOpen}
+            onOpenChange={setAiWizardOpen}
+            projectId={project.id}
+            projectName={project.name}
+            costConfig={costConfig}
+            quotations={quotations}
+            activeDraft={null}
+            canEditDraft={false}
+            isEn={isEn}
+            onCreatedOrImported={(created) => {
+              setQuotations((prev) => [created, ...prev]);
+              setSelectedId(created.id);
+              setServerDetail(created);
+              setDraft(created);
+              setIsDirty(false);
+              onOverviewChanged();
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -702,14 +742,29 @@ export default function ProjectQuotationTab({
           </div>
 
           {canEditQuotations && (
-            <Button
-              type="button"
-              onClick={() => setCreateModalOpen(true)}
-              className="h-8.5 gap-1.5 bg-[var(--action)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
-            >
-              <FilePlus2 size={14} aria-hidden="true" />
-              <span>{isEn ? "New Quotation" : "Tạo báo giá mới"}</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAiWizardOpen(true)}
+                className="h-8.5 gap-1.5 border-[#b88d3e] bg-[#fdf8ec] px-3 text-xs font-semibold text-[#855f1b] hover:bg-[#f6ebd5] dark:border-[#855f1b] dark:bg-[#2b200c] dark:text-[#deb975]"
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                <span>
+                  {isEn
+                    ? "Create with AI (DWG / Docs)"
+                    : "Tạo bằng AI (DWG / Tài liệu)"}
+                </span>
+              </Button>
+              <Button
+                type="button"
+                onClick={() => setCreateModalOpen(true)}
+                className="h-8.5 gap-1.5 bg-[var(--action)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
+              >
+                <FilePlus2 size={14} aria-hidden="true" />
+                <span>{isEn ? "New Quotation" : "Tạo báo giá mới"}</span>
+              </Button>
+            </div>
           )}
         </div>
 
@@ -931,6 +986,25 @@ export default function ProjectQuotationTab({
                   </Button>
                 )}
 
+              {/* AI Quotation / Addendum Wizard (DWG / Documents) */}
+              {(canEditQuotations || canEditDraft) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={Boolean(actionBusy)}
+                  onClick={() => setAiWizardOpen(true)}
+                  className="h-8 gap-1.5 border-[#b88d3e] bg-[#fdf8ec] text-[12px] font-semibold text-[#855f1b] hover:bg-[#f6ebd5] dark:border-[#855f1b] dark:bg-[#2b200c] dark:text-[#deb975]"
+                >
+                  <Sparkles size={13} aria-hidden="true" />
+                  <span>
+                    {isEn
+                      ? "Create with AI (DWG / Docs)"
+                      : "Tạo bằng AI (DWG / Tài liệu)"}
+                  </span>
+                </Button>
+              )}
+
               {/* Import BOQ from Excel (.xlsx) — Mode A */}
               <Button
                 type="button"
@@ -1137,6 +1211,25 @@ export default function ProjectQuotationTab({
           isEn={isEn}
           onImported={(updated) => {
             syncUpdatedDetail(updated);
+            onOverviewChanged();
+          }}
+        />
+      )}
+
+      {aiWizardOpen && (
+        <QuotationAiWizardModal
+          open={aiWizardOpen}
+          onOpenChange={setAiWizardOpen}
+          projectId={project.id}
+          projectName={project.name}
+          costConfig={costConfig}
+          quotations={quotations}
+          activeDraft={activeDraft}
+          canEditDraft={canEditDraft}
+          isEn={isEn}
+          onCreatedOrImported={(result) => {
+            syncUpdatedDetail(result);
+            setSelectedId(result.id);
             onOverviewChanged();
           }}
         />

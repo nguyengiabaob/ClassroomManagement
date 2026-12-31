@@ -11,16 +11,20 @@ import {
 import {
   AlertCircle,
   ArrowUp,
+  Calculator,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
+  FolderKanban,
   Globe,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   Loader2,
   MessageSquare,
   PanelLeft,
@@ -34,6 +38,7 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Upload,
   Wrench,
   X,
   Zap,
@@ -50,7 +55,15 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  extractFileList,
+  getFiles,
+  normalizeFileItem,
+  uploadFiles,
+  type FileItem,
+} from "@/features/FilesPage/fileService";
 import { useLanguage } from "@/features/Language/LanguageContext";
+import { getProjects, type ProjectItem } from "@/features/Project/projectService";
 import { cn } from "@/lib/utils";
 import { ActionApprovalCard } from "./ActionApprovalCard";
 import { ApiKeyVaultDialog } from "./ApiKeyVaultDialog";
@@ -66,9 +79,11 @@ import {
   updateThread,
 } from "./chatWorkspaceApi";
 import {
+  CHAT_PROJECT_FILE_ACCEPT,
   classifyChatError,
   DEFAULT_MCP_BUILT_IN,
   DEFAULT_PROVIDER_CATALOG,
+  extractQuotationLinkFromToolOrApproval,
   formatFileSize,
   formatRelativeTime,
   getModelLabel,
@@ -215,12 +230,55 @@ async function copyMessageText(text: string): Promise<boolean> {
   }
 }
 
+const PROJECT_CONTEXT_PRESETS: Record<
+  ChatLanguage,
+  Array<{ label: string; prompt: string }>
+> = {
+  vi: [
+    {
+      label: "Bóc tách DWG thành Báo giá nháp",
+      prompt:
+        "Hãy phân tích các bản vẽ/tài liệu đính kèm của dự án và bóc tách khối lượng thành bảng Báo giá nháp (DRAFT BOQ) kèm đơn giá tham chiếu.",
+    },
+    {
+      label: "Tạo Phụ lục phát sinh",
+      prompt:
+        "Dựa trên tài liệu đính kèm và báo giá hiện có của dự án, hãy lập Phụ lục phát sinh (Variation Order) nháp với các hạng mục thay đổi/bổ sung.",
+    },
+  ],
+  en: [
+    {
+      label: "Extract DWG to Draft Quotation",
+      prompt:
+        "Analyze the attached project drawings/documents and extract quantities into a structured DRAFT BOQ quotation with reference unit rates.",
+    },
+    {
+      label: "Create Variation Order / Addendum",
+      prompt:
+        "Based on the attached project files and existing quotation, draft a Variation Order / Addendum listing the added or revised work items.",
+    },
+  ],
+};
+
+function getProjectFileFormatTag(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".dwg")) return "DWG";
+  if (lower.endsWith(".dxf")) return "DXF";
+  if (lower.endsWith(".pdf")) return "PDF";
+  if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) return "XLSX";
+  if (lower.endsWith(".csv")) return "CSV";
+  if (/\.(png|jpe?g|webp|gif)$/i.test(lower)) return "IMG";
+  return "FILE";
+}
+
 function ToolEventsPanel({
   events,
   isEn,
+  fallbackProjectId = null,
 }: {
   events: ToolEvent[];
   isEn: boolean;
+  fallbackProjectId?: number | null;
 }) {
   const hasRunning = events.some((item) => item.status === "running");
   const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
@@ -233,6 +291,26 @@ function ToolEventsPanel({
   const errorCount = events.filter((e) => e.status === "error").length;
   const allWebSearch = events.every((e) => e.toolName === "web_search");
   const hasWebSearch = events.some((e) => e.toolName === "web_search");
+
+  const quotationLinks = useMemo(() => {
+    const map = new Map<string, { url: string; quotationCode?: string }>();
+    for (const evt of events) {
+      if (evt.status !== "done") continue;
+      const target = extractQuotationLinkFromToolOrApproval({
+        toolName: evt.toolName,
+        args: evt.args,
+        summary: evt.summary,
+        fallbackProjectId,
+      });
+      if (target && !map.has(target.url)) {
+        map.set(target.url, {
+          url: target.url,
+          quotationCode: target.quotationCode,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [events, fallbackProjectId]);
 
   const headerLabel = allWebSearch
     ? isEn
@@ -277,6 +355,39 @@ function ToolEventsPanel({
           <ChevronRight className="size-3.5 shrink-0" />
         )}
       </button>
+
+      {quotationLinks.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ece7dc] bg-[#fdf8ec]/85 px-3 py-2 dark:border-border dark:bg-[#2b200c]/55">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#6d4d13] dark:text-[#deb975]">
+            <Calculator className="size-3.5 shrink-0" />
+            <span>
+              {isEn
+                ? "Quotation tool completed"
+                : "Công cụ báo giá đã hoàn tất"}
+            </span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {quotationLinks.map((item) => (
+              <Link
+                key={item.url}
+                to={item.url}
+                className="inline-flex items-center gap-1 rounded-md bg-[#2563eb] px-2.5 py-1 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#1d4ed8]"
+              >
+                <span>
+                  {item.quotationCode
+                    ? isEn
+                      ? `Open ${item.quotationCode}`
+                      : `Mở ${item.quotationCode}`
+                    : isEn
+                      ? "Open Project Quotations"
+                      : "Mở tab Báo giá dự án"}
+                </span>
+                <ExternalLink className="size-3 shrink-0" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {isOpen && (
         <div className="divide-y divide-[#ece7dc] border-t border-[#ece7dc] dark:divide-border dark:border-border">
@@ -739,6 +850,20 @@ export default function ChatPage() {
   const [pendingAttachments, setPendingAttachments] = useState<
     PendingAttachment[]
   >([]);
+  // Project & Project-File context picker state
+  const [projectsList, setProjectsList] = useState<ProjectItem[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+  const [projectFilesList, setProjectFilesList] = useState<FileItem[]>([]);
+  const [projectFilesLoading, setProjectFilesLoading] = useState(false);
+  const [projectFileSearch, setProjectFileSearch] = useState("");
+  const [selectedProjectFileIds, setSelectedProjectFileIds] = useState<number[]>([]);
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [uploadingProjectFiles, setUploadingProjectFiles] = useState(false);
+  const projectPickerRef = useRef<HTMLDivElement | null>(null);
+  const projectUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const projectFilesReqIdRef = useRef(0);
+
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(
     null,
@@ -952,6 +1077,165 @@ export default function ChatPage() {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [modelPickerOpen]);
+
+  // Close project context picker on outside click or Escape
+  useEffect(() => {
+    if (!projectPickerOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        projectPickerRef.current &&
+        !projectPickerRef.current.contains(event.target as Node)
+      ) {
+        setProjectPickerOpen(false);
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProjectPickerOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [projectPickerOpen]);
+
+  const handleToggleProjectPicker = () => {
+    const nextOpen = !projectPickerOpen;
+    setProjectPickerOpen(nextOpen);
+    if (nextOpen && projectsList.length === 0 && !projectsLoading) {
+      setProjectsLoading(true);
+      void getProjects()
+        .then((res) => {
+          setProjectsList(res.data);
+        })
+        .catch(() => {
+          // Non-blocking
+        })
+        .finally(() => {
+          setProjectsLoading(false);
+        });
+    }
+  };
+
+  const activeContextProject = useMemo(
+    () => projectsList.find((p) => p.id === selectedProjectId) ?? null,
+    [projectsList, selectedProjectId],
+  );
+
+  const selectedProjectFiles = useMemo(
+    () =>
+      selectedProjectFileIds
+        .map((id) => projectFilesList.find((f) => f.id === id))
+        .filter((f): f is FileItem => Boolean(f)),
+    [selectedProjectFileIds, projectFilesList],
+  );
+
+  const filteredProjectContextFiles = useMemo(() => {
+    const q = projectFileSearch.trim().toLowerCase();
+    if (!q) return projectFilesList;
+    return projectFilesList.filter(
+      (file) =>
+        file.name.toLowerCase().includes(q) ||
+        (file.originalName ?? "").toLowerCase().includes(q),
+    );
+  }, [projectFilesList, projectFileSearch]);
+
+  const handleSelectContextProject = (nextId: number | null) => {
+    projectFilesReqIdRef.current += 1;
+    const reqId = projectFilesReqIdRef.current;
+    setSelectedProjectId(nextId);
+    setSelectedProjectFileIds([]);
+    setProjectFileSearch("");
+    setProjectFilesList([]);
+
+    if (!nextId) {
+      setProjectFilesLoading(false);
+      return;
+    }
+
+    setProjectFilesLoading(true);
+    void getFiles({ projectId: nextId, pageSize: 100 })
+      .then((res) => {
+        if (projectFilesReqIdRef.current !== reqId) return;
+        const items = extractFileList(res.data).filter(
+          (f) => f.kind !== "folder" && f.id > 0,
+        );
+        setProjectFilesList(items);
+      })
+      .catch(() => {
+        if (projectFilesReqIdRef.current === reqId) {
+          setProjectFilesList([]);
+        }
+      })
+      .finally(() => {
+        if (projectFilesReqIdRef.current === reqId) {
+          setProjectFilesLoading(false);
+        }
+      });
+  };
+
+  const handleToggleProjectContextFile = (fileId: number) => {
+    setSelectedProjectFileIds((prev) =>
+      prev.includes(fileId)
+        ? prev.filter((id) => id !== fileId)
+        : [...prev, fileId],
+    );
+  };
+
+  const handleUploadProjectContextFiles = async (files: FileList | File[]) => {
+    if (!selectedProjectId) return;
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+
+    setUploadingProjectFiles(true);
+    try {
+      const responses = await uploadFiles(arr, { projectId: selectedProjectId });
+      const uploaded = responses
+        .map((res) => {
+          const payload =
+            res.data &&
+            typeof res.data === "object" &&
+            "data" in res.data &&
+            (res.data as { data?: unknown }).data
+              ? (res.data as { data: Record<string, unknown> }).data
+              : (res.data as unknown as Record<string, unknown>);
+          return normalizeFileItem(payload);
+        })
+        .filter((item) => item.id > 0);
+
+      if (uploaded.length > 0) {
+        setProjectFilesList((prev) => {
+          const existing = new Set(prev.map((f) => f.id));
+          return [...uploaded.filter((u) => !existing.has(u.id)), ...prev];
+        });
+        setSelectedProjectFileIds((prev) =>
+          Array.from(new Set([...prev, ...uploaded.map((u) => u.id)])),
+        );
+        toast.success(
+          isEn
+            ? `Uploaded & attached ${uploaded.length} project file(s).`
+            : `Đã tải lên dự án & đính kèm ${uploaded.length} tệp.`,
+        );
+      }
+    } catch (error) {
+      toast.error(
+        extractChatErrorMessage(
+          error,
+          isEn
+            ? "Could not upload files to project."
+            : "Không thể tải tệp lên dự án.",
+        ),
+      );
+    } finally {
+      setUploadingProjectFiles(false);
+      if (projectUploadInputRef.current) {
+        projectUploadInputRef.current.value = "";
+      }
+    }
+  };
 
   // Abort active stream on unmount
   useEffect(() => {
@@ -1305,6 +1589,10 @@ export default function ChatPage() {
     }
 
     const attachmentsToSend = [...pendingAttachments];
+    const projectFilesToSend = [...selectedProjectFiles];
+    const projectIdToSend = selectedProjectId ?? undefined;
+    const fileIdsToSend =
+      selectedProjectFileIds.length > 0 ? [...selectedProjectFileIds] : undefined;
     const nowIso = new Date().toISOString();
     const userMsgId = nextLocalMessageId("local-user");
     const assistantTempId = nextLocalMessageId("local-assistant");
@@ -1319,6 +1607,13 @@ export default function ChatPage() {
               name,
               mimeType,
               size,
+            }))
+          : undefined,
+      projectFiles:
+        projectFilesToSend.length > 0
+          ? projectFilesToSend.map((f) => ({
+              id: f.id,
+              name: f.originalName || f.name,
             }))
           : undefined,
       createdAt: nowIso,
@@ -1369,6 +1664,8 @@ export default function ChatPage() {
                   dataBase64,
                 }))
               : undefined,
+          projectId: projectIdToSend,
+          fileIds: fileIdsToSend,
         },
         {
           onMeta: (meta) => {
@@ -2160,6 +2457,22 @@ export default function ChatPage() {
                               </div>
                             )}
 
+                            {msg.projectFiles && msg.projectFiles.length > 0 && (
+                              <div className="mb-2 flex flex-wrap gap-1.5">
+                                {msg.projectFiles.map((pf) => (
+                                  <span
+                                    key={`pf-${pf.id}`}
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-[#e6ce9e] bg-white/90 px-2 py-0.5 text-[11px] font-medium text-[#6d4d13] dark:border-[#855f1b]/60 dark:bg-zinc-900 dark:text-[#deb975]"
+                                  >
+                                    <Layers className="size-3 shrink-0" />
+                                    <span className="max-w-[180px] truncate">
+                                      {pf.name}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
                             {msg.content && (
                               <p className="break-words whitespace-pre-wrap">
                                 {msg.content}
@@ -2188,6 +2501,7 @@ export default function ChatPage() {
                           <ToolEventsPanel
                             events={msg.toolEvents}
                             isEn={isEn}
+                            fallbackProjectId={selectedProjectId}
                           />
                         )}
 
@@ -2250,6 +2564,7 @@ export default function ChatPage() {
                       <ActionApprovalCard
                         key={approval.id}
                         approval={approval}
+                        fallbackProjectId={selectedProjectId}
                         onUpdated={(updated) =>
                           setApprovals((prev) => upsertApproval(prev, updated))
                         }
@@ -2368,6 +2683,87 @@ export default function ChatPage() {
         {/* Composer Bar */}
         <footer className="shrink-0 border-t border-[#ece7dc] bg-white px-3 py-3 sm:px-6 dark:border-border dark:bg-card">
           <div className="mx-auto w-full max-w-[820px]">
+            {/* Attached Project & Project Files Context Bar + Quick Presets */}
+            {(activeContextProject || selectedProjectFiles.length > 0) && (
+              <div className="mb-2 space-y-1.5 rounded-xl border border-[#e6ce9e] bg-[#fdf8ec]/75 px-3 py-2 dark:border-[#855f1b]/50 dark:bg-[#2b200c]/45">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeContextProject && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[#d6b779] bg-white px-2 py-0.5 text-[11.5px] font-semibold text-[#6d4d13] dark:border-[#855f1b]/70 dark:bg-zinc-900 dark:text-[#deb975]">
+                      <FolderKanban className="size-3.5 shrink-0" />
+                      <span className="max-w-[200px] truncate">
+                        {activeContextProject.projectCode} · {activeContextProject.name}
+                      </span>
+                      <Link
+                        to={`/projects/${activeContextProject.id}?tab=quotations`}
+                        title={
+                          isEn
+                            ? "Open Project Quotations & BOQ"
+                            : "Mở tab Báo giá & Dự toán dự án"
+                        }
+                        className="rounded p-0.5 text-[#2563eb] hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/50"
+                      >
+                        <ExternalLink className="size-3" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectContextProject(null)}
+                        aria-label={isEn ? "Clear project context" : "Bỏ chọn dự án"}
+                        className="rounded p-0.5 hover:bg-black/10"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  )}
+
+                  {selectedProjectFiles.map((file) => {
+                    const displayName = file.originalName || file.name;
+                    const tag = getProjectFileFormatTag(displayName);
+                    return (
+                      <span
+                        key={`ctx-file-${file.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#e6e2d8] bg-white px-2 py-0.5 text-[11.5px] font-medium text-[#1a1409] dark:border-border dark:bg-card dark:text-foreground"
+                      >
+                        <span className="rounded bg-[#f6ebd5] px-1 py-0.2 text-[10px] font-bold text-[#855f1b] dark:bg-[#2b200c] dark:text-[#deb975]">
+                          {tag}
+                        </span>
+                        <span className="max-w-[160px] truncate">{displayName}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleProjectContextFile(file.id)}
+                          aria-label={isEn ? `Detach ${displayName}` : `Gỡ ${displayName}`}
+                          className="rounded p-0.5 text-[#6b6b6b] hover:bg-black/10 dark:text-muted-foreground"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {/* Quick Quotation / Addendum Prompt Presets */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-[11px] font-medium text-[#7a6b52] dark:text-muted-foreground">
+                    {isEn ? "Quick prompts:" : "Gợi ý nhanh:"}
+                  </span>
+                  {PROJECT_CONTEXT_PRESETS[chatLang].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      disabled={isStreaming}
+                      onClick={() => {
+                        setComposerText(preset.prompt);
+                        textareaRef.current?.focus();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#e6ce9e] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#6d4d13] transition-colors hover:border-[#b88d3e] hover:bg-[#f6ebd5]/60 dark:border-[#855f1b]/60 dark:bg-zinc-900 dark:text-[#deb975] dark:hover:bg-[#2b200c]"
+                    >
+                      <Sparkles className="size-2.5 shrink-0" />
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {pendingAttachments.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-2">
                 {pendingAttachments.map((att) => (
@@ -2407,7 +2803,7 @@ export default function ChatPage() {
               </div>
             )}
 
-            <div className="flex items-end gap-2 rounded-xl border border-[#d9d4c7] bg-[#faf8f4]/70 p-2 transition-colors focus-within:border-[#b88d3e] focus-within:bg-white dark:border-input dark:bg-background">
+            <div className="relative flex items-end gap-2 rounded-xl border border-[#d9d4c7] bg-[#faf8f4]/70 p-2 transition-colors focus-within:border-[#b88d3e] focus-within:bg-white dark:border-input dark:bg-background">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -2437,6 +2833,221 @@ export default function ChatPage() {
               >
                 <Paperclip className="size-4" />
               </Button>
+
+              {/* Project & Project-Files Picker Popover */}
+              <div ref={projectPickerRef} className="relative shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isStreaming}
+                  onClick={handleToggleProjectPicker}
+                  aria-expanded={projectPickerOpen}
+                  title={
+                    isEn
+                      ? "Attach Project & DWG/PDF/Excel files"
+                      : "Chọn Dự án & tệp bản vẽ DWG/PDF/Excel"
+                  }
+                  className={cn(
+                    "h-8.5 gap-1.5 px-2 text-[12px] font-medium",
+                    selectedProjectId
+                      ? "border border-[#e6ce9e] bg-[#fdf8ec] text-[#6d4d13] hover:bg-[#f6ebd5] dark:border-[#855f1b]/60 dark:bg-[#2b200c] dark:text-[#deb975]"
+                      : "text-[#5d5f60] hover:bg-[#f6ebd5] hover:text-[#6d4d13] dark:text-muted-foreground dark:hover:bg-muted",
+                  )}
+                >
+                  <FolderKanban className="size-4 shrink-0" />
+                  <span className="hidden max-w-[110px] truncate sm:inline">
+                    {activeContextProject
+                      ? activeContextProject.projectCode
+                      : isEn
+                        ? "Project"
+                        : "Dự án"}
+                  </span>
+                  {selectedProjectFileIds.length > 0 && (
+                    <span className="rounded-full bg-[#855f1b] px-1.5 py-0.2 text-[10px] font-bold text-white tabular-nums dark:bg-[#deb975] dark:text-[#1a1409]">
+                      {selectedProjectFileIds.length}
+                    </span>
+                  )}
+                </Button>
+
+                {projectPickerOpen && (
+                  <div className="absolute bottom-full left-0 z-40 mb-2 w-[360px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#e6e2d8] bg-white shadow-[0_14px_34px_-10px_rgba(26,20,9,0.22)] dark:border-border dark:bg-popover">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#ece7dc] bg-[#fcfbf8] px-3 py-2.5 dark:border-border dark:bg-card">
+                      <span className="text-[12.5px] font-semibold text-[#1a1409] dark:text-foreground">
+                        {isEn
+                          ? "Project & Files Context (DWG / Docs)"
+                          : "Ngữ cảnh Dự án & Tệp (DWG / Tài liệu)"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setProjectPickerOpen(false)}
+                        aria-label={isEn ? "Close picker" : "Đóng"}
+                        className="rounded p-1 text-[#6b6b6b] hover:bg-black/5 dark:text-muted-foreground"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-3 p-3">
+                      {/* Project Selector */}
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="chat-project-context-select"
+                          className="text-[11.5px] font-medium text-[#5d5f60] dark:text-muted-foreground"
+                        >
+                          {isEn ? "Active project" : "Chọn dự án"}
+                        </label>
+                        {projectsLoading ? (
+                          <div className="flex items-center gap-2 py-1.5 text-xs text-[#64748b]">
+                            <Loader2 className="size-3.5 animate-spin" />
+                            <span>{isEn ? "Loading projects..." : "Đang tải dự án..."}</span>
+                          </div>
+                        ) : (
+                          <select
+                            id="chat-project-context-select"
+                            value={selectedProjectId ?? ""}
+                            onChange={(e) =>
+                              handleSelectContextProject(
+                                e.target.value ? Number(e.target.value) : null,
+                              )
+                            }
+                            className="h-8.5 w-full rounded-lg border border-[#d9d4c7] bg-white px-2.5 text-xs text-[#1a1409] outline-none focus:border-[#b88d3e] dark:border-border dark:bg-background dark:text-foreground"
+                          >
+                            <option value="">
+                              {isEn ? "— None (general workspace) —" : "— Không chọn dự án —"}
+                            </option>
+                            {projectsList.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.projectCode} — {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      {/* Project Files Selection + Direct Upload */}
+                      {selectedProjectId && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11.5px] font-medium text-[#5d5f60] dark:text-muted-foreground">
+                              {isEn
+                                ? `Project files (${selectedProjectFileIds.length} selected)`
+                                : `Tệp dự án (đã chọn ${selectedProjectFileIds.length})`}
+                            </span>
+                            <div>
+                              <input
+                                ref={projectUploadInputRef}
+                                type="file"
+                                multiple
+                                accept={CHAT_PROJECT_FILE_ACCEPT}
+                                onChange={(e) => {
+                                  if (e.target.files) {
+                                    void handleUploadProjectContextFiles(e.target.files);
+                                  }
+                                }}
+                                className="sr-only"
+                              />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={uploadingProjectFiles}
+                                onClick={() => projectUploadInputRef.current?.click()}
+                                className="h-7 gap-1 border-[#b88d3e] bg-[#fdf8ec] px-2 text-[11px] font-semibold text-[#855f1b] hover:bg-[#f6ebd5] dark:border-[#855f1b] dark:bg-[#2b200c] dark:text-[#deb975]"
+                              >
+                                {uploadingProjectFiles ? (
+                                  <Loader2 className="size-3 animate-spin" />
+                                ) : (
+                                  <Upload className="size-3" />
+                                )}
+                                <span>{isEn ? "Upload DWG/Doc" : "Tải tệp lên DA"}</span>
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className="relative">
+                            <Search
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#7a6b52] dark:text-muted-foreground"
+                            />
+                            <Input
+                              type="search"
+                              value={projectFileSearch}
+                              onChange={(e) => setProjectFileSearch(e.target.value)}
+                              placeholder={
+                                isEn ? "Filter DWG, DXF, PDF, XLSX..." : "Tìm DWG, DXF, PDF, XLSX..."
+                              }
+                              className="h-8 bg-white pl-8 text-xs dark:bg-background"
+                            />
+                          </div>
+
+                          {projectFilesLoading ? (
+                            <div className="flex items-center gap-2 py-4 text-xs text-[#64748b]">
+                              <Loader2 className="size-3.5 animate-spin" />
+                              <span>{isEn ? "Loading files..." : "Đang tải tệp..."}</span>
+                            </div>
+                          ) : filteredProjectContextFiles.length === 0 ? (
+                            <p className="rounded-lg border border-[#ece7dc] bg-[#faf8f4] px-3 py-3 text-center text-[11.5px] text-[#64748b] dark:border-border dark:bg-muted/30 dark:text-muted-foreground">
+                              {isEn
+                                ? "No files found in this project yet. Upload one above."
+                                : "Dự án chưa có tệp nào phù hợp. Nhấn Tải tệp lên DA ở trên."}
+                            </p>
+                          ) : (
+                            <div className="max-h-[180px] divide-y divide-[#f1f0ec] overflow-y-auto rounded-lg border border-[#e6e4de] dark:divide-border dark:border-border">
+                              {filteredProjectContextFiles.map((file) => {
+                                const checked = selectedProjectFileIds.includes(file.id);
+                                const displayName = file.originalName || file.name;
+                                const tag = getProjectFileFormatTag(displayName);
+                                return (
+                                  <button
+                                    key={file.id}
+                                    type="button"
+                                    onClick={() => handleToggleProjectContextFile(file.id)}
+                                    className={cn(
+                                      "flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[12px] transition-colors",
+                                      checked
+                                        ? "bg-[#fdf8ec] dark:bg-[#2b200c]/55"
+                                        : "hover:bg-[#faf8f4] dark:hover:bg-muted/40",
+                                    )}
+                                  >
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <span
+                                        className={cn(
+                                          "grid size-3.5 shrink-0 place-items-center rounded border",
+                                          checked
+                                            ? "border-[#855f1b] bg-[#855f1b] text-white dark:border-[#deb975] dark:bg-[#deb975] dark:text-[#1a1409]"
+                                            : "border-[#cbd5e1] bg-white dark:border-zinc-600 dark:bg-zinc-900",
+                                        )}
+                                      >
+                                        {checked && <Check className="size-2.5" />}
+                                      </span>
+                                      {tag === "XLSX" || tag === "CSV" ? (
+                                        <FileSpreadsheet className="size-3.5 shrink-0 text-emerald-600" />
+                                      ) : tag === "DWG" || tag === "DXF" ? (
+                                        <Layers className="size-3.5 shrink-0 text-[#855f1b] dark:text-[#deb975]" />
+                                      ) : tag === "IMG" ? (
+                                        <ImageIcon className="size-3.5 shrink-0 text-[#64748b]" />
+                                      ) : (
+                                        <FileText className="size-3.5 shrink-0 text-[#2563eb]" />
+                                      )}
+                                      <span className="truncate font-medium text-[#1a1409] dark:text-foreground">
+                                        {displayName}
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0 text-[10.5px] text-[#64748b] tabular-nums dark:text-muted-foreground">
+                                      {tag} · {file.size}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <textarea
                 ref={textareaRef}

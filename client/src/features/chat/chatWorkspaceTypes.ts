@@ -115,11 +115,17 @@ export interface ChatSourceItem {
   url: string;
 }
 
+export interface ChatProjectFileRef {
+  id: number;
+  name: string;
+}
+
 export interface ChatMessageItem {
   id: string;
   role: "user" | "assistant";
   content: string;
   attachments?: ChatAttachmentMeta[];
+  projectFiles?: ChatProjectFileRef[];
   toolEvents?: ToolEvent[];
   sources?: ChatSourceItem[];
   createdAt: string;
@@ -171,6 +177,8 @@ export interface StreamChatRequest {
   executionMode: ExecutionMode;
   language: ChatLanguage;
   attachments?: ChatAttachmentInput[];
+  projectId?: number;
+  fileIds?: number[];
 }
 
 export interface SseMetaEvent {
