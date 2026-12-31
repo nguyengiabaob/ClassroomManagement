@@ -64,6 +64,7 @@ export interface QuotationAiExtractionFileSummary {
   textsCount?: number;
   pagesCount?: number;
   sheetsCount?: number;
+  rowsCount?: number;
   warnings?: string[];
 }
 
@@ -240,36 +241,73 @@ export function normalizeExtractionSummary(
     .filter((entry): entry is Record<string, unknown> =>
       Boolean(entry && typeof entry === "object"),
     )
-    .map((entry, idx) => ({
-      fileId: toNullablePositiveInt(entry.fileId ?? entry.file_id) ?? undefined,
-      fileName:
-        toOptionalString(entry.fileName ?? entry.file_name ?? entry.name) ??
-        `File #${idx + 1}`,
-      fileType:
-        toOptionalString(entry.fileType ?? entry.file_type ?? entry.type) ??
-        undefined,
-      layersCount:
-        entry.layersCount !== undefined || entry.layers_count !== undefined
-          ? Math.trunc(toNonNegativeNumber(entry.layersCount ?? entry.layers_count, 0))
-          : undefined,
-      blocksCount:
-        entry.blocksCount !== undefined || entry.blocks_count !== undefined
-          ? Math.trunc(toNonNegativeNumber(entry.blocksCount ?? entry.blocks_count, 0))
-          : undefined,
-      textsCount:
-        entry.textsCount !== undefined || entry.texts_count !== undefined
-          ? Math.trunc(toNonNegativeNumber(entry.textsCount ?? entry.texts_count, 0))
-          : undefined,
-      pagesCount:
-        entry.pagesCount !== undefined || entry.pages_count !== undefined
-          ? Math.trunc(toNonNegativeNumber(entry.pagesCount ?? entry.pages_count, 0))
-          : undefined,
-      sheetsCount:
-        entry.sheetsCount !== undefined || entry.sheets_count !== undefined
-          ? Math.trunc(toNonNegativeNumber(entry.sheetsCount ?? entry.sheets_count, 0))
-          : undefined,
-      warnings: toStringArray(entry.warnings),
-    }));
+    .map((entry, idx) => {
+      const rawLayers =
+        entry.layersCount ??
+        entry.layers_count ??
+        entry.layerCount ??
+        entry.layer_count;
+      const rawBlocks =
+        entry.blocksCount ??
+        entry.blocks_count ??
+        entry.blockCount ??
+        entry.block_count;
+      const rawTexts =
+        entry.textsCount ??
+        entry.texts_count ??
+        entry.textCount ??
+        entry.text_count;
+      const rawPages =
+        entry.pagesCount ??
+        entry.pages_count ??
+        entry.pageCount ??
+        entry.page_count;
+      const rawSheets =
+        entry.sheetsCount ??
+        entry.sheets_count ??
+        entry.sheetCount ??
+        entry.sheet_count;
+      const rawRows =
+        entry.rowsCount ??
+        entry.rows_count ??
+        entry.rowCount ??
+        entry.row_count;
+
+      return {
+        fileId: toNullablePositiveInt(entry.fileId ?? entry.file_id) ?? undefined,
+        fileName:
+          toOptionalString(entry.fileName ?? entry.file_name ?? entry.name) ??
+          `File #${idx + 1}`,
+        fileType:
+          toOptionalString(entry.fileType ?? entry.file_type ?? entry.type) ??
+          undefined,
+        layersCount:
+          rawLayers !== undefined
+            ? Math.trunc(toNonNegativeNumber(rawLayers, 0))
+            : undefined,
+        blocksCount:
+          rawBlocks !== undefined
+            ? Math.trunc(toNonNegativeNumber(rawBlocks, 0))
+            : undefined,
+        textsCount:
+          rawTexts !== undefined
+            ? Math.trunc(toNonNegativeNumber(rawTexts, 0))
+            : undefined,
+        pagesCount:
+          rawPages !== undefined
+            ? Math.trunc(toNonNegativeNumber(rawPages, 0))
+            : undefined,
+        sheetsCount:
+          rawSheets !== undefined
+            ? Math.trunc(toNonNegativeNumber(rawSheets, 0))
+            : undefined,
+        rowsCount:
+          rawRows !== undefined
+            ? Math.trunc(toNonNegativeNumber(rawRows, 0))
+            : undefined,
+        warnings: toStringArray(entry.warnings),
+      };
+    });
 
   const sumFromFiles = (
     key: "layersCount" | "blocksCount" | "textsCount",
@@ -289,19 +327,34 @@ export function normalizeExtractionSummary(
 
   const layersCount = Math.trunc(
     toNonNegativeNumber(
-      obj.layersCount ?? obj.layers_count ?? obj.totalLayers,
+      obj.layersCount ??
+        obj.layers_count ??
+        obj.layerCount ??
+        obj.layer_count ??
+        obj.totalLayers ??
+        obj.total_layers,
       sumFromFiles("layersCount"),
     ),
   );
   const blocksCount = Math.trunc(
     toNonNegativeNumber(
-      obj.blocksCount ?? obj.blocks_count ?? obj.totalBlocks,
+      obj.blocksCount ??
+        obj.blocks_count ??
+        obj.blockCount ??
+        obj.block_count ??
+        obj.totalBlocks ??
+        obj.total_blocks,
       sumFromFiles("blocksCount"),
     ),
   );
   const textsCount = Math.trunc(
     toNonNegativeNumber(
-      obj.textsCount ?? obj.texts_count ?? obj.totalTexts,
+      obj.textsCount ??
+        obj.texts_count ??
+        obj.textCount ??
+        obj.text_count ??
+        obj.totalTexts ??
+        obj.total_texts,
       sumFromFiles("textsCount"),
     ),
   );

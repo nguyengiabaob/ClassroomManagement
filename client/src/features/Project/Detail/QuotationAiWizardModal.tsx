@@ -259,6 +259,25 @@ export default function QuotationAiWizardModal({
 
   const canUpdateCurrentDraft = Boolean(canEditDraft && activeDraft?.id);
 
+  const effectiveMode: QuotationAiMode =
+    eligibleParentQuotations.length === 0 ? "NEW_QUOTATION" : mode;
+  const effectiveParentQuotation = useMemo(() => {
+    if (effectiveMode !== "ADDENDUM") return null;
+    return (
+      eligibleParentQuotations.find((q) => String(q.id) === parentQuotationId) ??
+      eligibleParentQuotations.find((q) => q.status === "APPROVED") ??
+      eligibleParentQuotations[0] ??
+      null
+    );
+  }, [effectiveMode, eligibleParentQuotations, parentQuotationId]);
+  const effectiveParentQuotationId = effectiveParentQuotation
+    ? String(effectiveParentQuotation.id)
+    : "";
+  const effectiveCommitTarget: QuotationAiCommitTarget =
+    !canUpdateCurrentDraft || effectiveMode === "ADDENDUM"
+      ? "NEW_DRAFT"
+      : commitTarget;
+
   // Load project files & AI providers when modal opens
   const loadInitialResources = useCallback(async () => {
     try {
@@ -547,24 +566,24 @@ export default function QuotationAiWizardModal({
     () =>
       validateQuotationAiStep1({
         fileIds: selectedFileIds,
-        mode,
-        parentQuotationId: parentQuotationId ? Number(parentQuotationId) : null,
+        mode: effectiveMode,
+        parentQuotationId: effectiveParentQuotation?.id ?? null,
         provider: selectedProvider,
         model: selectedModel,
         hasSavedKey: activeProviderObj.hasKey,
         ephemeralApiKey,
-        commitTarget,
+        commitTarget: effectiveCommitTarget,
         targetQuotationId: activeDraft?.id ?? null,
       }),
     [
       selectedFileIds,
-      mode,
-      parentQuotationId,
+      effectiveMode,
+      effectiveParentQuotation?.id,
       selectedProvider,
       selectedModel,
       activeProviderObj.hasKey,
       ephemeralApiKey,
-      commitTarget,
+      effectiveCommitTarget,
       activeDraft?.id,
     ],
   );
@@ -594,13 +613,11 @@ export default function QuotationAiWizardModal({
     setExtractionSummary(null);
 
     const parsedParentId =
-      mode === "ADDENDUM" && parentQuotationId
-        ? Number(parentQuotationId)
-        : null;
+      effectiveMode === "ADDENDUM" ? (effectiveParentQuotation?.id ?? null) : null;
 
     const draftDefaults: QuotationAiDraftDefaults = {
       title:
-        mode === "ADDENDUM"
+        effectiveMode === "ADDENDUM"
           ? isEn
             ? `AI Variation Order - ${projectName}`
             : `Phụ lục phát sinh AI - ${projectName}`
@@ -608,7 +625,7 @@ export default function QuotationAiWizardModal({
             ? `AI Quotation - ${projectName}`
             : `Báo giá AI - ${projectName}`,
       pricingMode,
-      isVariationOrder: mode === "ADDENDUM",
+      isVariationOrder: effectiveMode === "ADDENDUM",
       parentQuotationId: parsedParentId,
       overheadPct: costConfig?.defaultOverheadPct ?? 5,
       contingencyPct: costConfig?.defaultContingencyPct ?? 3,
@@ -619,10 +636,10 @@ export default function QuotationAiWizardModal({
     try {
       const started = await startQuotationAiGeneration(projectId, {
         fileIds: selectedFileIds,
-        mode,
+        mode: effectiveMode,
         parentQuotationId: parsedParentId,
         targetQuotationId:
-          commitTarget === "EXISTING_DRAFT" && activeDraft
+          effectiveCommitTarget === "EXISTING_DRAFT" && activeDraft
             ? activeDraft.id
             : null,
         pricingMode,
@@ -664,7 +681,8 @@ export default function QuotationAiWizardModal({
               ...draftResult,
               title: draftResult.title || draftDefaults.title || projectName,
               pricingMode: draftResult.pricingMode || pricingMode,
-              isVariationOrder: mode === "ADDENDUM" || draftResult.isVariationOrder,
+              isVariationOrder:
+                effectiveMode === "ADDENDUM" || draftResult.isVariationOrder,
               parentQuotationId: parsedParentId ?? draftResult.parentQuotationId,
               overheadPct: draftResult.overheadPct,
               contingencyPct: draftResult.contingencyPct,
@@ -788,7 +806,7 @@ export default function QuotationAiWizardModal({
         aiDraft.pricingMode,
       );
 
-      if (commitTarget === "EXISTING_DRAFT" && activeDraft) {
+      if (effectiveCommitTarget === "EXISTING_DRAFT" && activeDraft) {
         const updated = await importProjectQuotationItems(
           projectId,
           activeDraft.id,
@@ -1155,7 +1173,7 @@ export default function QuotationAiWizardModal({
                       type="button"
                       onClick={() => setMode("NEW_QUOTATION")}
                       className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                        mode === "NEW_QUOTATION"
+                        effectiveMode === "NEW_QUOTATION"
                           ? "border-[#b88d3e] bg-[#fdf8ec] font-semibold text-[#6d4d13] dark:border-[#b88d3e] dark:bg-[#2b200c] dark:text-[#deb975]"
                           : "border-[#e6e4de] bg-[#fcfbf8] text-[#5d5f60] hover:bg-white dark:border-border dark:bg-muted/20 dark:text-muted-foreground"
                       }`}
@@ -1188,7 +1206,7 @@ export default function QuotationAiWizardModal({
                         }
                       }}
                       className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors disabled:opacity-45 ${
-                        mode === "ADDENDUM"
+                        effectiveMode === "ADDENDUM"
                           ? "border-[#b88d3e] bg-[#fdf8ec] font-semibold text-[#6d4d13] dark:border-[#b88d3e] dark:bg-[#2b200c] dark:text-[#deb975]"
                           : "border-[#e6e4de] bg-[#fcfbf8] text-[#5d5f60] hover:bg-white dark:border-border dark:bg-muted/20 dark:text-muted-foreground"
                       }`}
@@ -1210,48 +1228,41 @@ export default function QuotationAiWizardModal({
                     </p>
                   )}
 
-                  {mode === "ADDENDUM" && eligibleParentQuotations.length > 0 && (
-                    <div className="pt-1 space-y-1">
-                      <Label className="text-[11.5px] text-[#5d5f60] dark:text-muted-foreground">
-                        {isEn ? "Parent Quotation" : "Báo giá gốc"}
-                      </Label>
-                      {(() => {
-                        const selectedParent =
-                          eligibleParentQuotations.find(
-                            (q) => String(q.id) === parentQuotationId,
-                          ) ?? null;
-                        return (
-                          <Select
-                            value={parentQuotationId}
-                            onValueChange={(val) =>
-                              val !== null && setParentQuotationId(val)
-                            }
-                          >
-                            <SelectTrigger className="h-8.5 text-xs">
-                              <SelectValue
-                                placeholder={
-                                  isEn
-                                    ? "Select parent quotation"
-                                    : "Chọn báo giá gốc"
-                                }
-                              >
-                                {selectedParent
-                                  ? `${selectedParent.code} (v${selectedParent.version}) — ${selectedParent.title}`
-                                  : undefined}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {eligibleParentQuotations.map((q) => (
-                                <SelectItem key={q.id} value={String(q.id)}>
-                                  {q.code} (v{q.version}) — {q.title}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        );
-                      })()}
-                    </div>
-                  )}
+                  {effectiveMode === "ADDENDUM" &&
+                    eligibleParentQuotations.length > 0 && (
+                      <div className="pt-1 space-y-1">
+                        <Label className="text-[11.5px] text-[#5d5f60] dark:text-muted-foreground">
+                          {isEn ? "Parent Quotation" : "Báo giá gốc"}
+                        </Label>
+                        <Select
+                          value={effectiveParentQuotationId}
+                          onValueChange={(val) =>
+                            val !== null && setParentQuotationId(val)
+                          }
+                        >
+                          <SelectTrigger className="h-8.5 text-xs">
+                            <SelectValue
+                              placeholder={
+                                isEn
+                                  ? "Select parent quotation"
+                                  : "Chọn báo giá gốc"
+                              }
+                            >
+                              {effectiveParentQuotation
+                                ? `${effectiveParentQuotation.code} (v${effectiveParentQuotation.version}) — ${effectiveParentQuotation.title}`
+                                : undefined}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {eligibleParentQuotations.map((q) => (
+                              <SelectItem key={q.id} value={String(q.id)}>
+                                {q.code} (v{q.version}) — {q.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                 </div>
 
                 {/* Commit Target (only when editable draft exists) */}
@@ -1264,7 +1275,7 @@ export default function QuotationAiWizardModal({
                       type="button"
                       onClick={() => setCommitTarget("NEW_DRAFT")}
                       className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                        commitTarget === "NEW_DRAFT"
+                        effectiveCommitTarget === "NEW_DRAFT"
                           ? "border-[#b88d3e] bg-[#fdf8ec] font-semibold text-[#6d4d13] dark:border-[#b88d3e] dark:bg-[#2b200c] dark:text-[#deb975]"
                           : "border-[#e6e4de] bg-[#fcfbf8] text-[#5d5f60] hover:bg-white dark:border-border dark:bg-muted/20 dark:text-muted-foreground"
                       }`}
@@ -1278,10 +1289,10 @@ export default function QuotationAiWizardModal({
                     </button>
                     <button
                       type="button"
-                      disabled={!canUpdateCurrentDraft || mode === "ADDENDUM"}
+                      disabled={!canUpdateCurrentDraft || effectiveMode === "ADDENDUM"}
                       onClick={() => setCommitTarget("EXISTING_DRAFT")}
                       className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors disabled:opacity-45 ${
-                        commitTarget === "EXISTING_DRAFT"
+                        effectiveCommitTarget === "EXISTING_DRAFT"
                           ? "border-[#2563eb] bg-[#eff6ff] font-semibold text-[#1d4ed8] dark:border-blue-500/60 dark:bg-blue-950/40 dark:text-blue-300"
                           : "border-[#e6e4de] bg-[#fcfbf8] text-[#5d5f60] hover:bg-white dark:border-border dark:bg-muted/20 dark:text-muted-foreground"
                       }`}
@@ -1299,7 +1310,8 @@ export default function QuotationAiWizardModal({
                     </button>
                   </div>
 
-                  {commitTarget === "EXISTING_DRAFT" && canUpdateCurrentDraft && (
+                  {effectiveCommitTarget === "EXISTING_DRAFT" &&
+                    canUpdateCurrentDraft && (
                     <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
@@ -1725,7 +1737,7 @@ export default function QuotationAiWizardModal({
               <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#e6e4de] bg-[#fcfbf8] p-3.5 md:grid-cols-[1fr_auto] dark:border-border dark:bg-muted/20">
                 <div className="space-y-1.5">
                   <Label className="text-[11.5px] font-semibold text-[#5d5f60] dark:text-muted-foreground">
-                    {commitTarget === "EXISTING_DRAFT" && activeDraft
+                    {effectiveCommitTarget === "EXISTING_DRAFT" && activeDraft
                       ? isEn
                         ? `Updating Existing Draft: ${activeDraft.code} (${importMode})`
                         : `Đang cập nhật bản nháp: ${activeDraft.code} (${importMode === "REPLACE" ? "Thay thế" : "Thêm nối tiếp"})`
@@ -1733,7 +1745,7 @@ export default function QuotationAiWizardModal({
                         ? "Draft Quotation Title"
                         : "Tiêu đề Báo giá / Phụ lục dự thảo"}
                   </Label>
-                  {commitTarget === "NEW_DRAFT" ? (
+                  {effectiveCommitTarget === "NEW_DRAFT" ? (
                     <Input
                       value={aiDraft.title}
                       onChange={(e) =>
@@ -2083,7 +2095,7 @@ export default function QuotationAiWizardModal({
               <div className="rounded-xl border border-[#e6e4de] bg-[#fcfbf8] p-4 dark:border-border dark:bg-muted/20">
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {/* Percentage Controls */}
-                  {commitTarget === "NEW_DRAFT" ? (
+                  {effectiveCommitTarget === "NEW_DRAFT" ? (
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-2">
                       {(
                         [
@@ -2261,7 +2273,7 @@ export default function QuotationAiWizardModal({
                     ? isEn
                       ? "Saving Draft..."
                       : "Đang lưu bản nháp..."
-                    : commitTarget === "EXISTING_DRAFT"
+                    : effectiveCommitTarget === "EXISTING_DRAFT"
                       ? isEn
                         ? `Apply ${totalDraftItems} Items (${importMode})`
                         : `Cập nhật ${totalDraftItems} công tác (${importMode})`

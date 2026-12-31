@@ -1484,8 +1484,8 @@ export default function ChatPage() {
     try {
       await deleteThread(threadId);
       setThreads((prev) => prev.filter((item) => item.id !== threadId));
-      resetProjectContext();
       if (activeThreadId === threadId) {
+        resetProjectContext();
         setActiveThreadId(null);
         setActiveThreadTitle("");
         setMessages([]);

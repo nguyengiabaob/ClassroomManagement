@@ -498,3 +498,50 @@ test("QC Validation: max 8 files cap and eligibleParentQuotations filtering", ()
     [1, 2, 3],
   );
 });
+
+test("QC Re-verification: normalizeExtractionSummary handles singular layerCount/blockCount/textCount/sheetCount/rowCount and aggregates totals", () => {
+  const fromSingularFiles = normalizeExtractionSummary({
+    files: [
+      {
+        fileId: 10,
+        fileName: "KT-01.dwg",
+        fileType: "DWG",
+        layerCount: 12,
+        blockCount: 8,
+        textCount: 45,
+      },
+      {
+        file_id: 11,
+        file_name: "KC-02.dxf",
+        layer_count: 5,
+        block_count: 4,
+        text_count: 15,
+      },
+      {
+        fileId: 12,
+        fileName: "boq.xlsx",
+        sheetCount: 3,
+        rowCount: 120,
+      },
+    ],
+    summaryText: "Extracted 2 CAD files and 1 Excel workbook",
+  });
+
+  assert.ok(fromSingularFiles);
+  assert.equal(fromSingularFiles.filesProcessed, 3);
+  assert.equal(fromSingularFiles.layersCount, 17);
+  assert.equal(fromSingularFiles.blocksCount, 12);
+  assert.equal(fromSingularFiles.textsCount, 60);
+  assert.equal(fromSingularFiles.files[0].layersCount, 12);
+  assert.equal(fromSingularFiles.files[0].blocksCount, 8);
+  assert.equal(fromSingularFiles.files[0].textsCount, 45);
+  assert.equal(fromSingularFiles.files[1].layersCount, 5);
+  assert.equal(fromSingularFiles.files[1].blocksCount, 4);
+  assert.equal(fromSingularFiles.files[1].textsCount, 15);
+  assert.equal(fromSingularFiles.files[2].sheetsCount, 3);
+  assert.equal(fromSingularFiles.files[2].rowsCount, 120);
+  assert.equal(
+    fromSingularFiles.summaryText,
+    "Extracted 2 CAD files and 1 Excel workbook",
+  );
+});
